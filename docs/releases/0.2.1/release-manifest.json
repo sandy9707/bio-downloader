@@ -1,0 +1,40 @@
+{
+  "version": "0.2.1",
+  "verifiedAt": "2026-11-19T16:44:56.033155+00:00",
+  "artifacts": {
+    "biodownloader-lite_0.2.1_amd64.deb": {
+      "bytes": 31911924,
+      "sha256": "1c0e8a3960321187884006b6ff0b9526ef0576db9b03afadbfa406ebb7f81dd9",
+      "github": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.1/biodownloader-lite_0.2.1_amd64.deb",
+      "mirror": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.1/biodownloader-lite_0.2.1_amd64.deb",
+      "official": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.2.1/biodownloader-lite_0.2.1_amd64.deb",
+      "baidu": "https://pan.baidu.com/s/13UZfGvaaRnv8vD8ZOb2Pmg"
+    },
+    "BioDownloader-Lite-0.2.1-arm64.dmg": {
+      "bytes": 36391667,
+      "sha256": "249dee7e729181661695b33dc5e7b2cb6fe8b5279dc3723b22a390cca0070c01",
+      "github": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.1/BioDownloader-Lite-0.2.1-arm64.dmg",
+      "mirror": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.1/BioDownloader-Lite-0.2.1-arm64.dmg",
+      "official": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.2.1/BioDownloader-Lite-0.2.1-arm64.dmg",
+      "baidu": "https://pan.baidu.com/s/1n9FYoOxqhtRK9UuyUcgQbw"
+    },
+    "BioDownloader-Lite-Setup-0.2.1-x64.exe": {
+      "bytes": 37119957,
+      "sha256": "71315c5d3f69836779a58e0168cf3ac1e72320f95e07ba9ed695fa7b6e138686",
+      "github": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.1/BioDownloader-Lite-Setup-0.2.1-x64.exe",
+      "mirror": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.1/BioDownloader-Lite-Setup-0.2.1-x64.exe",
+      "official": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.2.1/BioDownloader-Lite-Setup-0.2.1-x64.exe",
+      "baidu": "https://pan.baidu.com/s/1QbYKTJVkQ5AbqC-yERRMnQ"
+    }
+  },
+  "checks": [
+    "all 12 links present in public download page",
+    "GitHub and mirror each matched first 1024 artifact bytes",
+    "official full bytes verified by release lead",
+    "Baidu guest code verified for each artifact",
+    "homepage patched only at three download hrefs",
+    "live download tutorial matches final DMG checksum and filename",
+    "public checksums and release pages byte-matched",
+    "signed upgrade and Mac GUI speed test passed per release lead"
+  ]
+}
