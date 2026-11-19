@@ -1,0 +1,17 @@
+{
+  "bundle": {
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdGMjFEOUVCMURGRjA2NzAKUldSd0J2OGQ2OWtoZng2Zk9lWnZ6NC9weG5nTTNJVWZXSWFXaVNSd3hXMEtONE44S3NpbW9CTmwK",
+      "requireSignedVersion": true,
+      "endpoints": [
+        "https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

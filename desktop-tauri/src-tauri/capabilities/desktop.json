@@ -1,0 +1,12 @@
+{
+  "identifier": "desktop",
+  "description": "Application windows only",
+  "windows": [
+    "main",
+    "speedtest"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

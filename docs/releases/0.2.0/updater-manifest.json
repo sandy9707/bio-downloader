@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "notes": "支持在设置中检查并安装后续稳定更新。",
+  "pub_date": "2026-11-19T15:38:45.290769Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "url": "https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/0.2.0/BioDownloader-Lite-0.2.0-arm64.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0J2OGQ2OWtoZnkxZGRBWW1xTGRlYWgzV3I2V2QwcVRqMHlLQXVVNmJ4SHByTjBnNDhpSnBicGg0ZjdqajNBWGhVUzljL1ljbGVqQzA2UE1CdHNhSEJFUktFQ2t3RGdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1MTAyNzI0CWZpbGU6QmlvRG93bmxvYWRlci1MaXRlLTAuMi4wLWFybTY0LmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMApOcDBvTHVFaUpCOHhKOUl0MnRsUU5SUGNINXdCeUJVV1krM2FRQmdwemVocFEyMGI5TEZ1alVoSnNSNWpZNkE1ZzhUdEsyWklveUg5azNyK09BcndBQT09Cg=="
+    },
+    "windows-x86_64": {
+      "url": "https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/0.2.0/BioDownloader-Lite-Setup-0.2.0-x64.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0J2OGQ2OWtoZjljeWJ2WFd5UnNmalJPSVhhRTlLM2gwK3ZIVGtjQnRERFdkVnVMTGFnS1pvVm1EdlIvWjlyaXhtYXlBc0xhODFKaEdmd0lsOHJoRDkzWVNkdFpOOVF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1MTAyNjEwCWZpbGU6QmlvRG93bmxvYWRlci1MaXRlLVNldHVwLTAuMi4wLXg2NC5leGUJdmVyc2lvbjowLjIuMApUYUZPWXhZODU0cFd1aUFqcE5BRW03cDNaMlhISXFzS2wwdDR1RzNFZm9zTXhIQWpSRXdPSHYwVUJWVXhhdmZLbTJTUm1RMGZBcUFIVmNKQm84TlBBUT09Cg=="
+    }
+  }
+}
