@@ -1,0 +1,115 @@
+{
+  "before": {
+    "version": "0.2.2",
+    "packagedRuntime": "v22.23.1",
+    "versionSource": "packaged sidecar RPC",
+    "historyApi": "desktop sidecar RPC",
+    "profile": "C:\\Users\\Public\\biodl-release-023p1-HMkhpM\\qa-profile",
+    "install": "C:\\Users\\Public\\biodl-release-023p1-HMkhpM\\install\\resources",
+    "revision": "ed18efdd-3baa-4cf9-b097-d7d24fb24978",
+    "task": {
+      "originalIndex": 23001,
+      "name": "QA023-preview-transfer.bin",
+      "status": "completed",
+      "bytes": 1048576,
+      "sha256": "b1659184ef98892a481d922a23de53fb7cab14ae99fd1b4fe83f61be2ae6a4fa"
+    },
+    "engine": "packaged aria2c / loopback",
+    "completed": 1,
+    "nativeWindow": {
+      "nativeVersion": "0.2.2",
+      "historyVisible": true,
+      "task": {
+        "name": "QA023-preview-transfer.bin",
+        "size": 1048576,
+        "status": "completed"
+      },
+      "nativeWebview": true,
+      "preview": null
+    },
+    "registryVersion": "0.2.2",
+    "executableProductVersion": "0.2.2",
+    "installMethod": "NSIS /S /NS /D, same isolated OS user and installation directory"
+  },
+  "after": {
+    "version": "0.2.3-preview.1",
+    "packagedRuntime": "v22.23.1",
+    "versionSource": "packaged sidecar RPC",
+    "historyApi": "desktop sidecar RPC",
+    "profile": "C:\\Users\\Public\\biodl-release-023p1-HMkhpM\\qa-profile",
+    "install": "C:\\Users\\Public\\biodl-release-023p1-HMkhpM\\install\\resources",
+    "revision": "dc1b621c-4f25-480a-9173-4db0257fd8e8",
+    "task": {
+      "originalIndex": 23001,
+      "name": "QA023-preview-transfer.bin",
+      "status": "completed",
+      "bytes": 1048576,
+      "sha256": "b1659184ef98892a481d922a23de53fb7cab14ae99fd1b4fe83f61be2ae6a4fa"
+    },
+    "engine": "packaged aria2c / loopback",
+    "completed": 1,
+    "nativeWindow": {
+      "nativeVersion": "0.2.3-preview.1",
+      "historyVisible": true,
+      "task": {
+        "name": "QA023-preview-transfer.bin",
+        "size": 1048576,
+        "status": "completed"
+      },
+      "nativeWebview": true,
+      "preview": {
+        "guide": {
+          "first": {
+            "open": true,
+            "title": "查询 BioProject",
+            "src": "shared/guide/project.png",
+            "loaded": true
+          },
+          "reopened": {
+            "skipped": true,
+            "opened": true,
+            "second": "按来源加入队列",
+            "third": "直接输入 SRA 编号",
+            "closed": true,
+            "remembered": "1"
+          }
+        },
+        "publicQuery": {
+          "accession": "PRJNA175766",
+          "firstTable": 903,
+          "firstChecked": 2167,
+          "pendingAtFirst": 12,
+          "initialRows": 4,
+          "initialStatus": "PRJNA175766 · 4 个 Run，正在实测首行来源。",
+          "firstPaintFrame": 917,
+          "firstRowComplete": 5272,
+          "status": "PRJNA175766 · CNCB / GSA 已校验 4 个 Run，可将选中项加入队列。",
+          "summary": [
+            "已核 4 / 4 · 待核 0\n可用 4 · 未获文件 0",
+            "已核 1 / 4 · 待核 3\n可用 1 · 未获文件 0",
+            "已核 1 / 4 · 待核 3\n可用 1 · 未获文件 0"
+          ],
+          "runCount": 4,
+          "firstRun": "SRR576096",
+          "recommended": "CNCB / GSA推荐"
+        }
+      },
+      "versionLabels": {
+        "sidebar": {
+          "text": "0.2.3 预览版",
+          "title": "0.2.3-preview.1",
+          "visible": true
+        },
+        "settings": {
+          "text": "0.2.3 预览版",
+          "title": "0.2.3-preview.1",
+          "visible": true
+        },
+        "api": "0.2.3-preview.1"
+      }
+    },
+    "registryVersion": "0.2.3-preview.1",
+    "executableProductVersion": "0.2.3-preview.1",
+    "installMethod": "NSIS /S /NS /D; same temporary standard Windows user and installation directory"
+  }
+}

@@ -1,10 +1,10 @@
 const assert=require('node:assert/strict'),fs=require('fs'),os=require('os'),path=require('path');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'biodl-partial-test-'));
-process.env.BIODL_DATA_DIR=path.join(temp,'data');
+process.env.BIODL_LITE_DATA_DIR=path.join(temp,'data');
 const engine=require('../main');
 (async()=>{
   engine.ensureBinaries(); // Match application startup in the isolated test profile.
-  const bundled=path.join(process.env.BIODL_DATA_DIR,'bin',process.platform==='win32'?'axel.exe':'axel');
+  const bundled=path.join(process.env.BIODL_LITE_DATA_DIR,'bin',process.platform==='win32'?'axel.exe':'axel');
   const {execFileSync}=require('child_process');
   assert.match(execFileSync(bundled,['--version'],{encoding:'utf8'}),/Axel\s+[\d.]+/,'bundled engine must start without system-installed tools');
   if(process.platform==='darwin' && process.arch==='arm64') {

@@ -1,0 +1,81 @@
+{
+  "platform": "Linux amd64",
+  "debianVersion": "0.2.3~preview.1",
+  "originalPublicDebExtractAndOverlay": {
+    "before": {
+      "version": "0.2.2",
+      "packagedRuntime": "v20.18.3",
+      "versionSource": "packaged CLI",
+      "historyApi": "Web IPC",
+      "profile": "/tmp/biodl-release-023p1.0YqQ6QWJ/linux-upgrade.SOhWYHQX/manual/qa-profile",
+      "install": "/tmp/biodl-release-023p1.0YqQ6QWJ/linux-upgrade.SOhWYHQX/manual/opt/bio-downloader-lite",
+      "revision": "754d0c7a-9144-411c-91b9-5c783ae1c42d",
+      "task": {
+        "originalIndex": 23001,
+        "name": "QA023-preview-transfer.bin",
+        "status": "completed",
+        "bytes": 1048576,
+        "sha256": "b1659184ef98892a481d922a23de53fb7cab14ae99fd1b4fe83f61be2ae6a4fa"
+      },
+      "engine": "packaged aria2c / loopback",
+      "completed": 1
+    },
+    "after": {
+      "version": "0.2.3-preview.1",
+      "packagedRuntime": "v20.18.3",
+      "versionSource": "packaged CLI",
+      "historyApi": "Web IPC",
+      "profile": "/tmp/biodl-release-023p1.0YqQ6QWJ/linux-upgrade.SOhWYHQX/manual/qa-profile",
+      "install": "/tmp/biodl-release-023p1.0YqQ6QWJ/linux-upgrade.SOhWYHQX/manual/opt/bio-downloader-lite",
+      "revision": "754d0c7a-9144-411c-91b9-5c783ae1c42d",
+      "task": {
+        "originalIndex": 23001,
+        "name": "QA023-preview-transfer.bin",
+        "status": "completed",
+        "bytes": 1048576,
+        "sha256": "b1659184ef98892a481d922a23de53fb7cab14ae99fd1b4fe83f61be2ae6a4fa"
+      },
+      "engine": "packaged aria2c / loopback",
+      "completed": 1
+    }
+  },
+  "dpkgInstallOverNormalizedOldDeb": {
+    "before": {
+      "version": "0.2.2",
+      "packagedRuntime": "v20.18.3",
+      "versionSource": "packaged CLI",
+      "historyApi": "Web IPC",
+      "profile": "/tmp/biodl-release-023p1.0YqQ6QWJ/linux-upgrade.SOhWYHQX/qa-install/qa-profile",
+      "install": "/tmp/biodl-release-023p1.0YqQ6QWJ/linux-upgrade.SOhWYHQX/qa-install/opt/bio-downloader-lite",
+      "revision": "27e0bd01-fd59-4991-8162-78db1fb53b78",
+      "task": {
+        "originalIndex": 23001,
+        "name": "QA023-preview-transfer.bin",
+        "status": "completed",
+        "bytes": 1048576,
+        "sha256": "b1659184ef98892a481d922a23de53fb7cab14ae99fd1b4fe83f61be2ae6a4fa"
+      },
+      "engine": "packaged aria2c / loopback",
+      "completed": 1
+    },
+    "after": {
+      "version": "0.2.3-preview.1",
+      "packagedRuntime": "v20.18.3",
+      "versionSource": "packaged CLI",
+      "historyApi": "Web IPC",
+      "profile": "/tmp/biodl-release-023p1.0YqQ6QWJ/linux-upgrade.SOhWYHQX/qa-install/qa-profile",
+      "install": "/tmp/biodl-release-023p1.0YqQ6QWJ/linux-upgrade.SOhWYHQX/qa-install/opt/bio-downloader-lite",
+      "revision": "27e0bd01-fd59-4991-8162-78db1fb53b78",
+      "task": {
+        "originalIndex": 23001,
+        "name": "QA023-preview-transfer.bin",
+        "status": "completed",
+        "bytes": 1048576,
+        "sha256": "b1659184ef98892a481d922a23de53fb7cab14ae99fd1b4fe83f61be2ae6a4fa"
+      },
+      "engine": "packaged aria2c / loopback",
+      "completed": 1
+    }
+  },
+  "baselineNote": "The stock 0.2.2 DEB contains PAX type x, which dpkg 1.22.6 rejects for installation. The first path uses the original public 0.2.2 DEB with dpkg-deb -x. Only the isolated dpkg -i baseline is repacked with identical regular files and permissions."
+}

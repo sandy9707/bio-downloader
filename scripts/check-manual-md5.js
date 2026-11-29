@@ -1,10 +1,11 @@
 const assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),os=require('os'),crypto=require('crypto'),vm=require('vm');
-const temp=fs.mkdtempSync(path.join(os.tmpdir(),'biodl-manual-md5-'));process.env.BIODL_DATA_DIR=path.join(temp,'profile');
+const temp=fs.mkdtempSync(path.join(os.tmpdir(),'biodl-manual-md5-'));process.env.BIODL_LITE_DATA_DIR=path.join(temp,'profile');
 const bytes=crypto.randomBytes(8*1024*1024),expected=crypto.createHash('md5').update(bytes).digest('hex'),filename=path.join(temp,'existing.bin');fs.writeFileSync(filename,bytes);
 const axios=require('axios');axios.post=async()=>{throw Error('manual verification must never charge or submit network mutations');};
 const engine=require('../main');
 let id=0;
-const verify=file=>engine.callIpcHandler('verify-transfer-md5',{id:'test-'+(++id),savePath:filename,file:{name:'existing.bin',size:bytes.length,...file}});
+const historyStore=require('../src/main/transfers-store').createTransfersStore(path.join(process.env.BIODL_LITE_DATA_DIR,'transfers.json'));
+const verify=file=>{const row={originalIndex:++id,status:'completed',savePath:filename,targetDir:temp,name:'existing.bin',url:'https://example.invalid/local-check',size:bytes.length,...file};historyStore.save({completed:[row],active:[],failed:[]});return engine.callIpcHandler('verify-transfer-md5',{id:'test-'+id,savePath:filename,file:row});};
 (async()=>{
   const settings=await engine.callIpcHandler('get-settings');assert.ok(!settings.deepIntegrityCheck);
   let result=await verify({md5:expected});assert.equal(result.verification.status,'verified');assert.equal(result.verification.actualMd5,expected);
@@ -21,7 +22,7 @@ const verify=file=>engine.callIpcHandler('verify-transfer-md5',{id:'test-'+(++id
   const {createManualMd5}=require('../src/main/manual-md5');let release;const service=createManualMd5(()=>new Promise(r=>release=r));
   const pending=service.verify({id:'one',savePath:filename,file:{}});await new Promise(r=>setTimeout(r,20));
   await assert.rejects(service.verify({id:'two',savePath:filename,file:{}}),/已有 MD5/);service.cancel('one');release({});assert.equal((await pending).cancelled,true);
-  await assert.rejects(engine.callIpcHandler('verify-transfer-md5',{id:'missing',savePath:filename+'.missing',file:{}}),/找不到本地文件/);
+  await assert.rejects(engine.callIpcHandler('verify-transfer-md5',{id:'missing',savePath:filename+'.missing',file:{}}),/文件或任务已变化/);
   const source=fs.readFileSync(path.join(__dirname,'../renderer.js'),'utf8'),messages=[],saved=[];
   const items=[{name:'one',savePath:filename},{name:'two',savePath:filename}],requests=[];
   const context=vm.createContext({window:{api:{getClashStatus:async()=>false,verifyTransferMd5:async request=>{requests.push(request);context.completedDownloads.unshift({name:'new',savePath:filename});return {verification:{status:'verified',actualMd5:expected}};}}},

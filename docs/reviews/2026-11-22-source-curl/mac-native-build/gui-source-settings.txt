@@ -1,0 +1,147 @@
+AXApplication|test||
+AXWindow|BioDownloader Lite||
+AXGroup|||
+AXGroup|||
+AXScrollArea|||
+AXWebArea||BioDownloader Lite - 生信数据直连下载器|
+AXImage||Logo|
+AXStaticText|||BioDownloader 
+AXStaticText|||Lite
+AXStaticText|||v0.2.3
+AXStaticText|||下载中心
+AXStaticText|||传输列表
+AXButton|会员商店||
+AXButton|我的||
+AXStaticText|||扩展插件
+AXStaticText|||设置
+AXStaticText|||实时总速度
+AXStaticText|||0 B/s
+AXButton|🌙 夜间模式||
+AXGroup|||
+AXStaticText|||下载器配置
+AXButton|使用指引||
+AXButton|🚀 测速||
+AXButton|← 返回设置||
+AXHeading|按下载类型分配||
+AXStaticText|||按下载类型分配
+AXGroup|||
+AXStaticText|||按下载类型选择引擎，修改后自动保存，仅对新任务生效。
+AXStaticText|||普通 HTTP / HTTPS
+AXStaticText|||普通 HTTP / HTTPS
+AXGroup|||
+AXStaticText|||适用于大多数直接下载链接。
+AXPopUpButton|普通 HTTP / HTTPS||aria2c（默认）
+AXStaticText|||CNCB 兼容分段恢复
+AXStaticText|||CNCB 兼容分段恢复
+AXGroup|||
+AXStaticText|||用于已有 CNCB 恢复断点，以及仍采用兼容恢复策略的任务。新建 GSA / GSA-Human HTTPS 任务优先按下方来源设置；此处连接数不控制 curl 分段。关闭后旧恢复断点保留，重新启用才能继续。
+AXCheckBox|CNCB 兼容分段恢复||
+AXStaticText|||兼容恢复连接数
+AXStaticText|||兼容恢复连接数
+AXTextField|兼容恢复连接数||2
+AXGroup|||
+AXIncrementor|||
+AXIncrementorArrow|||
+AXIncrementorArrow|||
+AXStaticText|||EBI / ENA / NCBI 静态文件
+AXStaticText|||EBI / ENA / NCBI 静态文件
+AXGroup|||
+AXStaticText|||为生信数据选择下载器，完整性保护保持开启。
+AXPopUpButton|EBI / ENA / NCBI 静态文件||跟随普通下载
+AXStaticText|||FTP
+AXStaticText|||FTP
+AXGroup|||
+AXStaticText|||普通 FTP 文件传输。
+AXPopUpButton|FTP||aria2c（默认）
+AXStaticText|||SFTP
+AXStaticText|||SFTP
+AXGroup|||
+AXStaticText|||通过 SSH 加密的文件传输。
+AXPopUpButton|SFTP||aria2c（默认）
+AXStaticText|||FTPS
+AXStaticText|||FTPS
+AXGroup|||
+AXStaticText|||通过 TLS 加密的 FTP 传输。
+AXPopUpButton|FTPS||curl
+AXHeading|按来源分配 HTTP / HTTPS 下载器||
+AXStaticText|||按来源分配 HTTP / HTTPS 下载器
+AXGroup|||
+AXStaticText|||来源自选优先于上方类型设置。“来源默认”仍尊重全局自选；“跟随上方类型”不采用来源专用默认。GSA / GSA-Human 支持的 HTTPS 链接默认使用 BioDownloader 内部 curl 分段，默认上限 4 连接，实际连接数取决于任务与源站。FTP / SFTP / FTPS 始终沿用上方协议设置，不使用 HTTPS 分段。
+AXGroup|||
+AXStaticText|||GSA-Human
+AXStaticText|||GSA-Human
+AXGroup|||
+AXStaticText|||HTTPS 默认 BioDownloader（内部 curl 分段）；FTP 沿用协议设置；curl 分段默认 4 连接。
+AXPopUpButton|GSA-Human||来源默认
+AXStaticText|||GSA
+AXStaticText|||GSA
+AXGroup|||
+AXStaticText|||HTTPS 默认 BioDownloader（内部 curl 分段）；FTP 沿用协议设置；curl 分段默认 4 连接。
+AXPopUpButton|GSA||来源默认
+AXStaticText|||CNCB 镜像
+AXStaticText|||CNCB 镜像
+AXGroup|||
+AXStaticText|||沿用现有协议下载引擎。
+AXPopUpButton|CNCB 镜像||来源默认
+AXStaticText|||EBI / ENA
+AXStaticText|||EBI / ENA
+AXGroup|||
+AXStaticText|||沿用现有协议下载引擎。
+AXPopUpButton|EBI / ENA||来源默认
+AXStaticText|||NCBI SRA
+AXStaticText|||NCBI SRA
+AXGroup|||
+AXStaticText|||沿用现有协议下载引擎。
+AXPopUpButton|NCBI SRA||来源默认
+AXStaticText|||AWS / SRA
+AXStaticText|||AWS / SRA
+AXGroup|||
+AXStaticText|||沿用现有协议下载引擎。
+AXPopUpButton|AWS / SRA||来源默认
+AXStaticText|||DDBJ
+AXStaticText|||DDBJ
+AXGroup|||
+AXStaticText|||沿用现有协议下载引擎。
+AXPopUpButton|DDBJ||来源默认
+AXStaticText|||NCBI / GEO
+AXStaticText|||NCBI / GEO
+AXGroup|||
+AXStaticText|||沿用现有协议下载引擎。
+AXPopUpButton|NCBI / GEO||来源默认
+AXStaticText|||CNGB
+AXStaticText|||CNGB
+AXGroup|||
+AXStaticText|||沿用现有协议下载引擎。
+AXPopUpButton|CNGB||来源默认
+AXStaticText|||Broad
+AXStaticText|||Broad
+AXGroup|||
+AXStaticText|||沿用现有协议下载引擎。
+AXPopUpButton|Broad||来源默认
+AXStaticText|||Zenodo
+AXStaticText|||Zenodo
+AXGroup|||
+AXStaticText|||沿用现有协议下载引擎。
+AXPopUpButton|Zenodo||来源默认
+AXStaticText|||Hugging Face
+AXStaticText|||Hugging Face
+AXGroup|||
+AXStaticText|||沿用现有协议下载引擎。
+AXPopUpButton|Hugging Face||来源默认
+AXStaticText|||其他 HTTP 来源
+AXStaticText|||其他 HTTP 来源
+AXGroup|||
+AXStaticText|||沿用现有协议下载引擎。
+AXPopUpButton|其他 HTTP 来源||来源默认
+AXButton|恢复所有来源默认||
+AXGroup|||
+AXStaticText|||来源更改自动保存，仅新任务生效；恢复来源默认不会改变上方类型、并发或账号设置。
+AXGroup|||
+AXStaticText|||已有断点继续使用原下载器。SFTP / FTPS 需要所选程序支持对应协议。
+AXButton|前往扩展插件 · 查看版本与程序路径||
+AXButton|||
+AXButton|||
+AXGroup|||
+AXGroup|||
+AXButton|||
+AXStaticText|||BioDownloader Lite

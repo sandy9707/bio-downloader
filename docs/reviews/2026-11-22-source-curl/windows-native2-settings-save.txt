@@ -1,0 +1,13 @@
+TypeError: fetch failed
+    at node:internal/deps/undici/undici:15141:13
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async C:\Users\we\AppData\Local\Temp\biodl-native-20261123-0738-a41d8f\settings.cjs:4:19 {
+  [cause]: Error: connect ECONNREFUSED 127.0.0.1:42958
+      at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1638:16) {
+    errno: -4078,
+    code: 'ECONNREFUSED',
+    syscall: 'connect',
+    address: '127.0.0.1',
+    port: 42958
+  }
+}

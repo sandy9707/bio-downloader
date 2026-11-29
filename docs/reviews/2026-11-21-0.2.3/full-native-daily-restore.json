@@ -1,0 +1,13 @@
+{
+  "daily": [
+    "24956 /Applications/BioDownloader Lite.app/Contents/MacOS/biodownloader-lite"
+  ],
+  "changedTopLevelFields": [
+    "revision"
+  ],
+  "beforeVersion": 2,
+  "afterVersion": 2,
+  "beforeRevision": "4100b35a-01f1-4315-ae9e-558f602b0e07",
+  "afterRevision": "2adff6a5-fdf3-457b-811c-96fb5bf339a5",
+  "fourHistoryCollectionsEqual": true
+}

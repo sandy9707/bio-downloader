@@ -1,0 +1,15 @@
+Successfully copied binary axel to user space
+Successfully copied binary aria2c to user space
+[Downloader] aria2, attempt 1: fresh.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-guard-test-RErrvy/profile/bin/aria2c
+[Downloader] aria2, attempt 1: bad.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-guard-test-RErrvy/profile/bin/aria2c
+Attempt 1 for bad.gz failed: 服务器返回了错误的下载分段（请求 0-2097809/2097810，HTTP 206，Content-Range bytes 1-2097810/2097810）；原文件和断点已保留
+[Downloader] aria2, attempt 1: paused.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-guard-test-RErrvy/profile/bin/aria2c
+[Downloader] aria2, attempt 1: cancelled.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-guard-test-RErrvy/profile/bin/aria2c
+Cancelling single task at index: 5
+Attempt 1 for cancelled.gz failed: aria2c 退出码 null: 
+Axel 分段保护通过: 实际错位分段复现/拦截、源变化、短响应、编码、抽样、断点恢复、代理边界与主流程Lite零计费
+Cancelling all active downloads...

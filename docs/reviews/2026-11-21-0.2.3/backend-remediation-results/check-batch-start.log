@@ -1,0 +1,16 @@
+Successfully copied binary axel to user space
+Successfully copied binary aria2c to user space
+[Downloader] aria2, attempt 1: file0.bin
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-batch-rznpXL/profile/bin/aria2c
+[Downloader] aria2, attempt 1: file1.bin
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-batch-rznpXL/profile/bin/aria2c
+[Downloader] aria2, attempt 1: file2.bin
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-batch-rznpXL/profile/bin/aria2c
+[Downloader] aria2, attempt 1: staged-default.bin
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-batch-rznpXL/profile/bin/aria2c
+[Downloader] aria2, attempt 1: staged-cleanup-denied.bin
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-batch-rznpXL/profile/bin/aria2c
+MAIN_STAGING_POST_PUBLICATION_ERROR_PATH_OK
+MAIN_EXISTING_STAGING_ERROR_PATH_NO_DOWNLOAD_OK
+DEFAULT_STAGING_DELIVERY_OK
+批量启动回归通过：真实三文件传输、并发、旧取消标记、启动报错保留、重复点击、切换队列、已有文件空间、空队列

@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<link href="/downloads/lite/brand/favicon.ico" rel="icon" sizes="any"/>
+<link href="/downloads/lite/brand/icon-32.png" rel="icon" sizes="32x32" type="image/png"/>
+<link href="/downloads/lite/brand/touch-180.png" rel="apple-touch-icon"/>
+<title>BioDownloader Lite — 生信原始数据高速下载</title>
+<meta content="下载 BioDownloader Lite 正式版，查看 Windows、macOS 和 Linux 安装教程、真实案例、界面演示与更新日志。" name="description"/>
+<style>
+    /* Malio/SSPanel 配色体系 (purple theme) */
+    :root {
+      --font-display: 'Nunito', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-body: 'Nunito', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: 'Courier New', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      --paper: #f4f6f9;
+      --paper-2: #eef1f4;
+      --surface: #ffffff;
+      --surface-glass: rgba(255, 255, 255, 0.92);
+      --surface-2: #f8f9fa;
+
+      --ink: #34395e;
+      --ink-2: #525a73;
+      --ink-3: #98a6ad;
+
+      --rule: #e4e6fc;
+      --rule-2: #d1d3e8;
+
+      --accent: #6777ef;
+      --accent-2: #3b82f6;
+      --accent-soft: #6777ef;
+      --sky: #3b82f6;
+      --green: #47c363;
+      --green-soft: #26ad5f;
+      --amber: #ffa426;
+
+      --accent-wash: #eef0ff;
+      --accent-2-wash: #ebf3ff;
+      --green-wash: #eafaf1;
+      --amber-wash: #fff5e6;
+      --focus: #6777ef;
+
+      --grad-brand: linear-gradient(135deg, #6777ef, #3b82f6);
+
+      --space-1: .25rem; --space-2: .5rem; --space-3: .75rem; --space-4: 1rem;
+      --space-5: 1.5rem; --space-6: 2rem; --space-7: 3rem; --space-8: 4.5rem;
+      --radius-card: 12px; --radius-sm: 8px; --radius-xs: 6px; --radius-pill: 999px;
+
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+      --dur: 220ms; --dur-slow: 520ms;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; overflow-x: clip; }
+    body {
+      font-family: var(--font-body);
+      background-color: var(--paper);
+      color: var(--ink);
+      line-height: 1.6;
+      overflow-x: clip;
+      padding-top: 72px;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      background-image:
+        linear-gradient(180deg, #fff 0%, var(--paper) 100%);
+      background-attachment: fixed;
+    }
+
+    a { color: inherit; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+
+    .container { max-width: 1040px; margin: 0 auto; padding: var(--space-7) var(--space-5); }
+
+    /* ---------- Nav ---------- */
+    .site-navbar {
+      position: fixed; inset: 0 0 auto 0; height: 72px; z-index: 1000;
+      background: color-mix(in oklab, var(--paper) 82%, transparent);
+      backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+      border-bottom: 1px solid var(--rule);
+    }
+    .navbar-container { max-width: 1040px; width: 100%; margin: 0 auto; padding: 0 var(--space-5); height: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+    .nav-brand { display: flex; align-items: center; gap: var(--space-3); text-decoration: none; }
+    .nav-logo-img { height: 34px; width: 34px; border-radius: 9px; border: 1px solid var(--rule-2); }
+    .nav-brand-title { font-size: 1.18rem; font-weight: 700; letter-spacing: -0.02em; background: var(--grad-brand); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; }
+    .nav-links { display: flex; align-items: center; gap: var(--space-5); list-style: none; }
+    .nav-link { color: var(--ink-2); text-decoration: none; font-size: .9rem; font-weight: 500; white-space: nowrap; transition: color var(--dur) var(--ease-out); }
+    .nav-link:hover { color: var(--ink); }
+    .nav-btn { background: var(--accent); color: #fff; padding: .5rem 1.05rem; border-radius: var(--radius-pill); text-decoration: none; font-size: .85rem; font-weight: 600; white-space: nowrap; transition: background-color var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+    .nav-btn:hover { background: color-mix(in oklab, var(--accent) 82%, white); transform: translateY(-1px); }
+
+    /* ---------- Hero ---------- */
+    .hero { max-width: 760px; animation: heroIn var(--dur-slow) var(--ease-out) both; }
+    .hero-brand { display: inline-flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-5); }
+    .hero-logo { height: 50px; width: 50px; border-radius: 13px; border: 1px solid var(--rule-2); box-shadow: 0 8px 24px color-mix(in oklab, var(--accent) 26%, transparent); }
+    .hero-wordmark { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.03em; background: var(--grad-brand); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; }
+    .hero-h1 { font-size: clamp(2.1rem, 5.2vw, 3.25rem); font-weight: 800; letter-spacing: -0.035em; line-height: 1.08; color: var(--ink); margin-bottom: var(--space-4); }
+    .hero-h1 em { font-style: normal; color: var(--accent-soft); }
+    .hero-lead { font-size: clamp(1rem, 1.6vw, 1.18rem); color: var(--ink-2); max-width: 60ch; }
+    .hero-cta { display: flex; align-items: center; gap: var(--space-5); flex-wrap: wrap; margin-top: var(--space-6); }
+    .link-accent { color: var(--accent-2); text-decoration: none; font-weight: 600; font-size: .95rem; border-bottom: 1px solid color-mix(in oklab, var(--accent-2) 40%, transparent); padding-bottom: 2px; transition: border-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out); }
+    .link-accent:hover { color: var(--sky); border-color: var(--sky); }
+    .spec { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-6); }
+    .spec__chip { font-family: var(--font-mono); font-size: .72rem; letter-spacing: .01em; color: var(--ink-2); padding: .3rem .6rem; border: 1px solid var(--rule); border-radius: var(--radius-pill); background: var(--surface-2); }
+
+    /* ---------- Buttons ---------- */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; text-decoration: none; font-weight: 600; font-size: .95rem; padding: .8rem 1.3rem; border-radius: var(--radius-sm); border: 1px solid transparent; white-space: nowrap; cursor: pointer; transition: background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), transform var(--dur) var(--ease-out), color var(--dur) var(--ease-out); }
+    .btn--primary { background: var(--accent); color: #fff; }
+    .btn--primary:hover { background: color-mix(in oklab, var(--accent) 82%, white); transform: translateY(-1px); }
+    .btn--accent { background: color-mix(in oklab, var(--accent-2) 86%, black); color: oklch(0.16 0.03 220); }
+    .btn--accent:hover { background: var(--accent-2); transform: translateY(-1px); }
+    .btn--green { background: color-mix(in oklab, var(--green) 88%, black); color: oklch(0.17 0.04 160); }
+    .btn--green:hover { background: var(--green); transform: translateY(-1px); }
+    .btn--ghost { background: var(--surface-2); color: var(--ink); border-color: var(--rule-2); }
+    .btn--ghost:hover { border-color: var(--accent-soft); color: var(--accent-soft); }
+    .btn--lg { padding: .95rem 1.6rem; font-size: 1.02rem; }
+    .btn.sm { padding: .55rem .8rem; font-size: .82rem; }
+    .grow-2 { flex: 2; }
+
+    /* ---------- Sections ---------- */
+    section { scroll-margin-top: 92px; }
+    .glass-card { background: var(--surface-glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--rule); border-radius: var(--radius-card); padding: var(--space-7); margin-top: var(--space-7); box-shadow: 0 12px 32px -18px rgba(52, 57, 94, .18); }
+    .sec-head { display: flex; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-2); }
+    .sec-head::before { content: ''; align-self: center; width: 9px; height: 9px; border-radius: 3px; background: var(--accent-2); flex: 0 0 auto; }
+    .sec-head h3 { font-size: clamp(1.25rem, 2.4vw, 1.6rem); font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+    .sec-intro { color: var(--ink-2); font-size: .95rem; margin: 0 0 var(--space-5) calc(9px + var(--space-3)); max-width: 64ch; }
+
+    /* ---------- Download grid (featured + compact hierarchy) ---------- */
+    .dl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+    .dl-grid + .dl-grid { margin-top: var(--space-4); }
+    .dl-card { position: relative; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-6) var(--space-5); border-radius: var(--radius-card); border: 1px solid var(--rule); background: var(--surface-2); transition: border-color var(--dur) var(--ease-out), transform var(--dur) var(--ease-out), background-color var(--dur) var(--ease-out); }
+    .dl-card:hover { border-color: var(--rule-2); transform: translateY(-2px); }
+    .dl-feat { background: var(--surface-glass); border-color: var(--rule-2); }
+    .dl-feat:hover { border-color: color-mix(in oklab, var(--accent-2) 45%, var(--rule)); }
+    .dl-tag { position: absolute; top: var(--space-4); right: var(--space-4); font-family: var(--font-mono); font-size: .66rem; letter-spacing: .04em; text-transform: uppercase; padding: .22rem .55rem; border-radius: var(--radius-pill); }
+    .dl-tag--green { color: var(--green-soft); background: var(--green-wash); border: 1px solid color-mix(in oklab, var(--green) 30%, transparent); }
+    .dl-tag--accent { color: var(--accent-soft); background: var(--accent-wash); border: 1px solid color-mix(in oklab, var(--accent) 32%, transparent); }
+    .dl-tag--line { color: var(--ink-2); background: transparent; border: 1px solid var(--rule-2); }
+    .dl-head { display: flex; align-items: center; gap: var(--space-3); }
+    .dl-ico { font-size: 1.5rem; line-height: 1; filter: saturate(.9); }
+    .dl-name { font-size: 1.25rem; font-weight: 700; color: var(--ink); letter-spacing: -0.01em; }
+    .dl-desc { color: var(--ink-2); font-size: .9rem; line-height: 1.55; flex: 1; }
+    .dl-actions { display: flex; gap: var(--space-2); width: 100%; }
+    .dl-actions.col { flex-direction: column; gap: var(--space-2); }
+    .dl-actions .btn { flex: 1; }
+    .dl-compact { padding: var(--space-5); }
+    .dl-compact .dl-name { font-size: 1.1rem; }
+    .dl-compact .btn { width: 100%; }
+
+    .code-chip { display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 0; padding: .35rem .4rem .35rem .8rem; border: 1px solid var(--rule-2); border-radius: var(--radius-xs); background: color-mix(in oklab, black 26%, transparent); }
+    .code-chip__label { font-family: var(--font-mono); font-size: .68rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
+    .code-chip__val { font-family: var(--font-mono); font-weight: 600; color: var(--accent-soft); letter-spacing: .08em; cursor: text; }
+    .mini-copy-btn { margin-left: auto; background: var(--surface-2); border: 1px solid var(--rule-2); color: var(--ink-2); padding: .2rem .55rem; border-radius: 6px; font-size: .72rem; cursor: pointer; transition: color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out); }
+    .mini-copy-btn:hover { color: var(--ink); border-color: var(--accent-soft); }
+
+    /* ---------- Preview (bento) ---------- */
+    .shot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+    .shot-card { display: flex; flex-direction: column; border: 1px solid var(--rule); border-radius: var(--radius-sm); overflow: hidden; background: color-mix(in oklab, var(--paper-2) 70%, transparent); transition: border-color var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+    .shot-card:hover { border-color: color-mix(in oklab, var(--accent-2) 40%, var(--rule)); transform: translateY(-2px); }
+    .shot-card a { display: block; }
+    .shot-img { width: 100%; height: 188px; object-fit: cover; object-position: top center; display: block; border-bottom: 1px solid var(--rule); }
+    .shot--wide { grid-column: 1 / -1; }
+    .shot--wide .shot-img { height: 320px; }
+    .shot-info { padding: var(--space-3) var(--space-4); }
+    .shot-title { font-size: .95rem; font-weight: 600; color: var(--ink); }
+    .shot-sub { font-size: .8rem; color: var(--ink-2); margin-top: .15rem; }
+
+    /* ---------- Tutorial (step rail) ---------- */
+    .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5); }
+    .cloud-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .step { position: relative; padding-top: var(--space-4); border-top: 1px solid var(--rule-2); }
+    .step::before { content: ''; position: absolute; top: -4px; left: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2); }
+    .step__n { font-family: var(--font-mono); font-size: .8rem; color: var(--accent-2); letter-spacing: .08em; display: block; margin-bottom: var(--space-2); }
+    .step__t { font-size: 1.02rem; font-weight: 700; color: var(--ink); margin-bottom: var(--space-2); }
+    .step__d { font-size: .85rem; color: var(--ink-2); line-height: 1.55; }
+
+    /* ---------- Installation ---------- */
+    .guide-step { display: grid; grid-template-columns: auto 1fr; gap: var(--space-4); padding: var(--space-5) 0; border-top: 1px solid var(--rule); }
+    .guide-step:first-of-type { border-top: none; padding-top: var(--space-2); }
+    .step-num { font-family: var(--font-mono); font-size: .8rem; font-weight: 600; color: var(--paper); background: var(--accent-2); width: 1.6rem; height: 1.6rem; border-radius: 7px; display: flex; align-items: center; justify-content: center; }
+    .step-title { font-weight: 700; font-size: 1.05rem; color: var(--ink); margin-bottom: var(--space-2); }
+    .step-content { font-size: .92rem; color: var(--ink-2); line-height: 1.65; }
+    .step-content strong { color: var(--ink); font-weight: 600; }
+    pre { font-family: var(--font-mono); font-size: .85rem; color: var(--accent-soft); background: color-mix(in oklab, black 32%, transparent); border: 1px solid var(--rule); border-left: 2px solid var(--accent-2); border-radius: var(--radius-xs); padding: var(--space-3) var(--space-4); margin-top: var(--space-3); overflow-x: auto; white-space: pre; }
+
+    /* ---------- Toast ---------- */
+    .toast { position: fixed; bottom: var(--space-6); right: var(--space-6); background: var(--surface); border: 1px solid var(--rule-2); padding: var(--space-3) var(--space-5); border-radius: var(--radius-sm); box-shadow: 0 12px 28px -12px rgba(52, 57, 94, .25); display: flex; align-items: center; gap: var(--space-2); transform: translateY(16px); opacity: 0; pointer-events: none; transition: transform var(--dur) var(--ease-out), opacity var(--dur) var(--ease-out); z-index: 1100; font-size: .9rem; }
+    .toast.show { transform: translateY(0); opacity: 1; }
+
+    footer { margin-top: var(--space-8); padding-top: var(--space-5); border-top: 1px solid var(--rule); color: var(--ink-3); font-size: .82rem; text-align: center; }
+
+    @keyframes heroIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 860px) {
+      .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 760px) {
+      .nav-links .nav-link { display: none; }
+      .container { padding: var(--space-6) var(--space-4); }
+      .glass-card { padding: var(--space-5) var(--space-4); margin-top: var(--space-5); }
+      .dl-grid, .shot-grid { grid-template-columns: 1fr; }
+      .shot--wide .shot-img { height: 200px; }
+      .dl-actions { flex-direction: column; }
+      .grow-2 { flex: 1; }
+      .toast { left: var(--space-4); right: var(--space-4); bottom: var(--space-4); }
+    }
+    @media (max-width: 460px) {
+      .steps { grid-template-columns: 1fr; }
+      .cloud-options { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+      .hero { animation: none; }
+    }
+
+    /* 用户口碑滚动 */
+    .qr-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(0,0,0,0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: zoom-out;
+    }
+    .qr-lightbox img {
+      max-width: 92vw;
+      max-height: 92vh;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+      cursor: default;
+    }
+    .testimonials {
+      position: relative;
+      padding: var(--space-4) 0;
+      overflow: hidden;
+    }
+    .testimonials::before,
+    .testimonials::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 64px;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .testimonials::before {
+      left: 0;
+      background: linear-gradient(to right, var(--surface-glass), transparent);
+    }
+    .testimonials::after {
+      right: 0;
+      background: linear-gradient(to left, var(--surface-glass), transparent);
+    }
+    .tm-carousel-row {
+      display: flex;
+      gap: var(--space-6);
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      will-change: transform;
+    }
+    .tm-carousel-row:active { cursor: grabbing; }
+    .tm-carousel-row-offset {
+      margin-left: 80px;
+    }
+    .tm-card {
+      width: 300px;
+      flex-shrink: 0;
+      background: var(--surface-2);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-sm);
+      padding: var(--space-4) var(--space-5);
+      position: relative;
+      transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+    }
+    .tm-card::before {
+      content: '\201C';
+      position: absolute;
+      top: -10px;
+      left: 14px;
+      font-size: 3.5rem;
+      color: var(--accent-soft);
+      opacity: 0.22;
+      font-family: Georgia, 'Times New Roman', serif;
+      line-height: 1;
+      pointer-events: none;
+    }
+    .tm-card:hover {
+      transform: translateY(-6px);
+      box-shadow: 0 16px 40px -12px rgba(0,0,0,0.25);
+      border-color: var(--accent-soft);
+    }
+    .tm-card p { font-size: .95rem; line-height: 1.65; color: var(--ink-2); font-style: italic; }
+    .tm-card cite { display: block; margin-top: .85rem; font-style: normal; font-size: .82rem; color: var(--accent-soft); font-weight: 600; }
+    @media (max-width: 640px) {
+      .tm-card { width: 240px; padding: var(--space-3) var(--space-4); }
+      .testimonials::before,
+      .testimonials::after { width: 36px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .tm-carousel-row {
+        animation: none !important;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: var(--space-3);
+      }
+      .tm-card { scroll-snap-align: start; }
+    }
+    .network-notice { margin: 0 0 32px; padding: 20px 24px; border: 1px solid #efd7a0; border-left: 4px solid #d99018; border-radius: 10px; background: #fff9ec; color: #624615; }
+    .network-notice__heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; }
+    .network-notice h2 { margin: 0; font-size: 18px; line-height: 1.5; color: #624615; }
+    .network-notice time { font-size: 13px; white-space: nowrap; }
+    .network-notice p { margin: 8px 0 0; font-size: 14px; line-height: 1.8; }
+    @media (max-width: 640px) { .network-notice { padding: 16px; margin-bottom: 24px; } }
+.lite-plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem; }
+.lite-plan-grid > div { padding: 1rem; border: 1px solid var(--rule); border-radius: .75rem; }
+.lite-plan-grid h4, .lite-plan-grid p { margin: 0; }
+.lite-plan-grid strong { display: block; margin: .4rem 0; font-size: 1.65rem; font-variant-numeric: tabular-nums; }
+.lite-price-row { display: flex; align-items: baseline; gap: .55rem; }
+.lite-price-row > :last-child { white-space: nowrap; font-size: .9rem; }
+.lite-plan-grid .plan-monthly { background: #f1efff; border-color: #a99fe5; color: #372b78; }
+.lite-plan-grid .plan-lifetime { background: #4c3fa7; border-color: #4c3fa7; color: #fff; }
+.lite-plan-grid :is(.plan-monthly, .plan-lifetime) :is(h4, p, strong, span, s) { color: inherit; }
+.lite-plan-grid h4:has(small) { display: flex; align-items: center; justify-content: space-between; gap: .35rem; flex-wrap: wrap; }
+.lite-plan-grid h4 small { font-size: .72rem; font-weight: 600; padding: .1em .5em; border-radius: .35rem; }
+.plan-monthly h4 small { background: #dfdafb; }
+.plan-lifetime h4 small { background: #fff; color: #48399b; }
+.lite-service-list { margin: 1rem 0 1.25rem; }
+.lite-service-list dt { font-weight: 700; margin-top: 1rem; }
+.lite-service-list dd, .lite-member-services p { margin: .35rem 0 .8rem; line-height: 1.75; }
+.lite-member-services { margin-top: 1.5rem; border-top: 1px solid var(--rule); padding-top: 1rem; }
+.lite-member-services h4 { margin: 0; }
+
+#lite-features .bio-feature { padding:clamp(20px,4vw,52px); }
+.bio-feature h2 { margin:0 0 clamp(22px,3vw,38px); font-size:clamp(1.9rem,4vw,3.45rem); line-height:1.16; letter-spacing:-.035em; }
+.bio-feature .bio-key { display:block; color:var(--accent); font-size:.95rem; margin-bottom:.6rem; }
+.bio-feature h3 { font-size:clamp(1.22rem,2.2vw,1.7rem); line-height:1.35; margin:0 0 .7rem; text-wrap:balance; }
+.bio-feature article p { margin:.5rem 0 0; line-height:1.75; }
+.bio-lead,.bio-pair { display:grid; gap:clamp(18px,3vw,38px); align-items:center; }
+.bio-lead { grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); }
+.bio-feature figure { margin:0; padding:12px; background:color-mix(in srgb,var(--accent) 6%,transparent); border-radius:12px; }
+.bio-feature figure img { display:block; width:100%; height:auto; border:1px solid var(--rule); border-radius:5px; box-sizing:border-box; }
+.bio-feature figcaption { padding:10px 4px 1px; font-size:.82rem; line-height:1.65; }
+.bio-pair { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; margin:clamp(22px,3vw,36px) 0 20px; }
+.bio-pair article { border-top:2px solid var(--rule); padding-top:18px; }
+@media(max-width:720px){ .bio-lead,.bio-pair { grid-template-columns:minmax(0,1fr); } }
+.speed-actions { display:flex; gap:.7rem; margin:1rem 0; }
+#source-speedtest [hidden] { display:none; }
+.speed-results { width:100%; border-collapse:collapse; text-align:left; font-variant-numeric:tabular-nums; }
+.speed-results td,.speed-results th { padding:.75rem .4rem; border-bottom:1px solid var(--rule); }
+.speed-results td:last-child { overflow-wrap:anywhere; }
+#source-speedtest [data-summary] { margin:1rem 0 .35rem; }
+@media(max-width:640px){ .speed-results {font-size:.83rem;} .speed-results :is(td,th) { padding:.6rem .2rem; } }
+.lite-plan-action { display:inline-block; margin-top:.8rem; color:inherit; font-weight:650; text-decoration:underline; text-underline-offset:.2em; }
+</style>
+
+<link href="https://biodown.ye.aimeals.cn/theme/site/site.css?v=20261025" rel="stylesheet"/>
+<script defer="" src="/downloads/lite/lite-page-shell.js"></script>
+<link href="https://biodown.ye.aimeals.cn/" rel="canonical"/></head>
+<body class="bd-site bd-home" data-site-page="home">
+<div data-site-header=""><noscript><nav aria-label="官网导航"><a href="/">首页</a> · <a href="/downloads/lite/download.html">下载与教程</a> · <a href="/downloads/lite/updates.html">更新日志</a> · <a href="/downloads/lite/user.html">用户中心</a></nav></noscript></div>
+<main class="container" id="site-main" tabindex="-1">
+
+<header class="hero">
+<h1 class="hero-h1">BioDownloader Lite<br/><em>生信原始数据</em>高速下载</h1>
+<p class="hero-lead">查询 EBI、NCBI SRA、GSA 等数据库的公开文件，或添加 GEO 等来源的数据直链。支持批量下载与断点续传；实际速度和可用协议取决于源站与网络。首次使用请先查看账号与下载权限说明。</p>
+<div class="hero-cta">
+<a class="btn btn--primary btn--lg" href="https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3/BioDownloader-Lite-Setup-0.2.3-x64.exe">Windows 下载 ↓</a>
+<a class="btn btn--ghost btn--lg" href="https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3/BioDownloader-Lite-0.2.3-arm64.dmg">macOS 下载 ↓</a>
+<a class="btn btn--ghost btn--lg" href="https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3/biodownloader-lite_0.2.3_amd64.deb">Linux 下载 ↓</a>
+<a class="link-accent" href="/download#usage-guide">安装教程</a>
+<a class="link-accent" href="/download">下载中心</a>
+<a class="link-accent" href="/user">进入用户中心 →</a></div>
+<div class="spec">
+<span class="spec__chip">aria2 · 多引擎</span>
+<span class="spec__chip">多线程加速引擎</span>
+<span class="spec__chip">断点续传</span>
+<span class="spec__chip">Ed25519 更新签名</span>
+<span class="spec__chip">EBI · NCBI · GEO</span>
+</div>
+<p>Ed25519 用于验证客户端更新包的真实性，不代替数据文件完整性校验。数据文件可在有官方参考摘要时核对 MD5；未执行或缺少参考值不等于校验通过。<a class="link-accent" href="/download#first-download">注册、会员与第一次下载 →</a></p>
+</header>
+<section id="cloud-launch">
+<div class="glass-card" style="border-color:color-mix(in oklab, var(--accent) 38%, var(--rule));">
+<div class="sec-head"><h3>服务公告 · 旧版官网迁移与老用户会员优惠</h3></div>
+<p>原二代应用已迁至 <a class="link-accent" href="https://biodown-pro.ye.aimeals.cn/">BioDownloader Pro 官网 →</a>。老用户或仍需要旧版功能的用户，可前往新站下载并继续使用 Pro。</p>
+<h4>旧版充值可获得哪些 Lite 权益？</h4>
+<p>按同一账号在二代累计成功支付的金额扣除实际退款后分档，每个账号取最高一档，享受一次。</p>
+<table style="width:100%;max-width:40rem;border-collapse:collapse;text-align:left;line-height:1.85"><thead><tr><th scope="col">累计净实付</th><th scope="col">Lite 会员权益</th></tr></thead><tbody>
+<tr><td>40 元及以上</td><td>永久会员</td></tr>
+<tr><td>20 元至不足 40 元</td><td>年度会员兑换券 1 张（365 天）</td></tr>
+<tr><td>10 元至不足 20 元</td><td>月会员兑换券 1 张（30 天）</td></tr>
+<tr><td>不足 10 元</td><td>暂不发券</td></tr>
+</tbody></table>
+<p>赠送额度不计入实付。充值后使用余额消费，按充值时的付款金额计算一次。老用户权益待核对历史订单后统一发放。月券、年券由原账号自行兑换，已有有效期的会员从原到期日顺延。</p>
+<a class="link-accent" href="/user">用原账号查看 Lite 会员状态 →</a>
+</div>
+</section>
+<section id="lite-features" aria-labelledby="lite-features-title">
+<div class="glass-card bio-feature">
+  <h2 id="lite-features-title">为生信数据下载而生</h2>
+  <div class="bio-lead">
+    <article>
+      <b class="bio-key">专业</b>
+      <h3>一个项目编号，找到整批测序文件。</h3>
+      <p>粘贴论文里的 BioProject 编号，Lite 自动列出 Run，探测 CNCB、AWS SRA 和 EBI ENA 的文件地址。对照大小与格式，选好 SRA 或 FASTQ，整批加入队列。</p>
+      <p>不同来源有不同的下载规则。遇到限制并发的 SRA 或 GSA 节点，可用单连接稳定传输。</p>
+    </article>
+    <figure><a href="/downloads/lite/media/project-results.png"><img loading="lazy" width="1500" height="882" src="/downloads/lite/media/project-results.png" alt="PRJNA727404 的三个来源并列显示，AWS 栏的 8 个 Run 均已核验可用"/></a><figcaption>项目实测 · PRJNA727404<br><strong>8 个 Run，3 个来源，一次对照。</strong></figcaption></figure>
+  </div>
+  <div class="bio-pair">
+    <article><b class="bio-key">高速</b><h3>大文件分段下，多个样本并行下。</h3><p>支持分段的源站，可用多线程引擎同时拉取一个文件的不同部分。下载整批样本时，多个文件也能一起传，省去逐个等待的时间。</p></article>
+    <article><b class="bio-key">稳定</b><h3>断线接着下，下完有据可验。</h3><p>专属内核在续传前比对源站的强 ETag，确认仍是同一版本再接着写。对 EBI 提供 MD5 的 FASTQ 文件，下载后还可按官方摘要逐个核对完整性。</p></article>
+  </div>
+  <a class="link-accent" href="/download">下载 Lite，免费试用 3 天 →</a>
+</div>
+</section>
+<section id="source-speedtest" aria-labelledby="source-speedtest-title">
+<div class="glass-card">
+<div class="sec-head"><h3 id="source-speedtest-title">测测你的网络适合哪个版本</h3></div>
+<p>从当前设备同时测试四条线路，最长约 20 秒。任一来源超过 <strong>0.4 MB/s</strong>，即可推荐 Lite。</p>
+<p>SRA 和 EBI 读取文件片段，CNGB 和 GSA 用下载站图片估速。响应时间取连接预热后的 HTTP 请求耗时。</p>
+<div class="speed-actions"><button type="button" class="btn btn--accent" data-start>开始测速</button><button type="button" class="btn" data-cancel hidden>停止测速</button></div>
+<table class="speed-results"><thead><tr><th scope="col">数据来源</th><th scope="col">响应时间</th><th scope="col">下载速度</th><th scope="col">状态</th></tr></thead><tbody>
+<tr data-source="cngb"><th scope="row">CNGB</th><td data-latency>—</td><td data-speed>—</td><td data-status>待测</td></tr>
+<tr data-source="sra"><th scope="row">SRA / NCBI</th><td data-latency>—</td><td data-speed>—</td><td data-status>待测</td></tr>
+<tr data-source="ebi"><th scope="row">EBI / ENA</th><td data-latency>—</td><td data-speed>—</td><td data-status>待测</td></tr>
+<tr data-source="gsa"><th scope="row">GSA / CNCB</th><td data-latency>—</td><td data-speed>—</td><td data-status>待测</td></tr></tbody></table>
+<p>Lite 支持多文件并行下载；并发文件数和单文件连接数请按客户端设置、数据源限制及网络情况选择。短时网页测速仅供参考，不代表大文件持续下载速度。</p>
+<p data-summary role="status">测速完成后，这里会显示版本建议。</p>
+<a class="link-accent" data-recommend hidden></a>
+<noscript>请启用 JavaScript 后开始测速。</noscript>
+</div></section>
+<script defer src="/downloads/lite/source-speedtest-config.js?v=74196179b2"></script>
+<script defer src="/downloads/lite/source-speedtest.js?v=9444545ebe"></script>
+<section id="pricing" aria-labelledby="pricing-title">
+<div class="glass-card">
+<div class="sec-head"><h3 id="pricing-title">Lite 会员价格</h3></div>
+<p class="sec-intro">新注册账号可免费试用 <strong>3 天</strong>，每个账号限一次。Lite 会员按有效期使用。</p>
+<div class="lite-plan-grid">
+<div class="plan-monthly"><h4>月会员<small>首购推荐</small></h4><div class="lite-price-row"><strong>¥6.8</strong><span>后续 ¥9.8</span></div><p>30 天</p><a class="lite-plan-action" href="/user?plan=month#purchase">购买月会员 →</a></div>
+<div><h4>季会员</h4><strong>¥19.80</strong><p>90 天</p><a class="lite-plan-action" href="/user?plan=quarter#purchase">购买季会员 →</a></div>
+<div><h4>年会员</h4><strong>¥39.80</strong><p>365 天</p><a class="lite-plan-action" href="/user?plan=year#purchase">购买年会员 →</a></div>
+<div class="plan-lifetime"><h4>永久会员</h4><div class="lite-price-row"><strong data-pioneer-price>以订单报价为准</strong></div><p><span data-pioneer-stock aria-live="polite">正在查询先锋名额…</span></p><p>按成功付款顺序，前 200 个购买 Lite 永久会员的账号可获金色「先锋 VIP」称号。名额内 ¥39.80，满额后新订单 ¥99.00。先锋会员未来可能获得额外福利。</p><a class="lite-plan-action" href="/user?plan=permanent#purchase">购买永久会员 →</a></div>
+</div>
+<div class="lite-member-services">
+<h4>会员包含哪些服务？</h4>
+<p>月、季、年会员在有效期内均可使用 Lite 的来源核验、批量下载和断点续传，按时长使用，不按下载 GB 数扣费。安装和使用中遇到问题，可通过闲鱼联系卖家。</p>
+<p><strong>永久会员享受 Lite 永久使用及永久免费更新。</strong> 后续发布的 Lite 功能更新和修复版本都可免费使用。新版发布后，可查看<a class="link-accent" href="/updates">更新日志</a>，再到<a class="link-accent" href="/download">下载中心</a>获取安装包。</p>
+</div>
+</div>
+</section>
+<!-- 2. 真实软件界面预览 -->
+<section id="preview">
+<div class="glass-card">
+<div class="sec-head"><h3>界面与历史演示</h3></div>
+<p class="sec-intro">项目查询图为已有实测记录；其余截图保留自 Lite 0.1.0 macOS 测试版，视频也作为历史演示保留，不代表当前 0.2.3 的完整界面、账号流程或验收结果。当前操作请以安装版及安装教程为准。</p>
+<div class="shot-grid">
+<div class="shot-card shot--wide">
+<a href="/downloads/lite/media/project-results.png" rel="noopener" target="_blank">
+<img alt="项目查询" class="shot-img" loading="lazy" src="https://biodown.ye.aimeals.cn/downloads/lite/media/project-results.png"/>
+</a>
+<div class="shot-info">
+<div class="shot-title">项目查询</div>
+<div class="shot-sub">查询 PRJNA727404，查看 8 个 Run 与可用来源。</div>
+</div>
+</div>
+<div class="shot-card">
+<a href="/downloads/lite/media/ebi.jpg" rel="noopener" target="_blank">
+<img alt="EBI 来源" class="shot-img" loading="lazy" src="https://biodown.ye.aimeals.cn/downloads/lite/media/ebi.jpg"/>
+</a>
+<div class="shot-info">
+<div class="shot-title">EBI 来源</div>
+<div class="shot-sub">输入编号并核验可用下载项。</div>
+</div>
+</div>
+<div class="shot-card">
+<a href="/downloads/lite/media/link.jpg" rel="noopener" target="_blank">
+<img alt="直链下载" class="shot-img" loading="lazy" src="https://biodown.ye.aimeals.cn/downloads/lite/media/link.jpg"/>
+</a>
+<div class="shot-info">
+<div class="shot-title">直链下载</div>
+<div class="shot-sub">将多个文件地址按行加入队列。</div>
+</div>
+</div>
+<div class="shot-card">
+<a href="/downloads/lite/media/transfers.jpg" rel="noopener" target="_blank">
+<img alt="传输列表" class="shot-img" loading="lazy" src="https://biodown.ye.aimeals.cn/downloads/lite/media/transfers.jpg"/>
+</a>
+<div class="shot-info">
+<div class="shot-title">传输列表</div>
+<div class="shot-sub">按进行中、已完成和失败查看任务。</div>
+</div>
+</div>
+<div class="shot-card">
+<a href="/downloads/lite/media/plugins.jpg" rel="noopener" target="_blank">
+<img alt="下载引擎" class="shot-img" loading="lazy" src="https://biodown.ye.aimeals.cn/downloads/lite/media/plugins.jpg"/>
+</a>
+<div class="shot-info">
+<div class="shot-title">下载引擎</div>
+<div class="shot-sub">查看本机下载引擎的就绪状态。</div>
+</div>
+</div>
+<div class="shot-card">
+<a href="/downloads/lite/media/settings.jpg" rel="noopener" target="_blank">
+<img alt="客户端设置" class="shot-img" loading="lazy" src="https://biodown.ye.aimeals.cn/downloads/lite/media/settings.jpg"/>
+</a>
+<div class="shot-info">
+<div class="shot-title">客户端设置</div>
+<div class="shot-sub">查看版本和 Lite 登录状态。</div>
+</div>
+</div>
+</div>
+<h4>历史下载演示</h4><p>记录当时的项目查询及 UCSC 人类参考基因组 chr1 下载过程，不作为当前版本的速度承诺。</p><video aria-label="观看 BioDownloader Lite 实际数据下载" controls="" playsinline="" poster="/downloads/lite/media/transfers.jpg?v=real-download" preload="metadata" style="display:block;width:100%;max-width:760px;height:auto"><source src="/downloads/lite/media/interface-tour.webm?v=real-download" type="video/webm"/></video></div>
+</section><section id="case-study"><div class="glass-card"><div class="sec-head"><h3>真实下载案例</h3></div><p class="sec-intro">查看 Lite 从选择数据来源到任务完成的实测过程。</p><figure style="margin:1rem 0"><a href="/downloads/lite/cases/"><img alt="Lite 下载任务完成记录，点击查看案例" loading="lazy" src="https://biodown.ye.aimeals.cn/downloads/lite/cases/lite-completed.png" style="display:block;width:100%;max-width:760px;height:auto"/></a></figure><a class="btn btn--primary" href="/downloads/lite/cases/">查看案例与完成记录 →</a></div></section>
+<!-- 用户口碑 -->
+<section id="testimonials">
+<div class="glass-card">
+<div class="sec-head"><h3>二代历史用户反馈</h3></div>
+<p class="sec-intro">以下为二代官网原有用户评价，涉及的下载体验和功能对应当时使用的版本。</p>
+<div class="testimonials">
+<div class="tm-carousel-row" id="tmCarouselRow1">
+<div class="tm-card"><p>"下载速度很快，比自己搭流程方便太多了。"</p><cite>— 用户小陈</cite></div>
+<div class="tm-card"><p>"多线程拉 EBI 数据，速度直接起飞，下载从此不求人。"</p><cite>— 用户小李</cite></div>
+<div class="tm-card"><p>"以前下 NCBI 的 GEO 补充文件，FTP 链接要折腾半天。现在粘贴直链多线程拉满，再也不用通宵挂机了。"</p><cite>— 研究员张博</cite></div>
+<!-- duplicate for seamless scroll -->
+<div class="tm-card"><p>"下载速度很快，比自己搭流程方便太多了。"</p><cite>— 用户小陈</cite></div>
+<div class="tm-card"><p>"多线程拉 EBI 数据，速度直接起飞，下载从此不求人。"</p><cite>— 用户小李</cite></div>
+<div class="tm-card"><p>"以前下 NCBI 的 GEO 补充文件，FTP 链接要折腾半天。现在粘贴直链多线程拉满，再也不用通宵挂机了。"</p><cite>— 研究员张博</cite></div>
+</div>
+<div class="tm-carousel-row tm-carousel-row-offset" id="tmCarouselRow2">
+<div class="tm-card"><p>"同时下多个 SRA 文件还不崩，断点续传良心功能。"</p><cite>— 用户小王</cite></div>
+<div class="tm-card"><p>"加速器+多线程，国外数据库下载速度拉满，用了就回不去了。"</p><cite>— 生信小杨</cite></div>
+<div class="tm-card"><p>"界面简洁，上手零门槛，课题组同学一教就会用了。"</p><cite>— 研究生小刘</cite></div>
+<!-- duplicate for seamless scroll -->
+<div class="tm-card"><p>"同时下多个 SRA 文件还不崩，断点续传良心功能。"</p><cite>— 用户小王</cite></div>
+<div class="tm-card"><p>"加速器+多线程，国外数据库下载速度拉满，用了就回不去了。"</p><cite>— 生信小杨</cite></div>
+<div class="tm-card"><p>"界面简洁，上手零门槛，课题组同学一教就会用了。"</p><cite>— 研究生小刘</cite></div>
+</div>
+</div>
+</div>
+</section>
+<!-- 客户支持 -->
+<section id="support">
+<div class="glass-card">
+<div class="sec-head"><h3>客户支持</h3></div>
+<p class="sec-intro">在使用过程中遇到任何问题，欢迎加入我们的官方用户支持群交流。</p>
+<div style="display: flex; align-items: center; gap: 2rem; margin-top: 1rem; flex-wrap: wrap;">
+<div style="flex-shrink:0; text-align:center;">
+<img alt="客户支持群二维码" class="qr-code-img" src="https://biodown.ye.aimeals.cn/img/group_qrcode.jpg?v=1" style="width:auto; height:auto; max-width:160px; border-radius:12px; border:1px solid var(--rule); box-shadow: 0 8px 24px rgba(0,0,0,0.18); cursor:zoom-in;"/>
+<p style="margin-top:0.5rem; font-size:0.85rem; color:var(--text-muted);">扫码加群（点击放大）</p>
+</div>
+<div style="font-size:0.95rem; color:var(--ink-2); line-height:1.7;">
+<p style="margin:0 0 0.5rem 0;">📢 <strong>官方支持群：1102855142</strong></p>
+<p style="margin:0 0 0.35rem 0;">⏰ 工作时间：周一至周五 9:00–21:00</p>
+<p style="margin:0; color:var(--text-muted);">我们会在工作时间内尽快回复您的问题，也可以先在群里搜索历史消息，很多常见问题已经有答案了。</p>
+</div>
+</div>
+</div>
+</section>
+</main>
+<div class="toast" id="toast">
+<span>✓</span>
+<span id="toast-message">复制成功！</span>
+</div>
+<script>
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-message');
+      toastMsg.textContent = message;
+      toast.classList.add('show');
+      setTimeout(() => {
+        toast.classList.remove('show');
+      }, 2000);
+    }
+
+    function selectText(element) {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+
+    function copyToClipboard(text, btnElement) {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast('提取码 ' + text + ' 已复制到剪贴板！');
+        if (btnElement) {
+          const oldText = btnElement.innerText;
+          btnElement.innerText = '已复制';
+          setTimeout(() => { btnElement.innerText = oldText; }, 1500);
+        }
+      }).catch(err => {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        showToast('提取码 ' + text + ' 已复制！');
+      });
+    }
+
+    // 用户口碑无限滚动轮播
+    (function() {
+      const row1 = document.getElementById('tmCarouselRow1');
+      const row2 = document.getElementById('tmCarouselRow2');
+      if ((!row1 && !row2) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+      let speed = 0.6;
+      let pos1 = 0, pos2 = 0;
+      let isDragging = false;
+      let dragStartX = 0;
+      let dragStartPos1 = 0, dragStartPos2 = 0;
+
+      function setupRow(row) {
+        if (!row) return;
+        const cards = Array.from(row.children);
+        if (cards.length === 0) return;
+        if (cards.length % 2 !== 0) {
+          cards.forEach(card => row.appendChild(card.cloneNode(true)));
+        }
+      }
+
+      setupRow(row1);
+      setupRow(row2);
+
+      function animate() {
+        if (!isDragging) {
+          if (row1) {
+            const w1 = row1.scrollWidth / 2;
+            pos1 -= speed;
+            if (pos1 <= -w1) pos1 += w1;
+            if (pos1 > 0) pos1 -= w1;
+            row1.style.transform = 'translateX(' + pos1 + 'px)';
+          }
+          if (row2) {
+            const w2 = row2.scrollWidth / 2;
+            pos2 -= speed;
+            if (pos2 <= -w2) pos2 += w2;
+            if (pos2 > 0) pos2 -= w2;
+            row2.style.transform = 'translateX(' + pos2 + 'px)';
+          }
+        }
+        requestAnimationFrame(animate);
+      }
+      requestAnimationFrame(animate);
+
+      function onStart(e) {
+        isDragging = true;
+        dragStartX = (e.touches ? e.touches[0].clientX : e.clientX);
+        dragStartPos1 = pos1;
+        dragStartPos2 = pos2;
+        if (row1) row1.style.cursor = 'grabbing';
+        if (row2) row2.style.cursor = 'grabbing';
+      }
+      function onMove(e) {
+        if (!isDragging) return;
+        e.preventDefault();
+        const x = e.touches ? e.touches[0].clientX : e.clientX;
+        const dx = x - dragStartX;
+        if (row1) {
+          pos1 = dragStartPos1 + dx;
+          const w1 = row1.scrollWidth / 2;
+          if (pos1 > 0) pos1 -= w1;
+          if (pos1 < -w1) pos1 += w1;
+          row1.style.transform = 'translateX(' + pos1 + 'px)';
+        }
+        if (row2) {
+          pos2 = dragStartPos2 + dx;
+          const w2 = row2.scrollWidth / 2;
+          if (pos2 > 0) pos2 -= w2;
+          if (pos2 < -w2) pos2 += w2;
+          row2.style.transform = 'translateX(' + pos2 + 'px)';
+        }
+      }
+      function onEnd() {
+        isDragging = false;
+        if (row1) row1.style.cursor = '';
+        if (row2) row2.style.cursor = '';
+      }
+
+      [row1, row2].forEach(row => {
+        if (!row) return;
+        row.addEventListener('mousedown', onStart);
+        row.addEventListener('touchstart', onStart, { passive: false });
+      });
+      const testimonials = document.querySelector('.testimonials');
+      if (testimonials) {
+        testimonials.addEventListener('mouseenter', () => { speed = 0; });
+        testimonials.addEventListener('mouseleave', () => { speed = 0.6; });
+      }
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('mouseup', onEnd);
+      window.addEventListener('touchend', onEnd);
+    })();
+
+    function openQrLightbox(imgSrc) {
+      const lb = document.createElement('div');
+      lb.className = 'qr-lightbox';
+      lb.innerHTML = '<img src="' + imgSrc + '" alt="二维码放大">';
+      lb.onclick = function () { document.body.removeChild(lb); };
+      document.body.appendChild(lb);
+    }
+    document.querySelectorAll('.qr-code-img').forEach(function (img) {
+      img.addEventListener('click', function () { openQrLightbox(img.src); });
+    });
+  </script>
+
+
+<div data-site-footer=""></div>
+<script src="/downloads/lite/lite-pioneer.js?v=1"></script><script src="/downloads/lite/pioneer-view.js?v=1"></script></body>
+</html>
+

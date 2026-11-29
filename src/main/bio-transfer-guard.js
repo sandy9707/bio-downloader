@@ -18,12 +18,10 @@ function bioSource(value) {
     const host = u.hostname;
     const ebi = host === 'ftp.sra.ebi.ac.uk' && /^\/vol1\/(fastq|srr|err|drr)\//.test(u.pathname);
     const ncbi = ['ftp.ncbi.nlm.nih.gov', 'sra-download.ncbi.nlm.nih.gov', 'sra-pub-run-odp.s3.amazonaws.com'].includes(host);
-    if (!ebi && (!ncbi || u.protocol === 'ftp:')) return null;
-    // ENA documents this exact public archive over HTTP. Forcing TLS can fail
-    // on ftp.sra.ebi.ac.uk before Axel can start. This is a
-    // host/path allowlist, not a generic HTTPS-to-HTTP error fallback.
-    // https://www.ebi.ac.uk/ena/browser/downloading-data
-    u.protocol = ebi ? 'http:' : 'https:';
+    const cncb = ['download.cncb.ac.cn', 'download2.cncb.ac.cn'].includes(host);
+    if ((!ebi && !ncbi && !cncb) || u.protocol === 'ftp:') return null;
+    // The guard must validate exactly the selected URL/protocol. In particular
+    // an explicit ENA HTTPS choice must never silently become plain HTTP.
     return u.href;
   } catch (_) { return null; }
 }
@@ -104,7 +102,16 @@ async function atomicWrite(filename, data) {
 function validateResponse(response, start, end, size, identity) {
   const h = response.headers;
   if (response.status >= 500 || response.status === 429) {
-    const error = new Error(`源站暂时无法提供分段（HTTP ${response.status}）`); error.retryable = true; throw error;
+    const error = new Error(`源站暂时无法提供分段（HTTP ${response.status}）`); error.retryable = true;
+    // Stop this guard attempt on explicit throttling. Do not let a short local
+    // retry timer override the source's Retry-After or fan out more samples.
+    if (response.status === 429 || response.status === 503) {
+      error.retryable = false;
+      error.code = 'SOURCE_RATE_LIMITED';
+      error.status = response.status;
+      error.retryAfter = h['retry-after'] || null;
+    }
+    throw error;
   }
   const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(String(h['content-range'] || ''));
   if (response.status !== 206 || !m || +m[1] !== start || +m[2] !== end || !positive(+m[3]) || (size && +m[3] !== size)) throw new Error(`服务器返回了错误的下载分段（请求 ${start}-${end}/${size || '?'}，HTTP ${response.status}，Content-Range ${String(h['content-range'] || '缺失').slice(0, 100)}）`);
@@ -146,6 +153,7 @@ async function createBioTransferGuard({ url, filename, expectedSize, proxy = fal
     if (closed || fatal) return;
     fatal = fail(error.message);
     fatal.code = error.code || 'BIO_GUARD_STOPPED';
+    if (error.code === 'SOURCE_RATE_LIMITED') { fatal.status = error.status; fatal.retryAfter = error.retryAfter; }
     fatal.cause = error;
     diagnostic('fatal', { error: errorDetails(error), preserved: true, outerRetry: false });
     for (const controller of controllers) controller.abort();
@@ -188,10 +196,11 @@ async function createBioTransferGuard({ url, filename, expectedSize, proxy = fal
   async function checkWindows(selected, fresh) {
     const handle = await fs.promises.open(filename, 'r');
     try {
-      // Four independent tiny requests at a time; bounded memory and request count.
-      for (let i = 0; i < selected.length; i += 4) {
+      // Sampling is part of the source load too, not just engine connections.
+      const sampleConcurrency = require('./direct-source-policy').connectionLimit(url, 4);
+      for (let i = 0; i < selected.length; i += sampleConcurrency) {
         await checkControl();
-        await Promise.all(selected.slice(i, i + 4).map(async window => {
+        await Promise.all(selected.slice(i, i + sampleConcurrency).map(async window => {
           const reference = !fresh && receipts.get(window.offset) || await sampleRemote(window);
           const bytes = Buffer.alloc(window.length);
           const read = await handle.read(bytes, 0, bytes.length, window.offset);
@@ -203,7 +212,7 @@ async function createBioTransferGuard({ url, filename, expectedSize, proxy = fal
     } finally { await handle.close(); }
   }
   async function checkpoint() {
-    if (closed || checkpointBusy || state.completed) return;
+    if (closed || checkpointBusy || state.completed || state.transportFinished) return;
     checkpointBusy = true;
     try {
       const stat = await fs.promises.stat(statePath);
@@ -238,7 +247,7 @@ async function createBioTransferGuard({ url, filename, expectedSize, proxy = fal
       // 2.0.44 forced the same ENA archive path to HTTPS.
       // Still validate size, generation and completed-range samples below.
       const oldEnaKey = url.startsWith('http://ftp.sra.ebi.ac.uk/') && sha(url.replace(/^http:/, 'https:'));
-      if (state.version !== 1 || (state.sourceKey !== sourceKey && state.sourceKey !== oldEnaKey)) throw fail('同名文件属于不同的下载链接，不能跳过或混合续传');
+      if (!state || state.version !== 1 || !/^[a-f0-9]{64}$/.test(state.sourceKey) || (state.sourceKey !== sourceKey && (typeof oldEnaKey !== 'string' || state.sourceKey !== oldEnaKey))) throw fail('同名文件属于不同的下载链接，不能跳过或混合续传');
       if (!state.completed && (state.engine || 'axel') !== engine) throw fail('原任务属于另一下载器，请使用原下载器继续断点');
       state.engine = engine;
       state.sourceKey = sourceKey;
@@ -251,7 +260,7 @@ async function createBioTransferGuard({ url, filename, expectedSize, proxy = fal
     if (exists && state.size && (state.size !== size || (state.identity?.etag && state.identity.etag !== identity.etag) || (state.identity?.modified && state.identity.modified !== identity.modified))) throw fail('源文件版本已变化，不能使用原文件续传或跳过');
     windows = sampleWindows(size);
     state.size = size; state.identity = identity;
-    if (exists && (!state.completed || fs.existsSync(statePath))) {
+    if (exists && ((!state.completed && !state.transportFinished) || fs.existsSync(statePath))) {
       let resume;
       try { resume = parseState(await fs.promises.readFile(statePath), size); } catch (_) {
         if (state.resume) {
@@ -343,6 +352,15 @@ async function createBioTransferGuard({ url, filename, expectedSize, proxy = fal
         const after = await fs.promises.stat(filename);
         if (after.size !== before.size || after.mtimeMs !== before.mtimeMs) throw fail('抽样检查期间文件发生变化');
         return { status: 'sampled', rangesChecked: !existing, recoveredResponses: interruptedResponses, sampleCount: windows.length, sampledBytes, networkSampleBytes, sourceValidator: identity.etag && !identity.etag.startsWith('W/') ? 'strong-etag' : identity.modified ? 'last-modified' : 'samples-only', fullContentVerified: false };
+      },
+      async transportFinished() {
+        if (fatal) throw fatal;
+        if (fs.existsSync(statePath)) throw fail('传输断点仍存在，不能退休恢复记录');
+        const stat = await fs.promises.stat(filename);
+        if (stat.size !== size) throw fail('传输结果大小不符，不能退休恢复记录');
+        clearInterval(checkpointTimer);
+        while (checkpointBusy) await new Promise(resolve => setTimeout(resolve, 10));
+        state.transportFinished = true; delete state.resume; await save();
       },
       get previousVerification() { return state.verification; },
       async complete(verification) {

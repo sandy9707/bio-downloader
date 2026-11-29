@@ -1,0 +1,11 @@
+{
+  "dailyProcesses": [
+    "39441 /Applications/BioDownloader Lite.app/Contents/MacOS/biodownloader-lite"
+  ],
+  "activeCount": 0,
+  "fullTransfersHashMatchesBeforeQuit": false,
+  "historyHashMatchesBeforeQuit": true,
+  "testRootAbsent": true,
+  "testRegistrationAbsent": true,
+  "formalRegistrationPresent": true
+}

@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path'), os = require('os'), http = require('http');
 const assert = require('node:assert/strict');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'biodl-log-测试-'));
-process.env.BIODL_DATA_DIR = path.join(temp, 'profile');
+process.env.BIODL_LITE_DATA_DIR = path.join(temp, 'profile');
 const {errorDetails, formatDiagnostic} = require('../src/main/download-diagnostics');
 const sample = Object.assign(new Error('GET https://user:credential@example.org/a?token=URL_SECRET#fragment Bearer AUTH_SECRET'), {code:'ECONNRESET', config:{headers:{Authorization:'CONFIG_SECRET'}}});
 const encoded = formatDiagnostic({type:'fixture',error:errorDetails(sample)});
@@ -49,7 +49,7 @@ async function run(name,engine,loggingEnabled=true){
   assert(short.records.every(r=>Number.isFinite(Date.parse(r.time))));
   assert(fs.existsSync(path.join(temp,'short.bin.aria2')),'preserve actual aria2 checkpoint');
   mode='range';const range=await run('range.bin','aria2');assert(range.records.some(r=>r.type==='fatal'&&r.error.httpStatus===206));
-  mode='503';const prepare=await run('probe.bin','aria2');assert(prepare.records.some(r=>r.type==='request-error'&&r.attempt===3));assert(prepare.records.some(r=>r.type==='task-failed'&&r.error.httpStatus===503));
+  mode='503';const prepare=await run('probe.bin','aria2');assert(prepare.records.some(r=>r.type==='request-error'&&r.attempt===1));assert(!prepare.records.some(r=>r.type==='request-error'&&r.attempt>1),'503 must stop guard retries');assert(prepare.records.some(r=>r.type==='task-failed'&&r.error.httpStatus===503));
   assert.equal(prepare.files.length,1,'preparation cause and final result belong in the same uploadable log');
   const nativeRetries=[];
   const {NativeTransfer}=require('../src/main/native-transfer');

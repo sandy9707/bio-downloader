@@ -1,0 +1,72 @@
+[p1 "用户中心 · BioDownloader Lite" | space "Lite 0.2.3 产品质量审查"(85): 1 managed, 0 untracked — p1* "用户中心 · BioDownloader Lite"]
+root
+  container
+    container
+      anchor [ref=92, loc=href:/downloads/lite/user.html#site-main, url=https://biodown.ye.aimeals.cn/downloads/lite/user.html#site-main]
+        text "跳到主要内容"
+      container
+        anchor "BioDownloader 首页" [ref=93, loc=css:a[aria-label="BioDownloader 首页"], url=https://biodown.ye.aimeals.cn/]
+          image
+          text "BioDownloader Lite"
+        container "官网导航"
+          anchor [ref=94, url=https://biodown.ye.aimeals.cn/]
+            text "首页"
+          anchor [ref=95, url=https://biodown.ye.aimeals.cn/downloads/lite/download.html]
+            text "下载与教程"
+          anchor [ref=96, url=https://biodown.ye.aimeals.cn/downloads/lite/updates.html]
+            text "更新日志"
+          anchor [ref=97, loc=href:/downloads/lite/cases/, url=https://biodown.ye.aimeals.cn/downloads/lite/cases/]
+            text "下载案例"
+          anchor [ref=98, url=https://biodown.ye.aimeals.cn/downloads/lite/user.html]
+            text "用户中心"
+    container [ref=99]
+    container
+      container
+        heading
+          text "用户中心"
+        paragraph
+          text "登录共用账号，查看 Lite 会员有效期和先锋称号。"
+        container
+          container [ref=100]
+            text "永久会员 ·"
+            text "¥39.80"
+          container
+            paragraph
+              text "先锋名额还剩 200 / 200 个"
+            paragraph
+              text "前 200 个成功付款购买 Lite 永久会员的账号可获先锋 VIP 称号。名额内 ¥39.80，满额后新订单 ¥99.00。未来可能获得额外福利。"
+      tablist
+        list_item
+          anchor [ref=101, loc=href:/downloads/lite/user.html#login-pane, url=https://biodown.ye.aimeals.cn/downloads/lite/user.html#login-pane]
+            text "登录"
+        list_item
+          anchor [ref=102, loc=href:/downloads/lite/user.html#register-pane, url=https://biodown.ye.aimeals.cn/downloads/lite/user.html#register-pane]
+            text "注册"
+      container
+        container
+          text "用户名"
+          textbox [ref=110, loc=css:input[placeholder="设置用户名"]]
+            text "设置用户名"
+        container
+          text "密码"
+          textbox [ref=111, loc=css:input[placeholder="设置密码（至少6位）"]]
+            text "设置密码（至少6位）"
+        container
+          text "邀请码（可选）"
+          textbox [ref=112, loc=css:input[placeholder="已有邀请码时填写"]]
+            text "已有邀请码时填写"
+        button [ref=113]
+          text "注 册"
+      status
+    container
+      paragraph
+        text "© 2026 BioDownloader Lite · 生信数据下载工具"
+      container "页脚导航"
+        anchor [ref=106, url=https://biodown.ye.aimeals.cn/downloads/lite/download.html]
+          text "下载与教程"
+        anchor [ref=107, url=https://biodown.ye.aimeals.cn/downloads/lite/updates.html]
+          text "更新日志"
+        anchor [ref=108, url=https://biodown.ye.aimeals.cn/downloads/lite/user.html]
+          text "用户中心"
+        anchor [ref=109, loc=href:https://biodown-pro.ye.aimeals.cn/, url=https://biodown-pro.ye.aimeals.cn/]
+          text "友情链接 · BioDownloader Pro"

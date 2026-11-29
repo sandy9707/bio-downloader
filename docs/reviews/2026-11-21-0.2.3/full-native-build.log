@@ -1,0 +1,18 @@
+        Warn --no-sign flag detected: Signing will be skipped.
+        Info Looking up installed tauri packages to check mismatched versions...
+   Compiling biodownloader-lite v0.2.3 (/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/desktop-tauri/src-tauri)
+warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
+  |
+  = note: dyld[76178]: Library not loaded: @rpath/libLLVM.dylib
+            Referenced from: <0CD2A5EB-71C0-36E9-A5D6-21645D10A1A1> /private/tmp/biodl-tauri-toolchain/rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '/private/tmp/biodl-tauri-toolchain/rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '/private/tmp/biodl-tauri-toolchain/rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '/Volumes/lev/users/lev/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+          
+
+warning: `biodownloader-lite` (bin "biodownloader-lite") generated 1 warning
+    Finished `release` profile [optimized] target(s) in 1m 24s
+       Built application at: /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/desktop-tauri/src-tauri/target/release/biodownloader-lite
+    Bundling BioDownloader Lite.app (/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/desktop-tauri/src-tauri/target/release/bundle/macos/BioDownloader Lite.app)
+        Warn Skipping signing due to --no-sign flag.
+    Finished 1 bundle at:
+        /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/desktop-tauri/src-tauri/target/release/bundle/macos/BioDownloader Lite.app (114.89 MiB)
+

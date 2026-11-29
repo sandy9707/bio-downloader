@@ -1,0 +1,266 @@
+{
+  "schema": 1,
+  "target": "lite",
+  "testedAt": "2026-11-21T03:25:14.333Z",
+  "node": "v26.8.1",
+  "platform": "darwin",
+  "arch": "arm64",
+  "evidenceKind": "source-functions",
+  "fixtureSHA256": "16fda40061adc5130861f0be564968608eacf4ad4a8fbf7f407dfd9100f1cea1",
+  "scriptSHA256": "105dd2cd3f00096ac947d1aae4e5f2cc904149d68ea0fe04c0157cc5f0217daf",
+  "gitHead": "0d4fd439c10eb25b34a7b2f20c3d1ffa4a319c98",
+  "packageVersion": "0.2.3",
+  "packageJsonSHA256": "59a3b344e490822b84a8289d74251f9a82233af650ac7b8823f681ac9b626018",
+  "checks": [
+    {
+      "name": "project-challenge",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        },
+        {
+          "step": "other",
+          "method": "POST",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/file/downLoadFilterFiles"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [
+        {
+          "step": "other",
+          "method": "POST",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/file/downLoadFilterFiles"
+        }
+      ],
+      "terminal": false,
+      "access": "unknown",
+      "runs": 0,
+      "files": 0,
+      "officialUrl": null,
+      "retry": true,
+      "code": "HRA_NETWORK",
+      "reason": "读取官方元数据失败，请检查网络后重试",
+      "issues": [
+        "requested-after-denial",
+        "missing-terminal-status",
+        "missing-official-page"
+      ]
+    },
+    {
+      "name": "project-http-403",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [],
+      "terminal": true,
+      "access": "unknown",
+      "runs": 0,
+      "files": 0,
+      "officialUrl": null,
+      "retry": false,
+      "code": "HRA_DENIED",
+      "reason": "官网拒绝访问当前资源",
+      "issues": [
+        "missing-official-page",
+        "missing-retry-guidance"
+      ]
+    },
+    {
+      "name": "project-http-429",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [],
+      "terminal": true,
+      "access": "unknown",
+      "runs": 0,
+      "files": 0,
+      "officialUrl": null,
+      "retry": true,
+      "code": "HRA_RATE_LIMITED",
+      "reason": "官网限制查询或暂时不可用，请稍后重试",
+      "issues": [
+        "missing-official-page"
+      ]
+    },
+    {
+      "name": "run-table-denial",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        },
+        {
+          "step": "table",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/ajaxb/runinstudy?accession=HRA999991&pageNo=1&pageSize=20"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [],
+      "terminal": false,
+      "access": "open",
+      "runs": 0,
+      "files": 0,
+      "officialUrl": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991",
+      "retry": false,
+      "code": null,
+      "reason": "官网分页编号、项目或总数不匹配 官网未提供可核实的 Run 文件行",
+      "issues": [
+        "missing-terminal-status",
+        "access-still-granted",
+        "missing-retry-guidance"
+      ]
+    },
+    {
+      "name": "run-detail-challenge",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        },
+        {
+          "step": "table",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/ajaxb/runinstudy?accession=HRA999991&pageNo=1&pageSize=20"
+        },
+        {
+          "step": "detail",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/runDetail/HRR999991"
+        },
+        {
+          "step": "archive",
+          "method": "GET",
+          "url": "https://download.cncb.ac.cn/gsa-human/HRA999991/"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [
+        {
+          "step": "archive",
+          "method": "GET",
+          "url": "https://download.cncb.ac.cn/gsa-human/HRA999991/"
+        }
+      ],
+      "terminal": false,
+      "access": "open",
+      "runs": 0,
+      "files": 0,
+      "officialUrl": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991",
+      "retry": false,
+      "code": null,
+      "reason": "Run 下载页：官网要求浏览器验证 公开项目目录网络故障，改从已公布的 HTTPS 文件地址读取其父目录 1 个文件没有可核实的下载地址 缺少逐文件官方协议证据：HTTPS 1 个，FTP 1 个",
+      "issues": [
+        "requested-after-denial",
+        "missing-terminal-status",
+        "access-still-granted",
+        "missing-retry-guidance"
+      ]
+    },
+    {
+      "name": "archive-challenge-after-published-file",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        },
+        {
+          "step": "table",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/ajaxb/runinstudy?accession=HRA999991&pageNo=1&pageSize=20"
+        },
+        {
+          "step": "detail",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/runDetail/HRR999991"
+        },
+        {
+          "step": "archive",
+          "method": "GET",
+          "url": "https://download.cncb.ac.cn/gsa-human/HRA999991/"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [],
+      "terminal": false,
+      "access": "open",
+      "runs": 0,
+      "files": 1,
+      "officialUrl": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991",
+      "retry": false,
+      "code": null,
+      "reason": "公开项目目录：官网要求浏览器验证 官方校验元数据缺失：精确大小 1 个，MD5 1 个 缺少逐文件官方协议证据：HTTPS 0 个，FTP 1 个",
+      "issues": [
+        "missing-terminal-status",
+        "access-still-granted",
+        "files-retained",
+        "missing-retry-guidance"
+      ]
+    },
+    {
+      "name": "archive-http-403-after-published-file",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        },
+        {
+          "step": "table",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/ajaxb/runinstudy?accession=HRA999991&pageNo=1&pageSize=20"
+        },
+        {
+          "step": "detail",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/runDetail/HRR999991"
+        },
+        {
+          "step": "archive",
+          "method": "GET",
+          "url": "https://download.cncb.ac.cn/gsa-human/HRA999991/"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [],
+      "terminal": false,
+      "access": "open",
+      "runs": 0,
+      "files": 1,
+      "officialUrl": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991",
+      "retry": false,
+      "code": null,
+      "reason": "公开项目目录：官网拒绝访问当前资源 官方校验元数据缺失：精确大小 1 个，MD5 1 个 缺少逐文件官方协议证据：HTTPS 0 个，FTP 1 个",
+      "issues": [
+        "missing-terminal-status",
+        "access-still-granted",
+        "files-retained",
+        "missing-retry-guidance"
+      ]
+    }
+  ],
+  "sourceSHA256": {
+    "src/main/cncb-source.js": "b3c712e5d9f701d9cbc53e5813fdf3d7154e384207c28218550c7cd28f67474a",
+    "src/main/cncb-xlsx.js": "2359808c124ff0982914d353ef0065372fb0247fd184bf107eb05461d36c0e7d",
+    "src/main/hra-project.js": "d206054947944add761733f588c93968e63fe8b6d1a52c5a8f8d0fbb5bd3d79d",
+    "src/main/http-size.js": "3f2452b9903c87bbc96178da8491e64110d88369fec97c3a0cf70cbcb457dfcc"
+  },
+  "passed": 0,
+  "outcome": "REGRESSION"
+}

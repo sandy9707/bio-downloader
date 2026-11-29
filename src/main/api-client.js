@@ -126,4 +126,41 @@ function registerApiHandlers(ipcMain, BACKEND_BASE_URL, app) {
   });
 }
 
-module.exports = { registerApiHandlers };
+// Reuse original identity routes without registering the legacy billing surface.
+// No default backend: configuration must come from the trusted application host.
+function createIdentityAdapter({ baseUrl, request }) {
+  if (typeof baseUrl !== 'string' || baseUrl.trim() !== baseUrl || /[\x00-\x20\x7f?#]/.test(baseUrl) || /^[a-z]+:\/\/[^/]*@/i.test(baseUrl)) throw Error('身份服务必须使用明确的 HTTPS 根地址');
+  const base = new URL(baseUrl);
+  if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || base.pathname !== '/') throw Error('身份服务必须使用明确的 HTTPS 根地址');
+  if (typeof request !== 'function') throw Error('身份网络适配器未配置');
+  const routes = {
+    login: ['/api/auth/login', ['username', 'password']],
+    register: ['/api/auth/register', ['username', 'password', 'email']],
+    requestPasswordReset: ['/api/auth/password-reset/request', ['email']],
+    confirmPasswordReset: ['/api/auth/password-reset/confirm', ['email', 'code', 'newPassword']]
+  };
+  const adapter = {};
+  for (const [name, [route, fields]] of Object.entries(routes)) adapter[name] = async (input, { signal } = {}) => {
+    const data = {};
+    for (const field of fields) {
+      const value = input?.[field];
+      if (typeof value !== 'string' || !value.length || value.length > 1024) throw Object.assign(Error('身份请求参数无效'), { code: 'IDENTITY_INPUT_INVALID' });
+      data[field] = value;
+    }
+    if (name === 'login' || name === 'register') data.source = 'desktop';
+    try {
+      const response = await request({ url: new URL(route, base).href, method: 'POST', data, signal, timeout: 10000, maxRedirects: 0, maxContentLength: 65536, maxBodyLength: 16384 });
+      if (!Number.isInteger(response?.status) || response.status < 200 || response.status >= 300) throw Object.assign(Error('身份响应状态无效'), { response: { status: response?.status } });
+      if (!response.data || typeof response.data !== 'object' || Array.isArray(response.data)) throw Error('身份响应格式无效');
+      if (response.data.success === false || response.data.error) throw Error('身份服务拒绝请求');
+      return response.data;
+    } catch (error) {
+      // Never expose axios error text/config containing passwords or tokens.
+      const status = error?.response?.status;
+      const code = name === 'login' && status === 400 ? 'IDENTITY_INPUT_INVALID' : status === 401 || status === 403 ? 'IDENTITY_REJECTED' : 'IDENTITY_UNAVAILABLE';
+      throw Object.assign(Error(code === 'IDENTITY_INPUT_INVALID' ? '登录请求未被接受，请核对账号和密码后重试' : code === 'IDENTITY_REJECTED' ? '身份认证被拒绝' : '身份服务暂不可用'), { code, ...(Number.isInteger(status) ? { status } : {}) });
+    }
+  };
+  return Object.freeze(adapter);
+}
+module.exports = { registerApiHandlers, createIdentityAdapter };

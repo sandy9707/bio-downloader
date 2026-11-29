@@ -1,0 +1,4 @@
+
+thread 'main' (166150642) panicked at src/main.rs:63:182:
+初始化桌面窗口失败: PluginInitialization("updater", "Error deserializing 'plugins.updater' within your Tauri configuration: invalid type: null, expected struct Config")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

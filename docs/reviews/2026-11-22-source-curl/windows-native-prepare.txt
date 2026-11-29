@@ -1,0 +1,22 @@
+Exception caught
+Exception: [../../aria2-1.37.0/src/Platform.cc:125] errorCode=1 OSSL_PROVIDER_load 'legacy' failed.
+
+CREATED C:\Users\we\AppData\Local\Temp\biodl-native-20261122-2058-6c7a9e; copied Cargo registry only; existing cache unchanged
+Python 3.14.2
+v22.23.1
+Axel 2.17.14 (msys)
+
+Copyright 2001-2007 Wilmer van der Gaast,
+	  2007-2009 Giridhar Appaji Nag,
+	  2008-2010 Philipp Hagemeister,
+	  2015-2017 Joao Eriberto Mota Filho,
+	  2016-2017 Stephen Thirlwall,
+	  2017      Antonio Quartulli,
+	  2017-2024 Ismael Luceno,
+		    and others.
+Please, see the CREDITS file.
+
+
+
+
+[exit code: 0]

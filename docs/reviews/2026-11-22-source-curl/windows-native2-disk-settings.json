@@ -1,0 +1,56 @@
+{
+  "path": "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\profile\\settings.json",
+  "downloadEngineSchema": 3,
+  "downloadEngines": {
+    "http": "aria2",
+    "bio": "inherit",
+    "ftp": "aria2",
+    "sftp": "aria2",
+    "ftps": "curl"
+  },
+  "sourceDownloadPolicies": {
+    "gsahuman": {
+      "mode": "custom",
+      "engine": "native",
+      "rangeTransport": "curl-range"
+    },
+    "gsa": {
+      "mode": "custom",
+      "engine": "native",
+      "rangeTransport": "curl-range"
+    },
+    "cncbmirror": {
+      "mode": "default"
+    },
+    "ena": {
+      "mode": "default"
+    },
+    "ncbi": {
+      "mode": "default"
+    },
+    "aws": {
+      "mode": "default"
+    },
+    "ddbj": {
+      "mode": "default"
+    },
+    "geo": {
+      "mode": "default"
+    },
+    "cngb": {
+      "mode": "default"
+    },
+    "broad": {
+      "mode": "default"
+    },
+    "zenodo": {
+      "mode": "default"
+    },
+    "huggingface": {
+      "mode": "default"
+    },
+    "unknown": {
+      "mode": "default"
+    }
+  }
+}

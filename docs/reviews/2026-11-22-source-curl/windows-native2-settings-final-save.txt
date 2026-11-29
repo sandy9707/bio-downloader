@@ -1,0 +1,79 @@
+{
+  "mode": "save",
+  "page": "http://tauri.localhost/",
+  "version": "0.2.3",
+  "settings": {
+    "schema": 3,
+    "policies": {
+      "aws": {
+        "mode": "default"
+      },
+      "broad": {
+        "mode": "default"
+      },
+      "cncbmirror": {
+        "mode": "default"
+      },
+      "cngb": {
+        "mode": "default"
+      },
+      "ddbj": {
+        "mode": "default"
+      },
+      "ena": {
+        "mode": "default"
+      },
+      "geo": {
+        "mode": "default"
+      },
+      "gsa": {
+        "engine": "native",
+        "mode": "custom",
+        "rangeTransport": "curl-range"
+      },
+      "gsahuman": {
+        "engine": "native",
+        "mode": "custom",
+        "rangeTransport": "curl-range"
+      },
+      "huggingface": {
+        "mode": "default"
+      },
+      "ncbi": {
+        "mode": "default"
+      },
+      "unknown": {
+        "mode": "default"
+      },
+      "zenodo": {
+        "mode": "default"
+      }
+    },
+    "sources": [
+      "gsahuman",
+      "gsa",
+      "cncbmirror",
+      "ena",
+      "ncbi",
+      "aws",
+      "ddbj",
+      "geo",
+      "cngb",
+      "broad",
+      "zenodo",
+      "huggingface",
+      "unknown"
+    ],
+    "selects": 13,
+    "protocols": 5
+  },
+  "changedSource": "gsa",
+  "saved": {
+    "schema": 3,
+    "policy": {
+      "engine": "native",
+      "mode": "custom",
+      "rangeTransport": "curl-range"
+    }
+  }
+}

@@ -1,0 +1,214 @@
+{
+  "product": "BioDownloader Lite",
+  "version": "0.2.3",
+  "platform": "windows-x86_64",
+  "date": "2026-11-21",
+  "artifact": {
+    "name": "BioDownloader-Lite-Setup-0.2.3-x64.exe",
+    "bytes": 37817081,
+    "sha256": "1ac6ad6101f2ea5a16397f831a7297b7fa92f6f4df28e43d43482829c856769b",
+    "authenticodeStatus": "NotSigned",
+    "updaterSignature": "Local release.py stable check verified the signed version 0.2.3 and artifact bytes using the production public key"
+  },
+  "build": {
+    "osBuild": "10.0.26200.0 AMD64",
+    "tauriCli": "2.12.6",
+    "rustc": "1.100.0 x86_64-pc-windows-msvc",
+    "runtime": "v22.23.1",
+    "nodeSha256": "f8d162c0641dcee512132f3bcf8a68169c7ecb852efd8e1a46c9fec5a0f469ed",
+    "aria2": "1.37.0",
+    "axel": "2.17.14",
+    "desktopInputsVerified": 147,
+    "sourceManifestSha256": "3d06e8876a9f87f71737ac6f9719c7bdc6e656b5b16a6b4591bc352d313e4450",
+    "frozenArchiveSha256": "f4cc7c2340d96bf7c0c82e1ca2169c7457d2d352266fbacbcc41e8fb6da535a7",
+    "installedResourcesMatchingManifest": 118,
+    "appExeSha256": "bb6968c30709276042e9327242e4f067f9411d738e6b9269d04c0712666601b8"
+  },
+  "isolation": {
+    "installScope": "Dedicated Windows standard user, current-user NSIS",
+    "installDirectory": "Same dedicated directory before and after upgrade",
+    "appDataOverride": "BIODL_LITE_DATA_DIR",
+    "webviewDataOverride": "WEBVIEW2_USER_DATA_FOLDER",
+    "nativeWebviewVerified": true,
+    "loopbackDebug": "127.0.0.1",
+    "otherLiteClientsBefore": 0
+  },
+  "cleanInstall": {
+    "package": "0.2.3",
+    "installDirectoryEmptyBeforeInstall": true,
+    "freshLiteAndWebviewDirectories": true,
+    "nativeSidebar": "v0.2.3",
+    "nativeSettings": "v0.2.3",
+    "projectInputVisible": true,
+    "historyCounts": {"completed": 0, "active": 0, "failed": 0},
+    "uninstalledAfterCheck": true
+  },
+  "installerUpgrade": {
+    "previous": "0.2.2",
+    "installed": "0.2.3",
+    "method": "NSIS /S /NS /D=<same directory>",
+    "before": {
+      "productVersion": "0.2.2",
+      "displayVersion": "0.2.2",
+      "windowSidebar": "v0.2.2",
+      "windowSettings": "v0.2.2",
+      "completedVisible": true
+    },
+    "after": {
+      "productVersion": "0.2.3",
+      "displayVersion": "0.2.3",
+      "windowSidebar": "v0.2.3",
+      "windowSettings": "v0.2.3",
+      "completedVisible": true
+    },
+    "history": {
+      "method": "Synthetic completed record through the installed 0.2.2 history API, populated with a deterministic on-disk binary",
+      "id": 23003,
+      "name": "QA-constructed-history.bin",
+      "bytes": 1048576,
+      "sha256": "acb53a30c059087f8f7b0206549f6e9f304672f5317d09efc15d9ad5de6ee4ef",
+      "status": "completed",
+      "sameSavePath": true,
+      "beforeCounts": {
+        "completed": 1,
+        "active": 0,
+        "failed": 0
+      },
+      "afterCounts": {
+        "completed": 1,
+        "active": 0,
+        "failed": 0
+      }
+    }
+  },
+  "publicUpdaterUpgrade": {
+    "previous": "0.2.3-preview.1",
+    "installed": "0.2.3",
+    "feed": "https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/latest.json",
+    "advancedMode": false,
+    "action": "设置 → 检查更新 → 下载更新并重启",
+    "downloadedAndEnteredInstallationBytes": 37817081,
+    "observedNativeRestartWithNewPid": true,
+    "sameInstallPath": true,
+    "afterProductVersion": "0.2.3",
+    "afterUninstallDisplayVersion": "0.2.3",
+    "afterSidebar": "v0.2.3",
+    "afterSettings": "v0.2.3",
+    "appExeSha256": "bb6968c30709276042e9327242e4f067f9411d738e6b9269d04c0712666601b8",
+    "completedRecords": 1,
+    "sameHistoryIdNameAndPath": true,
+    "completedFileBytes": 1048576,
+    "completedFileSha256": "acb53a30c059087f8f7b0206549f6e9f304672f5317d09efc15d9ad5de6ee4ef",
+    "sameVersionCheck": "当前已是最新版本"
+  },
+  "installedWindowQueries": {
+    "method": "Live installed Tauri main window, loopback CDP, click by-project query and source/transport queue buttons. No biological file transfers started.",
+    "HRA006275": {
+      "runs": 22,
+      "files": 44,
+      "pages": 6,
+      "queue": {
+        "auto": {
+          "count": 44,
+          "uniqueUrls": 44,
+          "r2SameBasename": 22,
+          "rowsWithMd5": 44,
+          "rowsWithSize": 42,
+          "totalBytes": 1073028297283
+        },
+        "https": {
+          "count": 44,
+          "uniqueUrls": 44,
+          "r2SameBasename": 22,
+          "rowsWithMd5": 44,
+          "rowsWithSize": 42,
+          "totalBytes": 1073028297283
+        },
+        "ftp": {
+          "count": 44,
+          "uniqueUrls": 44,
+          "r2SameBasename": 22,
+          "rowsWithMd5": 44,
+          "rowsWithSize": 42,
+          "totalBytes": 1073028297283
+        }
+      },
+      "urls": {
+        "auto": "https",
+        "https": "https",
+        "ftp": "ftp"
+      },
+      "unknownSizeFiles": [
+        "HRR1476870_f1.fq.gz",
+        "HRR1476885_f1.fastq.gz"
+      ],
+      "observedStatus": "HRA006275 · 公开数据 · 22 个 Run，44 个文件 · HTTPS 44 · FTP 44。 Run 目录：读取官方元数据失败，请检查网络后重试（共 2 条提示）"
+    },
+    "HRA014809": {
+      "access": "controlled",
+      "displayedFiles": 0,
+      "queueButtons": 0,
+      "applicationUrl": "https://ngdc.cncb.ac.cn/gsa-human/request/HRA014809"
+    },
+    "CRR077958": {
+      "queueCount": 1,
+      "file": {
+        "name": "CRR077958.fastq.gz",
+        "folder": "CRR077958",
+        "url": "https://download.cncb.ac.cn/gsa/CRA002032/CRR077958/CRR077958.fastq.gz",
+        "size": 123301059,
+        "md5": "bba9ba189c3846fb0aa93e99b863a97b",
+        "source": "cncb",
+        "format": "fastq"
+      }
+    },
+    "SRP318499": {
+      "project": "PRJNA727404",
+      "runs": [
+        "SRR14424777",
+        "SRR14424778",
+        "SRR14424779",
+        "SRR14424780",
+        "SRR14424781",
+        "SRR14424782",
+        "SRR14424783",
+        "SRR14424784"
+      ],
+      "selectedSource": "cncb",
+      "queuedFiles": [
+        "SRR14424777.sra",
+        "SRR14424778.sra",
+        "SRR14424779.sra",
+        "SRR14424780.sra",
+        "SRR14424781.sra",
+        "SRR14424782.sra",
+        "SRR14424783.sra",
+        "SRR14424784.sra"
+      ]
+    }
+  },
+  "cleanup": {
+    "qaWindowsUserExists": false,
+    "qaWindowsUserProfileExists": false,
+    "qaWindowsUserProfileLoaded": false,
+    "qaInstallAndDataDirectoryExists": false,
+    "qaBuildWorkingDirectoryExists": false,
+    "qaProcesses": 0,
+    "qaScheduledTasks": 0,
+    "qaWebviewDebugListener": false
+  },
+  "sharedFixtures": {
+    "2026-11-21-project": 0,
+    "2026-11-21-crr": 0,
+    "2026-11-21-route": 0
+  },
+  "qtrans": {
+    "packagedWindowsRuntimeResult": "no-client",
+    "manualProtocols": [
+      "https",
+      "ftp"
+    ],
+    "routeFixtureChecks": "Official object name and path, size, MD5, missing object, explicit protocol and engine choice",
+    "realQuicTransfer": false
+  }
+}

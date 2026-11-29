@@ -1,0 +1,47 @@
+{
+  "version": "0.2.3",
+  "checkedAt": "2026-11-21T01:00:18.004532+00:00",
+  "artifacts": {
+    "BioDownloader-Lite-0.2.3-arm64.dmg": {
+      "official": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.2.3/BioDownloader-Lite-0.2.3-arm64.dmg",
+      "github": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3/BioDownloader-Lite-0.2.3-arm64.dmg",
+      "mirror": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3/BioDownloader-Lite-0.2.3-arm64.dmg",
+      "baidu": "https://pan.baidu.com/s/1-MuUeIkFWdO3s__YuEvxog?pwd=e161",
+      "bytes": 36696344,
+      "sha256": "a3ad9f565f2f01e4f2f3a2ef4374dcda1108830a140e589b6e71e5d7bd912181",
+      "netdiskReadbackSha256": "a3ad9f565f2f01e4f2f3a2ef4374dcda1108830a140e589b6e71e5d7bd912181",
+      "netdiskAnonymousFileListed": true
+    },
+    "BioDownloader-Lite-Setup-0.2.3-x64.exe": {
+      "official": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.2.3/BioDownloader-Lite-Setup-0.2.3-x64.exe",
+      "github": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3/BioDownloader-Lite-Setup-0.2.3-x64.exe",
+      "mirror": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3/BioDownloader-Lite-Setup-0.2.3-x64.exe",
+      "baidu": "https://pan.baidu.com/s/19LJnoL1-4jIDB-aIGyNiDg?pwd=e161",
+      "bytes": 37817081,
+      "sha256": "1ac6ad6101f2ea5a16397f831a7297b7fa92f6f4df28e43d43482829c856769b",
+      "netdiskReadbackSha256": "1ac6ad6101f2ea5a16397f831a7297b7fa92f6f4df28e43d43482829c856769b",
+      "netdiskAnonymousFileListed": true
+    },
+    "biodownloader-lite_0.2.3_amd64.deb": {
+      "official": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.2.3/biodownloader-lite_0.2.3_amd64.deb",
+      "github": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3/biodownloader-lite_0.2.3_amd64.deb",
+      "mirror": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3/biodownloader-lite_0.2.3_amd64.deb",
+      "baidu": "https://pan.baidu.com/s/1SvYuW-xzerJNN-n-jwAtZQ?pwd=e161",
+      "bytes": 40468524,
+      "sha256": "93cc13949eb8feb123bde59b5979c40c3abb2efb9a4fb86eb64227bdf0321241",
+      "netdiskReadbackSha256": "93cc13949eb8feb123bde59b5979c40c3abb2efb9a4fb86eb64227bdf0321241",
+      "netdiskAnonymousFileListed": true
+    }
+  },
+  "github": "https://github.com/sandy9707/bio-downloader/releases/tag/lite-v0.2.3",
+  "download": "https://biodown.ye.aimeals.cn/download",
+  "stableUpdate": "https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/latest.json",
+  "stableUpdateManifestSha256": "fd988128889ad9fa1739da43ed0a01308c878d659d83431ffd747b794188bc96",
+  "previousPreview": "0.2.3-preview.1",
+  "githubRepositoryLatest": "v2.3.0",
+  "checks": [
+    "Three installers fully read from the official server, GitHub and its mirror and matched by SHA-256.",
+    "Three private netdisk copies read back and matched. All three public share links list their named file in a fresh anonymous session with the published extraction code.",
+    "Homepage, stable download, checksums, history, previous preview and both update feeds read over public HTTPS."
+  ]
+}

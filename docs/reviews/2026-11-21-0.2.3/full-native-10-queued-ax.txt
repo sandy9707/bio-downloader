@@ -1,0 +1,73 @@
+AXApplication|BioDownloader Lite||
+AXWindow|BioDownloader Lite||
+AXGroup|||
+AXGroup|||
+AXScrollArea|||
+AXWebArea||BioDownloader Lite - 生信数据直连下载器|
+AXImage||Logo|
+AXStaticText|||BioDownloader 
+AXStaticText|||Lite
+AXStaticText|||v0.2.3
+AXStaticText|||下载中心
+AXStaticText|||传输列表
+AXButton|会员商店||
+AXButton|我的||
+AXStaticText|||扩展插件
+AXStaticText|||设置
+AXStaticText|||实时总速度
+AXStaticText|||0 B/s
+AXButton|🌙 夜间模式||
+AXGroup|||
+AXStaticText|||下载中心
+AXButton|使用指引||
+AXButton|🚀 测速||
+AXButton|BioProject||
+AXButton|SRA||
+AXButton|EBI||
+AXButton|GEO||
+AXButton|直链下载||
+AXButton|其他数据源||
+AXStaticText|||请输入直接下载链接 (多项使用换行分隔)
+AXStaticText|||请输入直接下载链接 (多项使用换行分隔)
+AXTextArea|||http://127.0.0.1:52109/qa-transfer.bin
+AXGroup|||
+AXStaticText|||http://127.0.0.1:52109/qa-transfer.bin
+AXStaticText|||下载目标位置
+AXStaticText|||下载目标位置
+AXTextField|||/private/tmp/biodl-full-native-3BLMzu/downloads
+AXGroup|||
+AXButton|选择文件夹||
+AXButton|检验下载大小||
+AXButton|开始下载所选 1 个文件 · 16 MB||
+AXStaticText|||文件队列
+AXStaticText|||已选 1 / 1 · 16 MB
+AXGroup||待下载文件队列|
+AXButton|全选||
+AXButton|取消全选||
+AXButton|反选||
+AXGroup|||
+AXStaticText|||已选 1 / 1
+AXCheckBox||选择下载项目|
+AXStaticText|||qa-transfer.bin
+AXStaticText|||来源：未知
+AXStaticText|||16 MB
+AXStaticText|||准备就绪
+AXButton|改名||
+AXButton|移除||
+AXButton|单项下载||
+AXStaticText|||0%
+AXStaticText|||-
+AXStaticText|||单文件线程待分配
+AXGroup||文件队列分页|
+AXButton|上一页||
+AXGroup|||
+AXStaticText|||第 1 / 1 页
+AXButton|下一页||
+AXGroup|||
+AXStaticText|||新增 1 个文件。原有改名和勾选不变；请在队列中选择并开始下载。
+AXButton|||
+AXButton|||
+AXGroup|||
+AXGroup|||
+AXButton|||
+AXStaticText|||BioDownloader Lite

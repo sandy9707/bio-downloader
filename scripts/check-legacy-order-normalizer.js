@@ -1,0 +1,6 @@
+'use strict';
+const assert=require('node:assert/strict');const {normalizeLegacyOrders}=require('../src/main/legacy-order-normalizer');
+const result=normalizeLegacyOrders({accountId:'a',orders:[{orderId:'cash',amount:'40.01',status:'paid',payType:'alipay',orderType:'balance_recharge',token:'must-not-export'},{orderId:'spend',amount:40.01,status:'paid',payType:'balance',orderType:'package'},{orderId:'wait',amount:9.8,status:'pending',payType:'alipay',orderType:'package'},{orderId:'odd',amount:1,status:'paid',payType:'unknown',orderType:'package'}]});
+assert.equal(result.payments.length,2);assert.equal(result.payments[0].paidCents,4001);assert.equal(result.payments[1].paidCents,980);assert.equal(result.excluded[0].orderId,'spend');assert.equal(result.issues[0].orderId,'odd');assert.equal(result.historyComplete,false);assert.equal(result.refundsComplete,false);assert(!JSON.stringify(result).includes('must-not-export'));
+for(const amount of [NaN,Infinity,-1,0.001,'1e2','9007199254740991'])assert.equal(normalizeLegacyOrders({accountId:'a',orders:[{orderId:'x',amount,status:'paid',payType:'alipay',orderType:'package'}]}).issues.length,1);
+console.log('LEGACY_ORDER_NORMALIZER_OK: sanitized cash-only payments in exact cents, internal wallet spend excluded, unknown origins flagged, TTL/refund completeness never inferred');

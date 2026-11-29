@@ -1,0 +1,41 @@
+AXApplication|BioDownloader Lite||
+AXWindow|BioDownloader Lite||
+AXGroup|||
+AXGroup|||
+AXScrollArea|||
+AXWebArea||BioDownloader Lite - 生信数据直连下载器|
+AXImage||Logo|
+AXStaticText|||BioDownloader 
+AXStaticText|||Lite
+AXStaticText|||v0.2.3
+AXStaticText|||下载中心
+AXStaticText|||传输列表
+AXButton|会员商店||
+AXButton|我的||
+AXStaticText|||扩展插件
+AXStaticText|||设置
+AXStaticText|||实时总速度
+AXStaticText|||0 B/s
+AXButton|🌙 夜间模式||
+AXGroup|||
+AXStaticText|||我的
+AXButton|使用指引||
+AXButton|🚀 测速||
+AXGroup||账户登录|
+AXHeading|账户登录||
+AXStaticText|||账户登录
+AXStaticText|||用户名 / UID
+AXStaticText|||用户名 / UID
+AXTextField|用户名 / UID||
+AXStaticText|||密码
+AXStaticText|||密码
+AXTextField|密码||
+AXButton|登录||
+AXGroup|||
+AXStaticText|||请使用 BioDownloader 账号登录
+AXButton|||
+AXButton|||
+AXGroup|||
+AXGroup|||
+AXButton|||
+AXStaticText|||BioDownloader Lite

@@ -9,6 +9,7 @@ const data = crypto.randomBytes(2 * 1024 * 1024 + 37), blockSize = 65536;
 const sha = x => crypto.createHash('sha256').update(x).digest('hex');
 const evidence = [], sockets = new Set();
 let mode = 'good', requests = [], attempts = new Map(), busy = 0, maxBusy = 0, etag = '"generation-1"';
+let progressBarrier = null;
 const server = http.createServer((req, res) => {
   if(req.url.endsWith('/redirect') || req.url.endsWith('/downgrade')) { res.writeHead(302,{Location:(req.url.endsWith('/downgrade')?'http:':'https:')+'//not-a-real-host.invalid/file'});res.end();return; }
   const m = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || '');
@@ -24,15 +25,22 @@ const server = http.createServer((req, res) => {
   res.writeHead(mode === 'ignore-range' && !probe ? 200 : 206, headers);
   if (probe) return res.end(data.subarray(start, end + 1));
   busy++; maxBusy = Math.max(maxBusy, busy); let timer;
-  res.on('close', () => { clearTimeout(timer); busy--; });
+  const barrier = progressBarrier;
+  res.on('close', () => { clearTimeout(timer); barrier?.held.delete(send); busy--; });
   if (mode === 'reset' && count <= 5) { res.write(data.subarray(start, start + 1024)); timer = setTimeout(() => res.destroy(), 10); return; }
   if (mode === 'stall' && count === 1) { res.write(data.subarray(start, start + 1024)); return; }
   let offset = start;
   function send() {
     if (res.destroyed) return;
+    // Keep real received bytes below 1% until the engine's own timer samples
+    // them. No synthetic progress and no elapsed-time release of the body tail.
+    if (barrier && !barrier.ack && offset > start) { barrier.held.add(send); return; }
+    barrier?.held.delete(send);
     if (mode === 'hold' || (mode === 'straggler' && index === 0 && !requests.some(r => r.start >= blockSize * 4 - 32))) { timer = setTimeout(send, 20); return; }
     const next = Math.min(end + 1, offset + (offset === start && mode === 'slow' ? 1024 : 16384)); const chunk = Buffer.from(data.subarray(offset, next)); if (mode === 'boundary' && start > 0 && offset === start) chunk[0] ^= 1; res.write(chunk); offset = next;
-    if (offset === end + 1) res.end(); else timer = setTimeout(send, mode === 'slow' ? 15 + index % 3 : 1);
+    if (offset === end + 1) res.end();
+    else if (barrier && !barrier.ack) barrier.held.add(send);
+    else timer = setTimeout(send, mode === 'slow' ? 15 + index % 3 : 1);
   }
   send();
 });
@@ -69,9 +77,32 @@ const deadline = setTimeout(() => { console.error('NATIVE_TEST_TIMEOUT'); child?
   await new Promise(r => server.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${server.address().port}`;
   await test('parallel range coverage, fractional progress, independent complete SHA256', async () => {
     reset('slow'); const progress = [];
-    const t = task('并行.bin', { onEvent: e => { if (e.type === 'progress') progress.push(e); } });
-    assert.equal((await t.run()).status, 'completed'); equalFile('并行.bin'); assert(maxBusy > 1 && maxBusy <= 4);
+    const barrier = { ack: false, held: new Set(), started: Date.now(), sample: null, timedOut: false };
+    progressBarrier = barrier;
+    const t = task('并行.bin', { onEvent: e => {
+      if (e.type !== 'progress') return;
+      progress.push(e);
+      if (!barrier.ack && e.receivedBytes > 0 && e.percentage > 0 && e.percentage < 1) {
+        barrier.ack = true;
+        barrier.sample = { ms: Date.now() - barrier.started, receivedBytes: e.receivedBytes, percentage: e.percentage, held: barrier.held.size };
+        const held = [...barrier.held]; barrier.held.clear();
+        for (const send of held) send();
+      }
+    } });
+    // Fail closed, rather than releasing by time and accidentally passing when
+    // the actual engine never emitted the fractional progress under test.
+    const watchdog = setTimeout(() => { if (!barrier.ack) { barrier.timedOut = true; t.pause(); } }, 750);
+    let result;
+    try { result = await t.run(); }
+    finally { clearTimeout(watchdog); progressBarrier = null; }
+    assert(!barrier.timedOut, 'engine did not ACK real fractional progress before fixture deadline');
+    assert(barrier.ack && barrier.sample.held > 0, 'body tail must be held until actual positive progress ACK');
+    assert.equal(barrier.held.size, 0); assert.equal(busy, 0);
+    console.log('PROGRESS_ACK', JSON.stringify(barrier.sample));
+    assert.equal(result.status, 'completed'); equalFile('并行.bin'); assert(maxBusy > 1 && maxBusy <= 4);
     assert(progress.some(e => e.percentage > 0 && e.percentage < 1));
+    assert(progress.every(e => Number.isInteger(e.activeConnections) && e.activeConnections >= 0 && e.activeConnections <= 4));
+    assert(progress.some(e => e.activeConnections > 1));
     for (const p of progress) { assert(p.receivedBytes <= data.length); assert(p.committedBytes <= p.receivedBytes); assert(p.percentage < 100); }
     assert(requests.filter(r => r.end > r.start).every(r => r.ifMatch === etag));
     assert(!fs.existsSync(path.join(temp, '并行.bin.biodl-part')));

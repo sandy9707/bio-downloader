@@ -1,0 +1,50 @@
+{
+    "FullName":  "C:\\Users\\we\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+    "Length":  27367424,
+    "LinkType":  null,
+    "Target":  [
+
+               ]
+}
+
+
+Algorithm : SHA256
+Hash      : F381BAE27C59588EACF69208E115B2C001A2998AFED83A2E9084EA93620737B1
+Path      : C:\Users\we\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\cargo.exe
+
+
+
+{
+    "FullName":  "C:\\Users\\we\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\rustc.exe",
+    "Length":  110592,
+    "LinkType":  null,
+    "Target":  [
+
+               ]
+}
+
+
+Algorithm : SHA256
+Hash      : D4F8A0283DE2DBA0DC458CD13C333337D2B76C3649EB39E91C4ACCE618E661A1
+Path      : C:\Users\we\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\rustc.exe
+
+
+
+{
+    "FullName":  "C:\\Users\\we\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\rustdoc.exe",
+    "Length":  11201024,
+    "LinkType":  null,
+    "Target":  [
+
+               ]
+}
+
+
+Algorithm : SHA256
+Hash      : 229FCE3F08EED2385F1B651D9D8F3362BBF41F348C6A8F44F88DB0D301876140
+Path      : C:\Users\we\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\rustdoc.exe
+
+
+
+
+[exit code: 0]

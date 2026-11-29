@@ -1,0 +1,24 @@
+PASS_PROGRESS_GENERATION: real sender owner/accepted/current-token fences; whitelisted live observations; null pause preserves bytes; new generation resets; terminal cannot revive
+PASS_MANUAL_MD5_HISTORY normal
+PASS_MANUAL_MD5_HISTORY restart
+PASS_MANUAL_MD5_HISTORY forged-token
+PASS_MANUAL_MD5_HISTORY file-change
+PASS_MANUAL_MD5_HISTORY token-change
+PASS_MANUAL_MD5_HISTORY live-change
+PASS_MANUAL_MD5_HISTORY cas-failure
+PASS_FAILED_RETRY_PAUSE_RESUME single terminal-token old failure retired; forged/replayed capabilities rejected
+PASS_FAILED_RETRY_PAUSE_RESUME single nested-old-proof old failure retired; forged/replayed capabilities rejected
+PASS_FAILED_RETRY_PAUSE_RESUME batch terminal-token old failure retired; forged/replayed capabilities rejected
+PASS_FAILED_RETRY_PAUSE_RESUME batch nested-old-proof old failure retired; forged/replayed capabilities rejected
+STALE_CALLBACK_REJECT_OK failed: no outcome/save/broadcast/projection/disk change
+CURRENT_CALLBACK_OK failed: outcome/save/broadcast/projection persisted normally
+STALE_CALLBACK_REJECT_OK completed: no outcome/save/broadcast/projection/disk change
+CURRENT_CALLBACK_OK completed: outcome/save/broadcast/projection persisted normally
+STALE_CALLBACK_REJECT_OK paused: no outcome/save/broadcast/projection/disk change
+CURRENT_CALLBACK_OK paused: outcome/save/broadcast/projection persisted normally
+STALE_CALLBACK_REJECT_OK cancelled: no outcome/save/broadcast/projection/disk change
+CURRENT_CALLBACK_OK cancelled: outcome/save/broadcast/projection persisted normally
+BATCH_SEND_STATUS_GENERATION_VM_OK (original main slices; not whole-process race coverage)
+保存传输记录失败: 传输记录已更新，请重新读取后再保存
+NATIVE_ACTUAL_LOADER_EVENTS_OK: live ID/status retained, completion consumed, stale token rejected, disk-only remains paused
+NATIVE_HISTORY_RECOVERY_OK: real bridge conflict, live projection, native recovery, unconfirmed task fence, manual MD5 acknowledgement/reload and unrelated tasks

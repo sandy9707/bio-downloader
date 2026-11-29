@@ -1,0 +1,20 @@
+{
+  "version": "0.2.2",
+  "pub_date": "2026-11-20T01:12:54.238243Z",
+  "manifestURL": "https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/latest.json",
+  "manifestSHA256": "f44b75f954a7d78cc82f0d4fc7c7d029d86ede1f45fbedac3602d884b974cfff",
+  "platforms": {
+    "darwin-aarch64": {
+      "url": "https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/0.2.2/BioDownloader-Lite-0.2.2-arm64.app.tar.gz",
+      "bytes": 44816475,
+      "sha256": "e903a1fba093cba905d0fbf66d2a7bbfe99d14490a1efab8d64233e9692f0b47",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0J2OGQ2OWtoZnlvbVVFaUtpWnA5Q29lalZ5VktxbGpYNDZyL1I5dDNST0pzZEpLalR6aHV4SVo1WEE1UEtSTmtQRHpTakhiQnh0WXhmNFBHbEhaQTBOZTlkNmpYMEFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1MTM3MTczCWZpbGU6QmlvRG93bmxvYWRlci1MaXRlLTAuMi4yLWFybTY0LmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMgppcTQ2MWpoRlZnaDJjRmRpcFdSQjVaM2hKR3ZIN1dNVGhxZ0VYcmxCZThJbWd5WmVVcFIvUWF5SnIrdFA2QnUzb242RDN0ejNIZTNUUUZ1alFObjRBZz09Cg=="
+    },
+    "windows-x86_64": {
+      "url": "https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/0.2.2/BioDownloader-Lite-Setup-0.2.2-x64.exe",
+      "bytes": 37154408,
+      "sha256": "5bdedc7bc8b5dee5ac34b96f33f7108648d5a08c59a20b559c3d22c30f2ef9b4",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0J2OGQ2OWtoZjBPNm81VDRFeTdhY2xaMEg4VjRBcjJDaVJZUkh1TVBOOXBMeCtGZDZNWFBmSEZaK3RvcjdEM2pIdzlrWGJSRzVXdFdZTm1mTXdBd1dmM3JPQm1PS3cwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1MTM2ODM5CWZpbGU6QmlvRG93bmxvYWRlci1MaXRlLVNldHVwLTAuMi4yLXg2NC5leGUJdmVyc2lvbjowLjIuMgpJU0RxamcyUVpSeFROTytBaGMxQUxzYUxjcGVKQ2R4UXlBd29IaGxXRmNkc05QYVlPeFowcnBML0w2MzJTMnBwTnJnUUF5QkFxMERBS2NXY1BqWVpCUT09Cg=="
+    }
+  }
+}

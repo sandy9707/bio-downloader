@@ -1,0 +1,3 @@
+LOGIN_REQUIRED
+{"tab":0,"identity":"已登录 · UID：qa-win011","rows":"\n      \n        \n          \n            正在下载 (1)\n            已完成 (0)\n            下载失败 (0)\n          \n          \n            \n              \n              全选\n            \n            \n            ⏸ 全部暂停\n            ▶ 全部恢复"}
+AUTH_RETURN_TRANSFER_OK 1048576 a797c0e0379d88aa7e7a2ab6b9c866d6719eb187e2b4c9370dca0eb4a87b03be

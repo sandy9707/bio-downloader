@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const path = require('path'), fs = require('fs'), os = require('os'), { spawnSync } = require('child_process');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'biodl-binary-中文-'));
-process.env.BIODL_DATA_DIR = path.join(temp, 'profile');
+process.env.BIODL_LITE_DATA_DIR = path.join(temp, 'profile');
 const main = require('../main');
 try {
   main.ensureBinaries();

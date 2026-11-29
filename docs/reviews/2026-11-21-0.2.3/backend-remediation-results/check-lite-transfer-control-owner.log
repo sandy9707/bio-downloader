@@ -1,0 +1,12 @@
+[Downloader] native, attempt 1: 920001.bin
+Attempt 1 for 920001.bin failed: Cancelled
+[Downloader] native, attempt 1: 920002.bin
+Attempt 1 for 920002.bin failed: Cancelled
+[Downloader] native, attempt 1: 920003.bin
+Cancelling all active downloads...
+Attempt 1 for 920003.bin failed: Cancelled
+[Downloader] native, attempt 1: 920004.bin
+Attempt 1 for 920004.bin failed: Cancelled
+[Downloader] native, attempt 1: 920005.bin
+Attempt 1 for 920005.bin failed: Cancelled
+LITE_TRANSFER_CONTROL_OWNER_OK: real native owner/stranger pause/resume/cancel/all invoke+send, logout no membership/token query, strict runtime host policy, disposal/reinstall and null ABA fences, default compatibility

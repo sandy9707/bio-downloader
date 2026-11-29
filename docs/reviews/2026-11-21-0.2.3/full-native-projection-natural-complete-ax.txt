@@ -1,0 +1,78 @@
+AXApplication|BioDownloader Lite||
+AXWindow|BioDownloader Lite||
+AXGroup|||
+AXGroup|||
+AXScrollArea|||
+AXWebArea||BioDownloader Lite - 生信数据直连下载器|
+AXImage||Logo|
+AXStaticText|||BioDownloader 
+AXStaticText|||Lite
+AXStaticText|||v0.2.3
+AXStaticText|||下载中心
+AXStaticText|||传输列表
+AXButton|会员商店||
+AXButton|我的||
+AXStaticText|||扩展插件
+AXStaticText|||设置
+AXStaticText|||实时总速度
+AXStaticText|||0 B/s
+AXButton|🌙 夜间模式||
+AXGroup|||
+AXStaticText|||传输列表
+AXButton|使用指引||
+AXButton|🚀 测速||
+AXButton|正在下载 ( 0 )||
+AXButton|已完成 ( 3 )||
+AXButton|下载失败 ( 0 )||
+AXGroup||全选/取消全选当前列表|
+AXCheckBox|全选||
+AXStaticText|||全选
+AXTextField|||
+AXGroup|||
+AXButton|📂 打开下载目录||
+AXButton|校验未核验文件 MD5||
+AXButton|一键重下 MD5 不一致文件||
+AXButton|🗑️ 清空已完成||
+AXGroup|||
+AXStaticText|||待开始 0 个文件
+AXCheckBox||勾选此任务|
+AXGroup|||
+AXStaticText|||📄
+AXStaticText|||qa-transfer.bin
+AXStaticText|||来源：未知
+AXStaticText|||16 MB
+AXStaticText|||已计算 MD5，缺少参考值（未比对）
+AXStaticText|||本地 MD5：e06888832b83d4f381e885edebd1d782
+AXStaticText|||没有可用的参考 MD5；已计算本地 MD5，尚未完成比对
+AXStaticText|||11/21/2026, 1:03:41 PM
+AXButton|校验 MD5||
+AXButton|📂||
+AXButton|🗑||
+AXCheckBox||勾选此任务|
+AXGroup|||
+AXStaticText|||📄
+AXStaticText|||qa-final-small.bin
+AXStaticText|||来源：未知
+AXStaticText|||1 MB
+AXStaticText|||快速检查通过（未做 MD5）
+AXStaticText|||11/21/2026, 1:42:10 PM
+AXButton|校验 MD5||
+AXButton|📂||
+AXButton|🗑||
+AXCheckBox||勾选此任务|
+AXGroup|||
+AXStaticText|||📄
+AXStaticText|||qa-projection-final.bin
+AXStaticText|||来源：未知
+AXStaticText|||256 KB
+AXStaticText|||快速检查通过（未做 MD5）
+AXStaticText|||11/21/2026, 2:12:02 PM
+AXButton|校验 MD5||
+AXButton|📂||
+AXButton|🗑||
+AXButton|||
+AXButton|||
+AXGroup|||
+AXGroup|||
+AXButton|||
+AXStaticText|||BioDownloader Lite

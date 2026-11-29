@@ -1,0 +1,65 @@
+{
+  "candidate": "initial-before-retry-fix",
+  "rendererSnapshot": {
+    "active": [
+      {
+        "originalIndex": 1795236930724,
+        "status": "paused",
+        "url": "http://127.0.0.1:42932/fixture.bin",
+        "targetDir": "C:\\Users\\we\\BioLiteQA-remediation-fk55d0ul\\downloads",
+        "hasLiveToken": true,
+        "predecessorId": 1795236930723,
+        "predecessorStatus": "failed",
+        "sameTokenAsPredecessor": true
+      }
+    ],
+    "visible": "正在下载 (1)\n已完成 (0)\n下载失败 (0)\n全选\n⏸ 全部暂停\n▶ 全部恢复\n✕ 全部取消\n📂 打开下载目录\n待开始 0 个文件\n0 个下载中 · 1 个已暂停\n📄\nfixture.bin\n来源：未知\n0%\n0 Bytes\n—\n已暂停 · 暂无连接记录\n已暂停 · 可续传\n▶\n✕"
+  },
+  "backendSnapshot": {
+    "active": [],
+    "completed": [],
+    "failed": [
+      {
+        "isFtp": false,
+        "isSftp": false,
+        "name": "fixture.bin",
+        "networkMode": "direct",
+        "originalIndex": 1795236930723,
+        "percentage": 0,
+        "size": 0,
+        "speed": "aria2c 退出码 1: ID#7 - Download aborted. URI=http://127.0.0.1:42932/fixture.bin\nException: [../../aria2-1.37.0/src/AbstractCommand.cc:312] errorCode=1 Network problem has occurred. cause:No connection could be made because the target machine actively refused it.\r\n\n\naria2 will resume download if the transfer is restarted.\nIf there are any errors, then see the log file. See '-l' option in help/man page for details.",
+        "status": "failed",
+        "targetDir": "C:\\Users\\we\\BioLiteQA-remediation-fk55d0ul\\downloads",
+        "url": "http://127.0.0.1:42932/fixture.bin",
+        "index": 1795236930723,
+        "phase": "connecting",
+        "savePath": "C:\\Users\\we\\BioLiteQA-remediation-fk55d0ul\\downloads\\fixture.bin",
+        "engine": "aria2",
+        "backupPath": null,
+        "redownloadPrepared": false,
+        "fileName": "fixture.bin",
+        "requestedConnections": 16,
+        "connectionLimit": 16,
+        "activeConnections": null,
+        "verification": null,
+        "md5": null,
+        "failedAt": "2026/11/21 13:11:15"
+      }
+    ]
+  },
+  "observedException": {
+    "type": "string",
+    "value": "Invalid predecessor active token"
+  },
+  "fixture": {
+    "pid": 35316,
+    "size": 20971520,
+    "sha256": "8529d30260c2284c2155d97e10c242153ecf589cfea1cb735e0f2703dd1e0927",
+    "url": "http://127.0.0.1:42932/fixture.bin"
+  },
+  "rangeEvidence": {
+    "available": false,
+    "reason": "Initial fixture script did not record individual requests or Range headers. First attempt was connection-refused before fixture listener persisted. No Range transfer claim can be made; add request logging before next run."
+  },
+  "cleanupPending": true
+}

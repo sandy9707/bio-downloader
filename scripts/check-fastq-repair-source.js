@@ -1,0 +1,11 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {repairSource}=require('../src/main/fastq-repair-source');
+const file={url:'ftp://ftp.sra.ebi.ac.uk/vol1/fastq/SRR310/032/SRR31022532/SRR31022532_1.fastq.gz',name:'renamed.gz'};
+const reference={expectedSize:123,expectedMd5:'a'.repeat(32)};
+assert.equal(repairSource(file,reference,{deep:true}).url,'https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR310/032/SRR31022532/SRR31022532_1.fastq.gz');
+for(const url of [file.url+'?token=secret',file.url+'#x',file.url.replace('ftp.sra.ebi.ac.uk','mirror.example.org'),file.url.replace('ftp.sra.ebi.ac.uk','u:p@ftp.sra.ebi.ac.uk'),file.url.replace('ftp.sra.ebi.ac.uk','ftp.sra.ebi.ac.uk:80'),file.url.replace('_1.fastq.gz','.sra')])assert.equal(repairSource({...file,url},reference,{deep:true}),null);
+assert.equal(repairSource(file,reference,{deep:false}),null);
+assert.equal(repairSource(file,{...reference,expectedMd5:null},{deep:true}),null);
+assert.equal(repairSource(file,{...reference,expectedSize:0},{deep:true}),null);
+console.log('FASTQ_REPAIR_SOURCE_OK: exact official ENA path, HTTPS canonical source, deep+reference required; mirror/credentials/query/port/nonFASTQ excluded');

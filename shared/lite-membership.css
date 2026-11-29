@@ -1,0 +1,71 @@
+/* Desktop Lite membership surfaces. The surrounding shell owns the theme and controls. */
+:is(#profile-tab,#store-tab) [hidden] { display:none !important; }
+.lite-profile-card, .lite-store-card { container-type:inline-size; min-width:0; }
+.lite-section-head, .lite-plan-head, .lite-tier, .lite-membership-summary, .lite-account-actions {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.6rem 1rem;
+}
+.lite-section-head h3 { font-size:1.13rem; line-height:1.4; }
+.lite-compact { min-height:2.25rem; padding:.4rem .85rem; font-size:.84rem; }
+.lite-notice, #liteAccountStatus, #liteAccountExpiry, #liteVoucherHelp {
+  font-size:.86rem; line-height:1.6; color:var(--text-muted); overflow-wrap:anywhere;
+}
+:is(.lite-notice,#liteAccountStatus,#liteAccountExpiry):empty { display:none; }
+#profile-tab .lite-profile-card :is(input,dd,#liteAccountExpiry) { user-select:text; }
+#profile-tab .lite-profile-card input { min-width:0; }
+#profile-tab .lite-profile-card input::placeholder { color:var(--text-muted); opacity:1; }
+#liteAccountForm { margin-top:1.25rem; max-width:28rem; }
+#liteAccountForm .form-group { margin-bottom:1rem; }
+#liteAccountForm .btn-primary { min-width:7rem; }
+#liteAccountMember { margin-top:1.15rem; }
+.lite-membership-summary { padding:1.1rem 1.2rem; border-radius:8px; background:var(--bg-secondary); }
+.lite-membership-summary:is([data-state="trial"],[data-state="active"],[data-state="permanent"]) { background:var(--card-bg-selected); }
+.lite-membership-summary .lite-tier { justify-content:flex-start; gap:.65rem; }
+.lite-tier h4 { font-size:1.32rem; line-height:1.4; color:var(--text-primary); }
+.lite-tier [data-pioneer-badge] { font-size:.75rem; }
+#liteAccountExpiry { margin-top:.22rem; }
+#liteAccountStoreLink { padding:.55rem 1rem; }
+.lite-account-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem 1.25rem; margin:1.2rem 0; }
+.lite-account-details dt { color:var(--text-muted); font-size:.81rem; }
+.lite-account-details dd { margin-top:.3rem; font-size:.96rem; overflow-wrap:anywhere; }
+#liteAccountIdentity { font-variant-numeric:tabular-nums; }
+#liteAccountVoucherForm { border-top:1px solid var(--border-color); padding-top:1.1rem; }
+#liteAccountVoucherForm label { font-size:.94rem; font-weight:600; }
+.lite-voucher-entry { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.6rem; margin:.55rem 0 .4rem; }
+.lite-voucher-entry .btn { padding-inline:1rem; }
+#liteAccountVoucherNotice:not(:empty), #liteAccountStatus:not(:empty) { margin-top:.7rem; }
+.lite-account-actions { justify-content:flex-end; margin-top:1.2rem; padding-top:.75rem; border-top:1px solid var(--border-color); }
+#store-tab .package-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#store-tab .package-card { min-width:0; text-align:start; padding:1.1rem 1.2rem; gap:.46rem; }
+#store-tab .package-card:hover { transform:none; }
+#store-tab .package-card:has(button:disabled):hover { border-color:var(--border-color); }
+.lite-plan-head { flex-wrap:nowrap; gap:.4rem; }
+.lite-recommend { flex:none; color:var(--primary-light); background:var(--card-bg-selected); border-radius:5px; padding:.12rem .46rem; font-size:.75rem; font-weight:650; }
+.lite-prices { display:flex; align-items:baseline; gap:.48rem; flex-wrap:wrap; }
+#store-tab .lite-prices strong { font-size:1.55rem; line-height:1.35; color:var(--text-primary); }
+.lite-prices s { color:var(--text-muted); font-size:.9rem; }
+#store-tab .package-card small { flex:1; line-height:1.5; }
+#store-tab .package-card .btn { margin-top:.4rem; min-height:2.5rem; padding:.48rem .7rem; }
+#store-tab .package-card .btn:disabled { opacity:1; color:var(--text-muted) !important; }
+#storeCheckout { max-width:calc(100vw - 1.5rem); }
+#storeCheckout::backdrop { background:rgb(8 15 28 / .45); }
+#storeCheckout #storeAmount { margin:.55rem 0 .9rem; font-weight:600; }
+#storeCheckout #storeStatus { margin-top:.65rem; color:var(--text-color); }
+#storeCheckout #storeOrderRef { color:var(--text-muted); user-select:text; }
+@container (max-width: 29rem) {
+  #store-tab .package-grid, .lite-account-details { grid-template-columns:1fr; }
+  .lite-membership-summary { align-items:flex-start; }
+}
+@container (max-width: 22rem) {
+  .lite-voucher-entry { grid-template-columns:1fr; }
+  .lite-voucher-entry .btn { justify-self:start; }
+}
+@media (max-width:700px) {
+  /* Let the form keep a usable measure in narrow desktop windows. Only active on these pages. */
+  body:has(:is(#profile-tab,#store-tab).active) .main-container { min-width:0; padding:1rem; }
+  body:has(:is(#profile-tab,#store-tab).active) .sidebar { width:7.2rem; padding:.85rem .45rem; }
+  body:has(:is(#profile-tab,#store-tab).active) :is(#appBrandName,#sidebarVersion,.global-speed-panel) { display:none !important; }
+  :is(#profile-tab,#store-tab) > .card { padding:1rem; }
+}
+@media (prefers-reduced-motion:reduce) {
+  :is(#profile-tab,#store-tab), :is(#profile-tab,#store-tab) .package-card, :is(#profile-tab,#store-tab) button { animation:none; transition:none; }
+}

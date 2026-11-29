@@ -1,0 +1,32 @@
+{
+  "testPid": 86499,
+  "testExited": true,
+  "testRootRemoved": true,
+  "restoredProcesses": [
+    "6074 /Applications/BioDownloader Lite.app/Contents/MacOS/biodownloader-lite"
+  ],
+  "activeCount": 0,
+  "dailyHistoryMatchedPreRestore": true,
+  "registrationPaths": [
+    "path:                       /Applications/BioDownloader Lite.app (0x31124)",
+    "path:                       /Volumes/BioDownloader Lite 0.2.2/BioDownloader Lite.app (0x30c68)",
+    "path:                       /Volumes/lev/users/lev/.Trash/BioDownloader Lite \u6d4b\u8bd5\u7248.app (0x30c54)",
+    "path:                       /Volumes/lev/users/lev/.Trash/BioDownloader Lite \u6d4b\u8bd5\u7248.app.previous-1794368894078 (0x30c50)",
+    "path:                       /Volumes/lev/users/lev/.Trash/BioDownloader Lite \u6d4b\u8bd5\u7248.app.previous-1794369411966 (0x30c4c)",
+    "path:                       /Volumes/lev/users/lev/.Trash/BioDownloader Lite \u6d4b\u8bd5\u7248.app.previous-1794388341463 (0x30c48)",
+    "path:                       /Volumes/lev/users/lev/.Trash/BioDownloader Lite \u6d4b\u8bd5\u7248.app.previous-1794388544271 (0x30c44)",
+    "path:                       /Volumes/lev/users/lev/.Trash/BioDownloader Lite \u6d4b\u8bd5\u7248.app.previous-1794400202937 (0x30c40)",
+    "path:                       /Volumes/lev/users/lev/.Trash/BioDownloader Lite \u6d4b\u8bd5\u7248.app.previous-1794525758729 (0x30c3c)",
+    "path:                       /Volumes/lev/users/lev/.Trash/BioDownloader Lite.app (0x30cbc)",
+    "path:                       /Volumes/lev/users/lev/Applications/BioDownloader-Lite-020-QA/BioDownloader Lite.app (0x30c0c)",
+    "path:                       /Volumes/lev/users/lev/Applications/BioDownloader-Lite-021-QA/BioDownloader Lite.app (0x30ae4)",
+    "path:                       /Volumes/lev/users/lev/Applications/BioDownloader-Lite-022-QA/BioDownloader Lite.app (0x30bbc)",
+    "path:                       /private/tmp/biodl-notice-free.blijSd/qa-mac-mount/BioDownloader Lite.app/Contents/Frameworks/BioDownloader Lite Helper (GPU).app (0x306f4)",
+    "path:                       /private/tmp/lite-final-mount.7whNNL/BioDownloader Lite.app/Contents/Frameworks/BioDownloader Lite Helper (GPU).app (0x30660)",
+    "path:                       /private/tmp/lite-r2.5RkOEx/stage/BioDownloader Lite.app (0x30664)",
+    "path:                       /private/tmp/lite-r2.5RkOEx/stage/BioDownloader Lite.app/Contents/Frameworks/BioDownloader Lite Helper (GPU).app (0x3066c)",
+    "path:                       /private/tmp/lite-r3-check.k9PK8h/BioDownloader Lite.app/Contents/Frameworks/BioDownloader Lite Helper (GPU).app (0x3068c)",
+    "path:                       /private/tmp/lite-three.8saWHN/mac/mac-arm64/BioDownloader Lite.app (0x305e0)",
+    "path:                       /private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/lite023-installed-replay-n3k9kbxu/BioDownloader Lite.app (0x31038)"
+  ]
+}

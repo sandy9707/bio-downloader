@@ -1,0 +1,8 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
+(async()=>{const root=await fs.mkdtemp(path.join(os.tmpdir(),'biodl-gift-cli-'));try{
+ const input=path.join(root,'input.json'),output=path.join(root,'proposal.json'),cli=path.resolve(__dirname,'membership-preview.js');await fs.writeFile(input,JSON.stringify({accounts:[{accountId:'fixture-private-account',orders:[{orderId:'fixture-order',amount:40.01,status:'paid',payType:'alipay',orderType:'package'}]}]}));
+ const run=()=>spawnSync(process.execPath,[cli,'--gift-proposal',input,output],{encoding:'utf8'});const result=run();assert.equal(result.status,0,result.stderr);assert(!result.stdout.includes('fixture-private-account'));assert.equal(JSON.parse(result.stdout).mode,'gift-proposal-only');const value=JSON.parse(await fs.readFile(output));assert.equal(value.rows[0].proposedKind,'permanent');assert.equal(value.requiresUserConfirmation,true);assert.equal(value.productionWrites,false);assert.equal(value.rows[0].historyComplete,false);
+ const before=await fs.readFile(output);assert.notEqual(run().status,0);assert.deepEqual(await fs.readFile(output),before);assert.equal((await fs.stat(output)).mode&0o777,0o600);
+ console.log('LEGACY_GIFT_CLI_OK: explicit proposal switch, private output mode, no identifiers on stdout, no overwrite, incomplete and confirmation retained');
+ }finally{const resolved=await fs.realpath(root);assert.equal(path.dirname(resolved),await fs.realpath(os.tmpdir()));assert(path.basename(resolved).startsWith('biodl-gift-cli-'));await fs.rm(resolved,{recursive:true,force:true});}})().catch(error=>{console.error(error);process.exitCode=1;});

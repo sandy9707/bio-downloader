@@ -1,0 +1,22 @@
+{
+  "dailyPID": 87083,
+  "changedTopLevelFields": [
+    "revision"
+  ],
+  "beforeVersion": 2,
+  "afterVersion": 2,
+  "beforeRevision": "2adff6a5-fdf3-457b-811c-96fb5bf339a5",
+  "afterRevision": "e8decb78-9f3a-49d6-869c-118bfb967a83",
+  "fourHistoryCollectionsEqual": true,
+  "temporaryAppRegistered": false,
+  "formalAppRegistered": true,
+  "retained": [],
+  "credentialCleanupConfirmedBy": "parent session-07f87a82-b7cf-4bc1-86b0-f6b83e982a93",
+  "credentialCleanupConfirmationDate": "2026-11-21",
+  "credentialCleanup": "After Windows native acceptance passed and logout, parent verified canonical temporary root contained only mode600 credentials.json, then unlinked the file and removed the root successfully. No credential content was read for this documentation update.",
+  "temporaryRootRemoved": true,
+  "productionQaAccountDeleted": false,
+  "credentialMode": "0600",
+  "temporaryRootMode": "0700",
+  "fixtureServersStopped": true
+}

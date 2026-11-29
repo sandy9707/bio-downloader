@@ -1,0 +1,637 @@
+{
+  "kind": "offline-source-functions",
+  "total": 126,
+  "passed": 126,
+  "results": [
+    {
+      "stage": "project",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "project",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "project",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "project",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "project",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "project",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "project",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "project",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "project",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "catalogue",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "catalogue",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "catalogue",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "catalogue",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "catalogue",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "catalogue",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "catalogue",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "catalogue",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "catalogue",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "table1",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "table1",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "table1",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "table1",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "table1",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "table1",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "table1",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "table1",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "table1",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "table2",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "table2",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "table2",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "table2",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "table2",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "table2",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "table2",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "table2",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "table2",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "detail1",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "detail1",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "detail1",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "detail1",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "detail1",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "detail1",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "detail1",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "detail1",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "detail1",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "detail2",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "detail2",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "detail2",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "detail2",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "detail2",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "detail2",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "detail2",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "detail2",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "detail2",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "workbook",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "workbook",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "workbook",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "workbook",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "workbook",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "workbook",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "workbook",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "workbook",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "workbook",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "archive",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "archive",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "archive",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "archive",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "archive",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "archive",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "archive",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "archive",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "archive",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "manifest",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "manifest",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "manifest",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "manifest",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "manifest",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "manifest",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "manifest",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "manifest",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "manifest",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "directory1",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "directory1",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "directory1",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "directory1",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "directory1",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "directory1",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "directory1",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "directory1",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "directory1",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "directory2",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "directory2",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "directory2",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "directory2",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "directory2",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "directory2",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "directory2",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "directory2",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "directory2",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "head1",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "head1",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "head1",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "head1",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "head1",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "head1",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "head1",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "head1",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "head1",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "head1",
+      "denial": "header",
+      "pass": true
+    },
+    {
+      "stage": "head2",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "head2",
+      "denial": 401,
+      "pass": true
+    },
+    {
+      "stage": "head2",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "head2",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "head2",
+      "denial": 503,
+      "pass": true
+    },
+    {
+      "stage": "head2",
+      "denial": "json",
+      "pass": true
+    },
+    {
+      "stage": "head2",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "head2",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "head2",
+      "denial": "nested",
+      "pass": true
+    },
+    {
+      "stage": "head2",
+      "denial": "header",
+      "pass": true
+    },
+    {
+      "stage": "transport",
+      "denial": "html",
+      "pass": true
+    },
+    {
+      "stage": "transport",
+      "denial": "text",
+      "pass": true
+    },
+    {
+      "stage": "transport",
+      "denial": "buffer",
+      "pass": true
+    },
+    {
+      "stage": "transport",
+      "denial": "header",
+      "pass": true
+    },
+    {
+      "stage": "transport-head2",
+      "denial": 403,
+      "pass": true
+    },
+    {
+      "stage": "transport-head2",
+      "denial": 429,
+      "pass": true
+    },
+    {
+      "stage": "transport-head2",
+      "denial": "header",
+      "pass": true
+    }
+  ]
+}

@@ -1,0 +1,198 @@
+TAP version 13
+# CURL_FIXTURE_BINARY /usr/bin/curl curl 8.7.1 (x86_64-apple-darwin23.0) libcurl/8.7.1 (SecureTransport) LibreSSL/3.3.6 zlib/1.2.12 nghttp2/1.61.0
+# Subtest: real curl full transfer, durable binding and exact bytes
+ok 1 - real curl full transfer, durable binding and exact bytes
+  ---
+  duration_ms: 159.417208
+  ...
+# Subtest: short valid body resumes only missing suffix under If-Match
+ok 2 - short valid body resumes only missing suffix under If-Match
+  ---
+  duration_ms: 192.270083
+  ...
+# Subtest: preheader transient no-headers-once retries same gap
+ok 3 - preheader transient no-headers-once retries same gap
+  ---
+  duration_ms: 130.301709
+  ...
+# Subtest: preheader transient header-timeout retries same gap
+ok 4 - preheader transient header-timeout retries same gap
+  ---
+  duration_ms: 301.714417
+  ...
+# Subtest: preheader connection resets stop after ten attempts
+ok 5 - preheader connection resets stop after ten attempts
+  ---
+  duration_ms: 118.312834
+  ...
+# Subtest: curl timeout 28 preserves validated prefix and requests gap
+ok 6 - curl timeout 28 preserves validated prefix and requests gap
+  ---
+  duration_ms: 399.475875
+  ...
+# Subtest: reject 200 without publication
+ok 7 - reject 200 without publication
+  ---
+  duration_ms: 12.560625
+  ...
+# Subtest: reject range without publication
+ok 8 - reject range without publication
+  ---
+  duration_ms: 11.686167
+  ...
+# Subtest: reject encoding without publication
+ok 9 - reject encoding without publication
+  ---
+  duration_ms: 12.754959
+  ...
+# Subtest: reject version without publication
+ok 10 - reject version without publication
+  ---
+  duration_ms: 45.60975
+  ...
+# Subtest: reject 403 without publication
+ok 11 - reject 403 without publication
+  ---
+  duration_ms: 11.939666
+  ...
+# Subtest: reject 429 without publication
+ok 12 - reject 429 without publication
+  ---
+  duration_ms: 14.744667
+  ...
+# Subtest: reject weak without publication
+ok 13 - reject weak without publication
+  ---
+  duration_ms: 12.380958
+  ...
+# Subtest: reject length without publication
+ok 14 - reject length without publication
+  ---
+  duration_ms: 1180.185958
+  ...
+# Subtest: reject overrun without publication
+ok 15 - reject overrun without publication
+  ---
+  duration_ms: 15.930917
+  ...
+# Subtest: reject total without publication
+ok 16 - reject total without publication
+  ---
+  duration_ms: 49.568208
+  ...
+# Subtest: reject redirect-protocol without publication
+ok 17 - reject redirect-protocol without publication
+  ---
+  duration_ms: 13.483375
+  ...
+# Subtest: reject redirect-missing without publication
+ok 18 - reject redirect-missing without publication
+  ---
+  duration_ms: 11.80725
+  ...
+# Subtest: pause waits child close and releases lease; resume skips committed blocks
+ok 19 - pause waits child close and releases lease; resume skips committed blocks
+  ---
+  duration_ms: 909.790041
+  ...
+# Subtest: partial one-byte attacks exhaust bounded attempts without commit
+ok 20 - partial one-byte attacks exhaust bounded attempts without commit
+  ---
+  duration_ms: 276.552375
+  ...
+# Subtest: worker pause actually kills open curl children before resolving, then resumes
+ok 21 - worker pause actually kills open curl children before resolving, then resumes
+  ---
+  duration_ms: 669.377334
+  ...
+# Subtest: legacy journal binds axios, source mismatch and explicit migration fail closed
+ok 22 - legacy journal binds axios, source mismatch and explicit migration fail closed
+  ---
+  duration_ms: 61.004208
+  ...
+# Subtest: absolute binary and explicit proxy policy are mandatory
+ok 23 - absolute binary and explicit proxy policy are mandatory
+  ---
+  duration_ms: 4.830667
+  ...
+# Subtest: resume rehash repairs corruption and no-clobber protects unrelated output
+ok 24 - resume rehash repairs corruption and no-clobber protects unrelated output
+  ---
+  duration_ms: 199.168958
+  ...
+# Subtest: all real sources classify; only exact GSA HTTPS defaults change
+ok 25 - all real sources classify; only exact GSA HTTPS defaults change
+  ---
+  duration_ms: 4.634959
+  ...
+# Subtest: spoof labels, hosts, path and unsafe URLs cannot authorize curl
+ok 26 - spoof labels, hosts, path and unsafe URLs cannot authorize curl
+  ---
+  duration_ms: 0.814708
+  ...
+# Subtest: legacy defaults migrate without blocking new GSA; nondefault choices survive roundtrip
+ok 27 - legacy defaults migrate without blocking new GSA; nondefault choices survive roundtrip
+  ---
+  duration_ms: 2.419416
+  ...
+# Subtest: precedence file > source custom > proven protocol custom > source default
+ok 28 - precedence file > source custom > proven protocol custom > source default
+  ---
+  duration_ms: 1.763
+  ...
+# Subtest: get/edit/save roundtrip preserves explicit protocol changes and unrelated settings
+ok 29 - get/edit/save roundtrip preserves explicit protocol changes and unrelated settings
+  ---
+  duration_ms: 0.403417
+  ...
+# Subtest: every source inherits all supported protocol overrides; source curl never changes FTP
+ok 30 - every source inherits all supported protocol overrides; source curl never changes FTP
+  ---
+  duration_ms: 1.912917
+  ...
+# Subtest: bad schema fields are rejected rather than silently ignored
+ok 31 - bad schema fields are rejected rather than silently ignored
+  ---
+  duration_ms: 0.570834
+  ...
+# Subtest: browser and host use identical pure policy and registry
+ok 32 - browser and host use identical pure policy and registry
+  ---
+  duration_ms: 3.493125
+  ...
+# Subtest: legacy completion sidecar reading is bounded, regular-only, and read-only
+ok 33 - legacy completion sidecar reading is bounded, regular-only, and read-only
+  ---
+  duration_ms: 6.83675
+  ...
+# Subtest: real hash-chain journal reader composes with policy for normal and profile recovery
+ok 34 - real hash-chain journal reader composes with policy for normal and profile recovery
+  ---
+  duration_ms: 41.385708
+  ...
+# Subtest: verified profile journal binding is authoritative without ordinary sidecars
+ok 35 - verified profile journal binding is authoritative without ordinary sidecars
+  ---
+  duration_ms: 1.942625
+  ...
+# Subtest: disk bindings beat settings without migrating old checkpoints; mixed checkpoints reject
+ok 36 - disk bindings beat settings without migrating old checkpoints; mixed checkpoints reject
+  ---
+  duration_ms: 1.901208
+  ...
+1..36
+# tests 36
+# suites 0
+# pass 36
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4957.954125
+
+[Downloader] native, attempt 1: renamed.bin
+Binary is already executable: /usr/bin/curl
+SOURCE_CURL_LOOPBACK_OK {"bytes":5244503,"requests":4,"engine":"native","rangeTransport":"curl-range","md5":"6f3a8bf011a7019fbf83870b17b321ee","gzip":true}
+Cancelling all active downloads...
+
+PACKAGE_VERIFIED 115

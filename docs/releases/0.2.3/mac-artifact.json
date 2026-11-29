@@ -1,0 +1,11 @@
+{
+  "version": "0.2.3",
+  "bundleIdentifier": "com.biodl.downloader.lite",
+  "verifiedSignature": "codesign --verify --deep --strict",
+  "archiveFilesEqualToDmg": 3220,
+  "frozenSidecarFilesMatched": 116,
+  "sha256": {
+    "BioDownloader-Lite-0.2.3-arm64.app.tar.gz": "3584d201909d739a1012002b38b235e6beffb4df7f06cfb75e008c4e684d6a81",
+    "BioDownloader-Lite-0.2.3-arm64.dmg": "a3ad9f565f2f01e4f2f3a2ef4374dcda1108830a140e589b6e71e5d7bd912181"
+  }
+}

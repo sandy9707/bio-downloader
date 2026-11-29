@@ -1,0 +1,1 @@
+TRANSFER_CONTROL_GENERATION_OK: deferred pause/resume cannot mutate a reused task ID; current generation still works (VM, no OS/network)

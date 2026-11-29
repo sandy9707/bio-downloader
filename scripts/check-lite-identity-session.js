@@ -1,0 +1,31 @@
+'use strict';
+const assert=require('node:assert/strict');const {createLiteIdentitySession}=require('../src/main/lite-identity-session');
+(async()=>{
+ let now=0,calls=0,fail=null;
+ const response={accountId:'a',product:'lite',status:'active',serverNow:'2026-11-09T05:00:00.000Z',expiresAt:'2026-12-09T05:00:00.000Z',revision:'r1',validForMs:1000};
+ const session=createLiteIdentitySession({clock:()=>now,login:async()=>({accountId:'a',token:'fixture-private-token'}),fetchEntitlement:async args=>{calls++;assert.equal(args.token,'fixture-private-token');if(fail)throw fail;return response;}});
+ assert.equal((await session.authorize()).code,'LOGIN_REQUIRED');await session.signIn({username:'a',password:'not-logged'});assert(!JSON.stringify(session.snapshot()).includes('token'));
+ assert.equal((await session.authorize()).allowed,true);response.validForMs=300000;now=900;assert.equal((await session.authorize()).remainingLeaseMs,100);assert.equal(calls,1,'cache copied authority response');
+ now=1000;fail=Error('temporary network outage');assert.equal((await session.authorize()).allowed,false);assert.equal(session.snapshot().authenticated,true,'transient outage retains private identity, never grants access');
+ fail={status:401};assert.equal((await session.authorize()).code,'LOGIN_REQUIRED');assert.equal(session.snapshot().authenticated,false);
+ let releaseLogin;const pendingSession=createLiteIdentitySession({login:()=>new Promise(resolve=>{releaseLogin=resolve;}),fetchEntitlement:async()=>response});const pending=pendingSession.signIn({});pendingSession.logout();releaseLogin({accountId:'a',token:'old'});await assert.rejects(pending,{code:'IDENTITY_SESSION_CHANGED'});assert.equal(pendingSession.snapshot().authenticated,false);
+ let releaseEntitlement;const race=createLiteIdentitySession({clock:()=>0,login:async()=>({accountId:'a',token:'old'}),fetchEntitlement:()=>new Promise(resolve=>{releaseEntitlement=resolve;})});await race.signIn({});const access=race.authorize();race.logout();releaseEntitlement(response);await assert.rejects(access,{code:'IDENTITY_SESSION_CHANGED'});assert.equal(race.snapshot().authenticated,false);
+ let fetchCalls=0,releaseShared;const shared=createLiteIdentitySession({clock:()=>0,login:async()=>({accountId:'a',token:'private'}),fetchEntitlement:()=>{fetchCalls++;return new Promise(resolve=>{releaseShared=resolve;});}});await shared.signIn({});
+ const first=shared.authorize(),second=shared.authorize();assert.equal(fetchCalls,1,'same-session concurrent access must share one authoritative query');releaseShared(response);assert.equal((await first).allowed,true);const secondResult=await second;assert.equal(secondResult.allowed,true);
+ const firstResult=await first;firstResult.allowed=false;assert.equal(secondResult.allowed,true,'callers cannot mutate each others authorization result');
+ let timedSignal,releaseLate,timedCalls=0;const timed=createLiteIdentitySession({queryTimeoutMs:40,clock:()=>0,login:async()=>({accountId:'a',token:'private'}),fetchEntitlement:args=>{timedCalls++;timedSignal=args.signal;return new Promise(resolve=>{releaseLate=resolve;});}});await timed.signIn({});
+ const watchdog=setTimeout(()=>{releaseLate?.(response);},300);
+ try{const denied=await timed.authorize();assert.equal(denied.allowed,false,'hung query must not become authorized when watchdog releases it');assert.equal(timedSignal.aborted,true);}finally{clearTimeout(watchdog);}
+ releaseLate(response);await Promise.resolve();const retryTimed=timed.authorize();assert.equal(timedCalls,2,'late success cannot cache or occupy next query');assert.equal((await retryTimed).allowed,false);
+ let logoutSignal;const never=createLiteIdentitySession({login:async()=>({accountId:'a',token:'private'}),fetchEntitlement:args=>{logoutSignal=args.signal;return new Promise(()=>{});}});await never.signIn({});const oldAccess=never.authorize();const stopped=assert.rejects(oldAccess,{code:'IDENTITY_SESSION_CHANGED'});never.logout();assert.equal(logoutSignal.aborted,true);await stopped;assert.equal(require('node:events').getEventListeners(logoutSignal,'abort').length,0);
+ let loginSignal;const loginWait=createLiteIdentitySession({queryTimeoutMs:50,login:(_,context)=>{loginSignal=context.signal;return new Promise(()=>{});},fetchEntitlement:async()=>response});
+ const hangingLogin=loginWait.signIn({});const cancelledLogin=assert.rejects(hangingLogin,{code:'IDENTITY_SESSION_CHANGED'});loginWait.logout();await cancelledLogin;assert.equal(loginSignal.aborted,true);assert.equal(require('node:events').getEventListeners(loginSignal,'abort').length,0);
+ await assert.rejects(loginWait.signIn({}),{code:'IDENTITY_TIMEOUT'});assert.equal(loginSignal.aborted,true);assert.equal(loginWait.snapshot().authenticated,false);
+ let leaseClock=0,leaseCalls=0;
+ const leased=createLiteIdentitySession({clock:()=>leaseClock,login:async()=>({accountId:'a',token:'private'}),fetchEntitlement:async()=>{leaseCalls++;return {...response,validForMs:1000,expiresAt:'2026-11-09T05:00:00.100Z'};}});
+ await leased.signIn({});const fence=leased.captureAuthorization();assert.equal(fence(),false);await leased.authorize();assert.equal(fence(),true);
+ leaseClock=100;assert.equal(fence(),false,'membership expiry may precede lease TTL');assert.equal(leaseCalls,1,'synchronous fence never requests authority');
+ leased.logout();assert.throws(fence,{code:'IDENTITY_SESSION_CHANGED'});
+ await leased.signIn({});assert.throws(fence,{code:'IDENTITY_SESSION_CHANGED'},'same UID relogin cannot inherit an earlier admission');
+ console.log('LITE_IDENTITY_SESSION_OK: private token, copied bounded authority cache, offline fail-closed, 401 invalidation, logout fences late login/entitlement (injected adapters only)');
+})().catch(error=>{console.error(error);process.exitCode=1;});

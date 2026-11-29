@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), crypto = require('crypto');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'biodl-aria-'));
-process.env.BIODL_DATA_DIR = path.join(temp, 'profile');
+process.env.BIODL_LITE_DATA_DIR = path.join(temp, 'profile');
 const main = require('../main');
 const { runAria, selectEngine } = require('../src/main/download-engines');
 const { createBioTransferGuard, parseAriaState } = require('../src/main/bio-transfer-guard');

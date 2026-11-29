@@ -1,3 +1,5 @@
+// Historical Pro packaging fixture; never manipulate packaged applications in Lite.
+throw new Error('PRO_ONLY_TEST_DISABLED_IN_LITE: Lite 未验收，不执行打包更新测试');
 // End-to-end acceptance against the built Electron runtime and full app.asar.
 // A temporary old-version app uses a throwaway test key; release keys are never
 // needed by CI. The target is the unmodified packaged application.

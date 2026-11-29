@@ -1,0 +1,40 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const {scanWithCheckpoints}=require('../src/main/fastq-checkpoint-bridge');
+(async()=>{
+ const temp=await fs.mkdtemp(path.join(os.tmpdir(),'biodl-checkpoint-bridge-'));
+ try{
+  const filename=path.join(temp,'fixture.js');
+  await fs.writeFile(filename,`process.stdout.write(JSON.stringify({type:'candidate',start:0,end:4,checkpoint:0,outputBytes:4})+'\\n');process.stdin.once('data',x=>{if(x.toString()!=='resume\\n')process.exit(2);console.log(JSON.stringify({type:'complete',inputBytes:8,outputBytes:8,rewoundBytes:4,records:1}));process.exit(0);});`);
+  let calls=0;
+  const args={binary:process.execPath,filename,maxDurationMs:2000};
+  const result=await scanWithCheckpoints({...args,onCandidate:async event=>{calls++;assert.equal(event.end,4);return {patched:true};}});
+  assert.equal(result.status,'structure-complete');assert.equal(calls,1);
+  await assert.rejects(scanWithCheckpoints({...args,onCandidate:async()=>({patched:false})}),{code:'REPAIR_CANDIDATE_NOT_APPLIED'});
+  const controller=new AbortController();
+  await assert.rejects(scanWithCheckpoints({...args,signal:controller.signal,onCandidate:async()=>{controller.abort();return {patched:true};}}),{code:'ABORT_ERR'});
+  const abortDuringPatch=new AbortController();let finished=false;
+  const pending=scanWithCheckpoints({...args,signal:abortDuringPatch.signal,onCandidate:async()=>{abortDuringPatch.abort();await new Promise(resolve=>setTimeout(resolve,100));finished=true;return {patched:true};}});
+  await assert.rejects(pending,{code:'ABORT_ERR'});assert.equal(finished,true,'bridge must join active patch callback before caller can release repair lease');
+  const sentinel=Object.assign(Error('patch rollback done'),{code:'FIXTURE_PATCH_FAILED'});
+  await assert.rejects(scanWithCheckpoints({...args,onCandidate:async()=>{throw sentinel;}}),error=>error===sentinel);
+  let timeoutJoined=false;
+  await assert.rejects(scanWithCheckpoints({...args,maxDurationMs:2000,onCandidate:async(_,context)=>{if(!context.signal.aborted)await new Promise(resolve=>context.signal.addEventListener('abort',resolve,{once:true}));timeoutJoined=true;return {patched:true};}}),{code:'REPAIR_TIME_BUDGET_EXCEEDED'});
+  assert.equal(timeoutJoined,true,'timeout signal wakes callback before bridge returns');
+  const floodFile=path.join(temp,'flood.js');await fs.writeFile(floodFile,`const line=JSON.stringify({type:'candidate',start:0,end:4,checkpoint:0,outputBytes:4})+'\\n';process.stdout.write(line);setTimeout(()=>process.stdout.write(line.repeat(16)),20);setInterval(()=>{},1000);`);
+  let floodJoined=false;
+  await assert.rejects(scanWithCheckpoints({...args,filename:floodFile,onCandidate:async()=>{await new Promise(resolve=>setTimeout(resolve,150));floodJoined=true;return {patched:true};}}),{code:'REPAIR_HELPER_PROTOCOL'});
+  assert.equal(floodJoined,true,'protocol failure joins the in-flight patch');
+  const progressFile=path.join(temp,'progress.js');await fs.writeFile(progressFile,`console.log(JSON.stringify({type:'progress',inputBytes:0,outputBytes:0}));process.stdin.once('data',x=>{if(x.toString()!=='next\\n')process.exit(2);console.log(JSON.stringify({type:'complete',inputBytes:4,outputBytes:4,rewoundBytes:0,records:1}));process.exit(0);});`);
+  let releasePause,entered;const paused=new Promise(resolve=>{entered=resolve;});const gate=new Promise(resolve=>{releasePause=resolve;});let progressed=false;
+  const controlled=scanWithCheckpoints({...args,filename:progressFile,checkControl:async()=>{entered();await gate;},onProgress:()=>{progressed=true;},onCandidate:async()=>{throw Error('unexpected candidate');}});
+  await paused;assert.equal(progressed,false,'helper waits for control acknowledgement');releasePause();await controlled;assert.equal(progressed,true);
+  const pauseAbort=new AbortController();let enterCancelPause;const cancelPaused=new Promise(resolve=>{enterCancelPause=resolve;});let pauseClean=false;
+  const cancelWaiting=scanWithCheckpoints({...args,filename:progressFile,signal:pauseAbort.signal,checkControl:async()=>{enterCancelPause();await new Promise(resolve=>{pauseAbort.signal.addEventListener('abort',resolve,{once:true});});pauseClean=true;},onCandidate:async()=>{throw Error('unexpected candidate');}});
+  const rejected=assert.rejects(cancelWaiting,{code:'ABORT_ERR'});await cancelPaused;pauseAbort.abort();await rejected;assert.equal(pauseClean,true,'pause callback woke and joined before cancelled return');
+  let controlTimeoutJoined=false;
+  await assert.rejects(scanWithCheckpoints({...args,filename:progressFile,maxDurationMs:1000,checkControl:async context=>{if(!context.signal.aborted)await new Promise(resolve=>context.signal.addEventListener('abort',resolve,{once:true}));controlTimeoutJoined=true;},onCandidate:async()=>{throw Error('unexpected candidate');}}),{code:'REPAIR_TIME_BUDGET_EXCEEDED'});
+  assert.equal(controlTimeoutJoined,true,'internal stop signal wakes paused control');
+  console.log('FASTQ_CHECKPOINT_BRIDGE_OK: strict candidate acknowledgement, completion, rejected callback and cancellation reap child (synthetic protocol)');
+ }finally{const absolute=await fs.realpath(temp);assert.equal(path.dirname(absolute),await fs.realpath(os.tmpdir()));assert(path.basename(absolute).startsWith('biodl-checkpoint-bridge-'));await fs.rm(absolute,{recursive:true,force:true});}
+})().catch(error=>{console.error(error);process.exitCode=1;});

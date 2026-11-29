@@ -1,0 +1,5 @@
+C:\Users\we\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustc_version-0.4.1\tests\all.rs:12:let mut cmd = Command::new("rustc");
+ENVIRONMENT_RUST_ONLY
+COMMAND_PATHS_ONLY
+
+[exit code: 0]

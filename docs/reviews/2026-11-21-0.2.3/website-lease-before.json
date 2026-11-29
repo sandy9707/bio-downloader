@@ -1,0 +1,44 @@
+{
+  "kind": "offline-static-document-checks",
+  "total": 9,
+  "passed": 8,
+  "checks": [
+    {
+      "name": "removed feature and obsolete default are absent",
+      "pass": true
+    },
+    {
+      "name": "historical media is not presented as current release",
+      "pass": true
+    },
+    {
+      "name": "update authenticity and data integrity separated",
+      "pass": true
+    },
+    {
+      "name": "first download explains shared identity and trial",
+      "pass": true
+    },
+    {
+      "name": "query and download gates are distinct",
+      "pass": true
+    },
+    {
+      "name": "network authorization and resume are explained",
+      "pass": false,
+      "error": "The input did not match the regular expression /无法取得有效的会员授权时，新下载不会启动/. Input:\n\n'\\n' +\n  '                第一次下载：先确认账号与权限\\n' +\n  '                \\n' +\n  '                  注册或用原账号登录。没有账号时，先到用户中心注册，再在客户端「我的」登录。BioDownloader Pro 与 Lite 使用同一账号和密码，不必重复注册；两代会员权益分别判断，Pro 流量或旧会员状态不能直接当作 Lite 授权。\\n' +\n  '                  在「我的」确认 Lite 权益。新注册账号可试用 3 天，每个账号限一次；开始下载需要登录并有有效试用或 Lite 会员。已登录但无权益或到期时，先查看会员状态、按需购买或兑换已有券。月、季、年会员按有效期使用，不按下载 GB 扣费；价格及永久会员活动以用户中心的当前订单报价为准。\\n' +\n  '                  查询与下载分开。编号查询无需先登录；可先查看项目、Run 和文件信息。来源核验用于确认可用地址，不授予下载权限，也不代表受控数据已获批准。公开 HRA 可查看逐文件协议；受控项目须先按官方流程申请。\\n' +\n  '                  核对文件后启动。在下载中心查询编号或添加数据直链，核对来源、文件格式、大小和文件名，勾选所需文件，选择保存目录后开始下载。先试一份小文件，再处理整批数据。\\n' +\n  '                  认证失败时先处理原因。认证网络不可用或会员状态无法确认时，新下载不会启动；检查网络后重试，不要将认证失败当作文件丢失。登录后无权益与网络故障不同，以「我的」状态及错误提示为准。\\n' +\n  '                  暂停与恢复。可在传输列表暂停、取消并查看已有任务；重新启动或恢复下载时可能需要再次验证登录与会员，请按提示返回「我的」，再回原任务操作。不要为重试重复添加同一文件；记录来源、编号和错误信息便于排查。\\n' +\n  '                \\n' +\n  '                两种校验不要混淆：Ed25519 用于验证客户端更新包的真实性，不代替数据文件校验，也不等于 Apple 公证或 Windows Authenticode 签名。数据文件 MD5 需要与源站提供的官方参考摘要比较；未请求校验、只算本地摘要或缺少参考值，都不表示文件已通过官方 MD5 核对。\\n' +\n  '              '\n"
+    },
+    {
+      "name": "Mac security boundaries without bypass commands",
+      "pass": true
+    },
+    {
+      "name": "intro guide is visible in embedded tutorial",
+      "pass": true
+    },
+    {
+      "name": "local document structure and asset links resolve",
+      "pass": true
+    }
+  ]
+}

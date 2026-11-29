@@ -1,0 +1,1 @@
+$q="$env:USERPROFILE\BioLiteQA-Tauri";$env:BIODL_LITE_DATA_DIR="$q\qa-profile022";$env:WEBVIEW2_USER_DATA_FOLDER="$q\qa-webview022";$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=42922 --remote-debugging-address=127.0.0.1';Start-Process "$q\rust020\target\release\biodownloader-lite.exe"

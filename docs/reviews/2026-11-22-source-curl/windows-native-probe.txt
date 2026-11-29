@@ -1,0 +1,107 @@
+DIR C:\Users\we\BioLiteQA-Tauri\rust020
+C:\Users\we\BioLiteQA-Tauri\rust020\capabilities
+C:\Users\we\BioLiteQA-Tauri\rust020\gen
+C:\Users\we\BioLiteQA-Tauri\rust020\icons
+C:\Users\we\BioLiteQA-Tauri\rust020\resources
+C:\Users\we\BioLiteQA-Tauri\rust020\src
+C:\Users\we\BioLiteQA-Tauri\rust020\target
+C:\Users\we\BioLiteQA-Tauri\rust020\build.rs
+C:\Users\we\BioLiteQA-Tauri\rust020\Cargo.lock
+C:\Users\we\BioLiteQA-Tauri\rust020\Cargo.toml
+C:\Users\we\BioLiteQA-Tauri\rust020\tauri.conf.json
+DIR C:\Users\we\BioLiteQA-Tauri\prepare022
+C:\Users\we\BioLiteQA-Tauri\prepare022\desktop-tauri
+C:\Users\we\BioLiteQA-Tauri\prepare022\icons
+C:\Users\we\BioLiteQA-Tauri\prepare022\img
+C:\Users\we\BioLiteQA-Tauri\prepare022\packages
+C:\Users\we\BioLiteQA-Tauri\prepare022\shared
+C:\Users\we\BioLiteQA-Tauri\prepare022\src
+C:\Users\we\BioLiteQA-Tauri\prepare022\index.html
+C:\Users\we\BioLiteQA-Tauri\prepare022\logo.png
+C:\Users\we\BioLiteQA-Tauri\prepare022\main.js
+C:\Users\we\BioLiteQA-Tauri\prepare022\package.json
+C:\Users\we\BioLiteQA-Tauri\prepare022\preload.js
+C:\Users\we\BioLiteQA-Tauri\prepare022\renderer.js
+C:\Users\we\BioLiteQA-Tauri\prepare022\speedtest.html
+C:\Users\we\BioLiteQA-Tauri\prepare022\windows-source.zip
+DIR C:\Users\we\BioLiteQA-Tauri\runtime020
+C:\Users\we\BioLiteQA-Tauri\runtime020\app
+C:\Users\we\BioLiteQA-Tauri\runtime020\bin
+C:\Users\we\BioLiteQA-Tauri\runtime020\node-shasums.txt
+C:\Users\we\BioLiteQA-Tauri\runtime020\node.exe
+DIR C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\licenses
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\aria2c.exe
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\ca-certificates.crt
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\legacy.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\libaria2-0.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\libcares-2.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\libcrypto-3-x64.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\libgcc_s_seh-1.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\libiconv-2.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\libintl-8.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\libsqlite3-0.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\libssh2-1.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\libssl-3-x64.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\libstdc++-6.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\libwinpthread-1.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\libxml2-16.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\PACKAGES.json
+C:\Users\we\BioLiteQA-Tauri\runtime020\app\src\bin\win32\zlib1.dll
+DIR C:\Users\we\.cargo
+C:\Users\we\.cargo\bin
+C:\Users\we\.cargo\registry
+C:\Users\we\.cargo\.global-cache
+C:\Users\we\.cargo\.package-cache
+C:\Users\we\.cargo\.package-cache-mutate
+DIR C:\Program Files (x86)\Microsoft Visual Studio\Installer
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\Assets
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\cs
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\de
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\es
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\Feedback
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\fr
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\it
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\ja
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\ko
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\pl
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\PrecheckTools
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\ProxyStub
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\pt-BR
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\resources
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\ru
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\tr
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\zh-Hans
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\zh-Hant
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\feedback.exe
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\feedback.exe.config
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\InstallCleanup.exe
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\InstallCleanup.exe.config
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\Microsoft.VisualStudio.Setup.ToastNotification.exe
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\Microsoft.VisualStudio.Setup.ToastNotification.exe.config
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\NOTICE.txt
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\Resources.pri
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\Resources.scale-125.pri
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\Resources.scale-150.pri
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\Resources.scale-200.pri
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\Resources.scale-400.pri
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\setup.exe
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\setup.exe.config
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\setup.imagemanifest
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\setup.visualelementsmanifest.xml
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\VSInstallerElevationService.exe
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\VSInstallerElevationService.exe.config
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.exe
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.exe.config
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.version.json
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.visualelementsmanifest.xml
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.windows.exe
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.windows.exe.config
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installershell.exe
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installershell.exe.config
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installershell.visualelementsmanifest.xml
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_layout.exe
+C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_layout.exe.config
+
+[exit code: 0]

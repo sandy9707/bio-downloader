@@ -3,17 +3,17 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 
 const allowed = new Set([
-  'lite-identity-login', 'lite-identity-logout', 'lite-identity-state', 'lite-membership-status',
+  'lite-identity-login', 'lite-identity-logout', 'lite-identity-state', 'lite-membership-status', 'lite-pioneer-status', 'lite-store', 'lite-voucher-redeem', 'lite-account-profile',
   'get-settings', 'save-settings', 'get-app-version', 'check-download-size', 'query-bioproject',
-  'check-project-source', 'cancel-project-check', 'query-biosample', 'start-download',
-  'verify-transfer-md5', 'cancel-transfer-md5', 'cancel-download', 'pause-download', 'resume-download',
-  'delete-transfer-file', 'parse-curl', 'download-curl', 'speedtest-network', 'speedtest-downloader',
-  'get-logs-list', 'read-log-content', 'delete-log', 'plugin-get-status', 'plugin-install',
+  'check-hra-source', 'check-project-source', 'cancel-project-check', 'query-biosample', 'start-download',
+  'repair-transfer-gzip', 'verify-transfer-md5', 'cancel-transfer-md5', 'cancel-download', 'pause-download', 'resume-download',
+  'delete-transfer-file', 'parse-curl', 'download-curl', 'speedtest-network', 'speedtest-downloader', 'speedtest-stop', 'speedtest-dispose',
+  'get-logs-list', 'read-log-content', 'delete-log', 'plugin-get-status', 'plugin-get-versions', 'plugin-install',
   'plugin-set-path', 'get-transfers-history', 'save-transfers-history', 'flush-transfers-history',
   'cancel-all-downloads-signal', 'ssh-tunnel-status', 'ssh-tunnel-start', 'ssh-tunnel-stop', 'ssh-tunnel-open'
 ]);
 const events = ['download-status', 'download-progress', 'curl-download-progress',
-  'md5-verification-progress', 'speedtest-progress', 'menu-add-link'];
+  'gzip-copy-progress', 'md5-verification-progress', 'speedtest-progress', 'menu-add-link'];
 
 function createDispatcher({ emit, appRoot }) {
   if (typeof emit !== 'function' || !path.isAbsolute(appRoot)) throw new TypeError('Invalid sidecar host');
@@ -64,10 +64,22 @@ function createDispatcher({ emit, appRoot }) {
   const send = (channel, data) => { if (!closed && events.includes(channel)) emit(channel, data); };
   const sender = Object.freeze({ id: 1, isDestroyed: () => closed, send });
   const event = Object.freeze({ sender });
+  let retiredSpeedtest = 0;
+  const speedEvents = new Map();
+  async function retireSpeedtests(generation) {
+    retiredSpeedtest = Math.max(retiredSpeedtest, generation);
+    const closing = [];
+    for (const [id, owner] of speedEvents) if (id <= retiredSpeedtest) {
+      speedEvents.delete(id);
+      closing.push(main.disposeSpeedtestOwner(owner.speedtestOwner));
+    }
+    await Promise.all(closing);
+  }
   const base = 'https://biodown.ye.aimeals.cn';
   const identity = main.installLiteIdentityRuntime({ identityBaseUrl: base,
     entitlementEndpoint: base + '/api/lite/entitlement', request: createProductionRequest(),
-    authorizeSender: candidate => !closed && candidate === event && candidate.sender === sender });
+    authorizeSender: candidate => !closed && candidate?.sender === sender &&
+      (candidate === event || speedEvents.get(candidate.speedtestOwner) === candidate) });
   const listeners = events.map(channel => {
     const listener = data => send(channel, data);
     main.eventBus.on(channel, listener);
@@ -77,6 +89,14 @@ function createDispatcher({ emit, appRoot }) {
     async call(channel, payload) {
       if (closed) throw Object.assign(new Error('Sidecar closed'), { code: 'SIDECAR_CLOSED' });
       if (!allowed.has(channel)) throw Object.assign(new Error('Unsupported sidecar channel'), { code: 'CHANNEL_DENIED' });
+      if (channel.startsWith('speedtest-')) {
+        const generation = payload?.generation;
+        if (!Number.isSafeInteger(generation) || generation < 1) throw new Error('测速窗口已失效');
+        if (channel === 'speedtest-dispose') return retireSpeedtests(generation);
+        if (generation <= retiredSpeedtest) throw new Error('测速窗口已关闭');
+        if (!speedEvents.has(generation)) speedEvents.set(generation, Object.freeze({ sender, speedtestOwner: generation }));
+        return main.headlessHandlers[channel](speedEvents.get(generation), payload.input || {});
+      }
       if (channel === 'ssh-tunnel-status') return tunnel.status();
       if (channel === 'ssh-tunnel-start') return startTunnel(payload);
       if (channel === 'ssh-tunnel-stop') return tunnel.stop();
@@ -92,12 +112,14 @@ function createDispatcher({ emit, appRoot }) {
       }
       return main.headlessHandlers[channel](event, payload);
     },
-    close() {
+    async close() {
       if (closed) return;
       closed = true;
+      const closingTests = retireSpeedtests(Number.MAX_SAFE_INTEGER);
       tunnel.stop();
       for (const [channel, listener] of listeners) main.eventBus.off(channel, listener);
       identity.dispose();
+      await closingTests;
     }
   });
 }

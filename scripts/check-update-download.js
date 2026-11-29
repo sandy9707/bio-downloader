@@ -1,3 +1,5 @@
+// Retained Pro evidence only: never initialize a Lite profile from this obsolete test.
+throw new Error('PRO_ONLY_TEST_DISABLED_IN_LITE: 更新功能已移除；请运行 npm test 的 Lite 更新边界专项');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto');
 const { updateSources, downloadUpdate } = require('../src/main/update-download');

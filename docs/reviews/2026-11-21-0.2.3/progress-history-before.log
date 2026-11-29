@@ -1,0 +1,21 @@
+[Downloader] native, attempt 1: slow.bin
+FAIL pause preserves authoritative observed bytes on disk and readback AssertionError [ERR_ASSERTION]: host pause must retain measured bytes
+    at /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-progress-history.js:27:138
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-progress-history.js:16:33)
+    at async /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-progress-history.js:23:2
+Attempt 1 for slow.bin failed: Cancelled
+[Downloader] native, attempt 1: unknown.bin
+Attempt 1 for unknown.bin failed: 源站拒绝下载（HTTP 404），原文件保留
+[Downloader] native, attempt 1: unknown.bin
+FAIL unknown size failure retry publishes actual completed size AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ undefined
+- 1048576
+
+    at /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-progress-history.js:37:152
+    at async test (/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-progress-history.js:16:33)
+    at async /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-progress-history.js:32:2
+EXTERNAL_NETWORK_ATTEMPTS 0
+TEMP_CLEANED

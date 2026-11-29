@@ -1,0 +1,30 @@
+{
+  "version": "0.2.2",
+  "artifacts": {
+    "BioDownloader-Lite-0.2.2-arm64.dmg": {
+      "sha256": "8ed4f4040c45fd8f15c5f537e0986fb4e8146b52380ae95ccba64a5148b54146",
+      "bytes": 36400580,
+      "official": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.2.2/BioDownloader-Lite-0.2.2-arm64.dmg",
+      "baidu": "https://pan.baidu.com/s/1fqfemSL6UiljktXKqAILLw",
+      "github": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/BioDownloader-Lite-0.2.2-arm64.dmg",
+      "mirror": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/BioDownloader-Lite-0.2.2-arm64.dmg"
+    },
+    "biodownloader-lite_0.2.2_amd64.deb": {
+      "sha256": "40afc0f3bc5a9eb2edec638feb27c16baed119523d5b43e7796ad7e4ce98db0a",
+      "bytes": 31934284,
+      "official": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.2.2/biodownloader-lite_0.2.2_amd64.deb",
+      "baidu": "https://pan.baidu.com/s/1DutZ2wS0zAiiyEfJfuD9IA",
+      "github": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/biodownloader-lite_0.2.2_amd64.deb",
+      "mirror": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/biodownloader-lite_0.2.2_amd64.deb"
+    },
+    "BioDownloader-Lite-Setup-0.2.2-x64.exe": {
+      "sha256": "5bdedc7bc8b5dee5ac34b96f33f7108648d5a08c59a20b559c3d22c30f2ef9b4",
+      "bytes": 37154408,
+      "official": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.2.2/BioDownloader-Lite-Setup-0.2.2-x64.exe",
+      "baidu": "https://pan.baidu.com/s/1C_e1WDqCJCVSRKdqaknYzw",
+      "github": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/BioDownloader-Lite-Setup-0.2.2-x64.exe",
+      "mirror": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/BioDownloader-Lite-Setup-0.2.2-x64.exe"
+    }
+  },
+  "channelChecks": "Official full SHA-256, GitHub and mirror first 1024 bytes, Baidu guest extraction, for all three platforms."
+}

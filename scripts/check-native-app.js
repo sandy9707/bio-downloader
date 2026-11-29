@@ -1,12 +1,52 @@
 'use strict';
-// Actual main IPC + worker, isolated profile and accounting sink. --stress
+// Actual Lite main IPC + worker, isolated profile and no-accounting contract. --stress
 // crosses the 2 GiB offset boundary while other files run concurrently.
 const fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), crypto = require('crypto');
 const assert = require('assert/strict'), { spawn } = require('child_process');
+// Preloaded into this process, crash child and native workers. Fail closed before
+// DNS/socket use; recording attempts also catches code that swallows the error.
+function installLoopbackGuard() {
+  const net = require('net'), dns = require('dns');
+  const allowed = host => ['localhost', '127.0.0.1', '::1', '[::1]', '::ffff:127.0.0.1'].includes(String(host || 'localhost').toLowerCase());
+  const reject = host => {
+    const message = 'FORBIDDEN_EXTERNAL_NETWORK: ' + String(host);
+    if (process.env.BIODL_TEST_NETWORK_AUDIT) fs.appendFileSync(process.env.BIODL_TEST_NETWORK_AUDIT, message + '\n');
+    throw new Error(message);
+  };
+  const connect = net.Socket.prototype.connect;
+  net.Socket.prototype.connect = function (...args) {
+    const options = Array.isArray(args[0]) ? args[0][0] : net._normalizeArgs(args)[0];
+    if (!options.path && !allowed(options.host)) reject(options.host);
+    return connect.apply(this, args);
+  };
+  const lookup = dns.lookup;
+  dns.lookup = function (host, ...args) { if (!allowed(host)) reject(host); return lookup.call(this, host, ...args); };
+  const lookupPromise = dns.promises.lookup;
+  dns.promises.lookup = async function (host, ...args) { if (!allowed(host)) reject(host); return lookupPromise.call(this, host, ...args); };
+  for (const name of ['http', 'https']) {
+    const protocol = require(name), request = protocol.request;
+    protocol.request = function (target, ...args) {
+      const options = typeof target === 'string' || target instanceof URL ? new URL(target) : target || {};
+      if (!options.socketPath && !allowed(options.hostname || options.host)) reject(options.hostname || options.host);
+      return request.call(this, target, ...args);
+    };
+  }
+}
+installLoopbackGuard();
+
+// --require only installs the guard, without booting a second test application.
+if (require.main === module) {
 const stress = process.argv.includes('--stress'), root = path.resolve(__dirname, '..');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'biodl-native-app-中文-'));
-process.env.BIODL_DATA_DIR = path.join(temp, 'profile');
-const axios = require('axios'), charges = []; axios.post = async (_url, body) => { charges.push(body.bytes); return {data:{success:true}}; };
+process.env.BIODL_LITE_DATA_DIR = path.join(temp, 'profile');
+process.env.BIODL_HEADLESS = '1';
+process.env.BIODL_TEST_NETWORK_AUDIT = path.join(temp, 'forbidden-network.log');
+fs.writeFileSync(process.env.BIODL_TEST_NETWORK_AUDIT, '');
+// Use one preload for worker_threads and the crash-recovery child, too.
+process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS || '', '--require=' + JSON.stringify(__filename)].join(' ').trim();
+process.execArgv.push('--require', __filename); // Worker inherits execArgv, not a reparsed NODE_OPTIONS.
+const networkAudit = process.env.BIODL_TEST_NETWORK_AUDIT;
+const assertNoAccounting = () => assert.equal(fs.readFileSync(networkAudit, 'utf8'), '', 'Lite must never attempt production billing or any external network request');
 const main = require('../main'), MiB = 1048576, pattern = crypto.randomBytes(MiB), sockets = new Set();
 const sizes = { '/large': (stress ? 2 * 1024 : 32) * MiB + 17, '/small1': 8 * MiB + 9, '/small2': 8 * MiB + 3, '/cancel': 16 * MiB + 37, '/weak': 2 * MiB + 7, '/kill': 64 * MiB + 11 };
 let etag = '"app-generation-1"', requests = 0, child, holdCancel = true;
@@ -49,7 +89,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function until(check, ms = 30000) { const end = Date.now() + ms; while (!check()) { if (Date.now() > end) throw new Error('IPC fixture timed out'); await sleep(20); } }
 let base;
 const file = (route, id) => ({url:base+route,name:route.slice(1)+'.bin',size:sizes[route],originalIndex:id});
-const download = files => main.callIpcHandler('start-download', {files,targetDir:path.join(temp,'下载'),token:'local-fixture',maxConcurrent:3});
+const download = files => main.callIpcHandler('start-download', {files,targetDir:path.join(temp,'下载'),maxConcurrent:3});
 const final = id => events.filter(e => e.index === id && ['completed','failed','cancelled'].includes(e.status)).at(-1);
 async function verify(route) {
   const expected = crypto.createHash('sha256'), actual = crypto.createHash('sha256');
@@ -61,8 +101,7 @@ const started = Date.now(), deadline = setTimeout(() => { child?.kill('SIGKILL')
 (async () => {
   main.ensureBinaries(); await new Promise(r => server.listen(0,'127.0.0.1',r)); base = `http://127.0.0.1:${server.address().port}`;
   assert.equal((await main.callIpcHandler('get-settings')).downloadEngines.http, 'aria2');
-  await main.callIpcHandler('save-settings',{downloadEngines:{http:'native',bio:'inherit'}});
-  const batch = download([file('/large',1),file('/small1',2),file('/small2',3)]);
+  const batch = download([file('/large',1),file('/small1',2),file('/small2',3)].map(task => ({ ...task, engine: 'native' })));
   await until(() => progress.some(e => e.index === 1 && e.committedBytes >= 4 * MiB));
   assert.equal((await main.callIpcHandler('pause-download',1)).suspended,true);
   const part = path.join(temp,'下载','large.bin.biodl-part'), before = fs.statSync(part).mtimeMs;
@@ -70,18 +109,20 @@ const started = Date.now(), deadline = setTimeout(() => { child?.kill('SIGKILL')
   assert.equal((await main.callIpcHandler('resume-download',1)).resumed,true);
   await batch;
   for (const id of [1,2,3]) { assert.equal(final(id)?.status,'completed',JSON.stringify(final(id))); assert.equal(final(id).engine,'native'); }
-  assert.deepEqual([...charges].sort((a,b)=>a-b),['/large','/small1','/small2'].map(r=>sizes[r]).sort((a,b)=>a-b));
+  assertNoAccounting();
+  assert.equal((await main.callIpcHandler('get-settings')).downloadEngines.http, 'aria2', 'per-task engine must not mutate shared settings');
+  await main.callIpcHandler('save-settings',{downloadEngines:{http:'native',bio:'inherit'}});
   const largeHash = await verify('/large'); await verify('/small1'); await verify('/small2');
-  const count = charges.length; await download([file('/large',4)]); assert.equal(final(4).status,'completed'); assert.equal(charges.length,count,'completed recovery must not charge again');
+  await download([file('/large',4)]); assert.equal(final(4).status,'completed'); assertNoAccounting();
   const cancelled = download([file('/cancel',5)]); await until(()=>progress.some(e=>e.index===5&&e.receivedBytes>0));
-  await main.callIpcHandler('cancel-download',5); await cancelled; holdCancel=false; assert.equal(final(5).status,'cancelled'); assert.equal(charges.length,count);
-  etag='"app-generation-2"'; await download([file('/cancel',6)]); assert.equal(final(6).status,'failed'); assert.match(final(6).speed,/版本/); assert.equal(charges.length,count);
+  await main.callIpcHandler('cancel-download',5); await cancelled; holdCancel=false; assert.equal(final(5).status,'cancelled'); assertNoAccounting();
+  etag='"app-generation-2"'; await download([file('/cancel',6)]); assert.equal(final(6).status,'failed'); assert.match(final(6).speed,/版本/); assertNoAccounting();
   etag='"app-generation-1"'; await main.callIpcHandler('save-settings',{downloadEngines:{http:'aria2',bio:'inherit'}});
-  await download([file('/cancel',7)]); assert.equal(final(7).status,'completed'); assert.equal(final(7).engine,'native','native checkpoint pins engine despite preference change'); assert.equal(charges.length,count+1,'completed-after-cancel recovery reports consumption once'); await verify('/cancel');
+  await download([file('/cancel',7)]); assert.equal(final(7).status,'completed'); assert.equal(final(7).engine,'native','native checkpoint pins engine despite preference change'); assertNoAccounting(); await verify('/cancel');
   await main.callIpcHandler('save-settings',{downloadEngines:{http:'native',bio:'inherit'}});
   await download([file('/weak',8)]); assert.equal(final(8).status,'completed',JSON.stringify(final(8))); assert.equal(final(8).engine,'aria2'); await verify('/weak');
-  const options = {files:[file('/kill',9)],targetDir:path.join(temp,'下载'),token:'local-fixture',maxConcurrent:1};
-  const source = `process.env.BIODL_DATA_DIR=process.argv[1];require('axios').post=async()=>({data:{success:true}});const m=require('./main');m.eventBus.on('download-progress',e=>{if(e.committedBytes>0)process.stdout.write('DURABLE_COMMIT\\n')});m.callIpcHandler('start-download',JSON.parse(process.argv[2]));`;
+  const options = {files:[file('/kill',9)],targetDir:path.join(temp,'下载'),maxConcurrent:1};
+  const source = `process.env.BIODL_LITE_DATA_DIR=process.argv[1];const m=require('./main');m.eventBus.on('download-progress',e=>{if(e.committedBytes>0)process.stdout.write('DURABLE_COMMIT\\n')});m.callIpcHandler('start-download',JSON.parse(process.argv[2]));`;
   let observed=false;
   await new Promise((resolve,reject)=>{
     const childProfile=path.join(temp,'child-profile');
@@ -92,6 +133,9 @@ const started = Date.now(), deadline = setTimeout(() => { child?.kill('SIGKILL')
     child.stderr.resume();child.on('error',reject);child.on('close',resolve);
   }); child=null; assert(observed,'kill must occur after main IPC received a durable block');
   await download([file('/kill',10)]); assert.equal(final(10).status,'completed',JSON.stringify(final(10))); await verify('/kill');
-  const result={platform:process.platform,stress,largeBytes:sizes['/large'],largeHash,seconds:(Date.now()-started)/1000,requests,charges,mainProcessKill:true,concurrentFiles:3,progressSamples:progress.filter(e=>e.index===1).length};
-  fs.mkdirSync('.evidence',{recursive:true});fs.writeFileSync(`.evidence/native-app-${process.platform}.json`,JSON.stringify(result,null,2));console.log('NATIVE_APP_OK',JSON.stringify(result));
-})().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{clearTimeout(deadline);child?.kill('SIGKILL');await main.callIpcHandler('cancel-download');for(const s of sockets)s.destroy();await new Promise(r=>server.close(r));fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});});
+  assertNoAccounting();
+  const result={platform:process.platform,stress,largeBytes:sizes['/large'],largeHash,seconds:(Date.now()-started)/1000,requests,accountingRequests:0,externalNetworkAttempts:0,networkGuard:'parent-child-workers-loopback-only',mainProcessKill:true,concurrentFiles:3,progressSamples:progress.filter(e=>e.index===1).length};
+  fs.mkdirSync(path.join(root,'.evidence'),{recursive:true});fs.writeFileSync(path.join(root,`.evidence/native-app-${process.platform}.json`),JSON.stringify(result,null,2));console.log('NATIVE_APP_OK',JSON.stringify(result));
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{clearTimeout(deadline);child?.kill('SIGKILL');await main.callIpcHandler('cancel-download');for(const s of sockets)s.destroy();await new Promise(r=>server.close(r));const resolvedTemp=fs.realpathSync(temp);assert.equal(resolvedTemp,path.join(fs.realpathSync(os.tmpdir()),path.basename(temp)));assert.equal(path.dirname(resolvedTemp),fs.realpathSync(os.tmpdir()));assert(path.basename(resolvedTemp).startsWith('biodl-native-app-中文-'));fs.rmSync(resolvedTemp,{recursive:true,force:true,maxRetries:5,retryDelay:100});});
+
+}

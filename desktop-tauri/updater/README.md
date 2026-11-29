@@ -1,35 +1,53 @@
-# Lite 桌面稳定更新
+# Lite 桌面更新
 
-## 首次从 Electron 迁移
+## 从 0.2.2 安装首个预览版
 
-0.1.x 用户暂停传输、退出旧版，从 Lite 下载中心安装同平台的 0.2.0 桌面版。macOS 将应用放入「应用程序」后打开，Windows 运行官方安装器。用原账号登录，核对会员有效期、下载目录与任务记录，再恢复队列。原 Lite profile 和下载文件应保留到用户确认迁移完成。后续版本从「设置 → 软件版本」检查并确认安装。Linux CLI/Web 发行继续使用 Debian 软件包。
+暂停传输、退出应用，将官网下载的 **0.2.3-preview.1** 安装到现有 Lite 的位置。macOS 覆盖原应用，Windows 运行 NSIS 安装器。重新打开后，设置页与侧栏显示「0.2.3 预览版」，悬停可查看完整版本。核对原有传输记录并恢复队列。已发布的 0.2.2 继续使用原正式清单。
 
-## 构建和签名
+「设置 → 高级模式（接收预览版更新）」默认关闭。手动装过预览版的用户也按这项设置检查。关闭时只查正式版，例如 0.2.3-preview.1 能收到 0.2.3。打开后分别检查正式与预览清单，选择适用于本平台且高于已装版本的最高 SemVer。一条通道暂时不可读时，另一条仍可提供更新。
 
-宿主注册 `tauri-plugin-updater` 2.14.1 及 `check_stable_update`、`install_stable_update` 两个命令。原生端校验主窗口的本地来源。应用设置显示候选版本，用户确认后传对应版本号。显示发行说明时使用纯文本。请在下载任务空闲时安装。
+启动约 4 秒后按当前模式检查，每 24 小时最多自动检查一次。手动检查和切换模式会立即刷新。侧栏提示打开设置页，点击「下载更新并重启」才下载制品。关闭高级模式会清除预览提示、待安装状态和该模式的缓存，取消正在进行的检查或下载。原生安装器开始替换文件后，开关会随安装锁定至重启。
 
-构建时合并 `stable.conf.json`，例如在 `desktop-tauri/src-tauri` 运行 `npx @tauri-apps/cli@2.12.6 build --config ../updater/stable.conf.json`。配置含稳定公钥、签名版本校验和固定 HTTPS 清单。Windows 可在构建机生成 NSIS 安装器后传到签名机处理。正式私钥保存在签名机的用户机密目录，下列工具默认从此目录读取。签名前确认候选制品已通过安装验收。Python 发行工具需要 PyNaCl。
+安装前保存传输历史，活跃下载或校验会阻止安装。原生端再次读取当前模式对应的官方清单、核对用户选中的版本与通道，并验证制品签名及签名中的版本。下载进度区分连接、下载和安装阶段。Linux CLI/Web 使用 DEB。
 
-macOS 更新制品为 `.app.tar.gz`，Windows NSIS 为 `.exe`。命令示例在 updater 目录执行，文件名替换为已验收的实际文件名。
+### 旧版迁移
+
+0.1.x 用户暂停传输、退出 Electron 版，从 Lite 下载中心原位安装同平台 0.2.0 桌面版。0.2.0 用户可在「设置 → 软件版本」检查并确认升级。迁移后用原账号核对会员有效期、下载目录和任务记录，再恢复队列。
+
+## 构建参数
+
+- 产品版本、npm 与 Cargo 锁、Tauri `version`、签名版本统一为 `0.2.3-preview.1`。沿用应用标识 `com.biodl.downloader.lite` 和现有配置目录。
+- macOS 与 Windows 一律合并 `updater/stable.conf.json`。两条固定 HTTPS 清单在 Rust 端选择。公钥相同，签名强制绑定版本。Mac 构建示例为 `npx @tauri-apps/cli@2.12.6 build --bundles app --config ../updater/stable.conf.json`，从 `desktop-tauri/src-tauri` 运行。若在独立签名机签包，保留插件配置，仅将临时合并配置中的 `bundle.createUpdaterArtifacts` 设为 `false`。
+- Windows 沿用 `desktop-tauri/windows/build.ps1` 的 `--bundles nsis --config <临时配置>`。NSIS 以完整的 `DisplayVersion` 做 SemVer 比较。Windows PE 四段数可以同为 `0.2.3.0`。
+- Linux Debian control 的 `Version` 使用 `0.2.3~preview.1`。应用及用户可见文件名保留 `0.2.3-preview.1`。用 `dpkg --compare-versions '0.2.2' lt '0.2.3~preview.1'` 和 `dpkg --compare-versions '0.2.3~preview.1' lt '0.2.3'` 检验顺序。
+
+## 签名、生成清单与发布前校验
+
+在 `desktop-tauri/updater` 中执行。Mac 更新制品为 `.app.tar.gz`，Windows 为已验收的 NSIS `.exe`。示例中的 `accepted` 是独立制品目录。Python 工具依赖 PyNaCl。
 
 ```sh
+v=0.2.3-preview.1
 python3 pack_macos.py './accepted/BioDownloader Lite.app' ./accepted/Lite.app.tar.gz
-python3 release.py sign 0.2.0 ./accepted/Lite.app.tar.gz
-python3 release.py sign 0.2.0 ./accepted/Lite-Setup.exe
-python3 release.py manifest 0.2.0 --base-url https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/0.2.0 --output ./accepted/latest.json --notes '更新说明' darwin-aarch64=./accepted/Lite.app.tar.gz windows-x86_64=./accepted/Lite-Setup.exe
-python3 release.py check ./accepted/latest.json ./accepted
+python3 release.py sign "$v" ./accepted/Lite.app.tar.gz --channel preview
+python3 release.py sign "$v" ./accepted/Lite-Setup.exe --channel preview
+python3 release.py manifest "$v" --channel preview --output ./accepted/latest.json --notes '更新说明' \
+  darwin-aarch64=./accepted/Lite.app.tar.gz windows-x86_64=./accepted/Lite-Setup.exe
+python3 release.py check ./accepted/latest.json ./accepted --channel preview
+python3 publish.py ./accepted/latest.json ./accepted --channel preview --dry-run
 ```
 
-本地 `manifest` 和 `check` 都验证制品数据、签名者以及受签名保护的版本号。`publish.py` 是独立发布步骤。安装验收后运行 `python3 publish.py ./accepted/latest.json ./accepted`。它先写入固定版本目录，逐个回读并核对公网 SHA-256，最后原子替换 `latest.json`。同一版本只允许重发完全相同的清单及文件。修订已发布的版本时使用更高版本号。
+`manifest` 按通道和版本生成官方制品地址。清单分别位于 `https://biodown.ye.aimeals.cn/downloads/lite/tauri/preview/latest.json` 和 `https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/latest.json`，制品位于相应的 `通道/版本/` 目录。省略 `--channel` 即按正式版校验。预览版本必须显式选择 `--channel preview`，误选正式版或混用另一通道的官方制品路径均在本地被拒绝。
 
-## 本地安装演练
+`publish.py --dry-run` 核验 Mac arm64 和 Windows x64 的官方路径、公钥签名和版本，所有操作均在本地。通过安装验收并获得发布授权后，去掉 `--dry-run` 才会上传。上传程序先放不可变制品并回读 SHA-256，最后在该通道的文件锁内原子替换 `latest.json`。同版重发仅接受相同内容。
 
-在 macOS 编译单独的验收器。验收器用 Tauri 的测试运行时和官方 updater 完成查询、签名校验与应用替换。临时服务仅监听 127.0.0.1，使用测试密钥和隔离应用目录。
+## 隔离回归
 
 ```sh
-cargo build --manifest-path qa/native/Cargo.toml
-python3 qa/local-install.py qa/native/target/debug/lite-updater-local-qa
-python3 qa/local-install.py qa/native/target/debug/lite-updater-local-qa --app '/path/to/accepted/BioDownloader Lite.app'
+node qa/settings.cjs
+python3 -B -m unittest discover -s qa -p test_channels.py -v
+cargo test --locked --offline --manifest-path qa/native/Cargo.toml
+cargo build --locked --offline --manifest-path qa/native/Cargo.toml
+python3 -B qa/channel-install.py qa/native/target/debug/lite-updater-local-qa
 ```
 
-验收覆盖 0.1.99 → 0.2.0 安装、损坏下载、签名版本与清单不符、当前已是最新版本。最后一条命令对已验收的 `.app` 重复演练。Windows 需要在隔离用户目录实际运行正式 NSIS 安装器并核实重启版本。发布后从正式版检查一次，与清单同版本时应显示当前已是最新版本。
+最后一项在 macOS 的临时目录生成测试密钥、两个静态清单与微型 `.app`，只访问 loopback。Tauri 测试运行时使用官方 updater 执行替换。验收覆盖预览升级、同号转正、损坏包、签名版本不符、下载中及验签后撤销，并按请求日志断言普通模式只读正式清单。`qa/local-install.py` 继续提供早期 0.1.99 → 0.2.0 演练。实际成品的原位安装、二次启动及用户历史由各平台构建验收记录。

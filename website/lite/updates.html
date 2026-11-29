@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/downloads/lite/brand/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="/downloads/lite/brand/icon-32.png" sizes="32x32">
+  <title>版本更新记录 · BioDownloader Lite</title>
+  <style>
+    /* Hallmark · content page (changelog) · brand-locked: shared token system with landing · pre-emit critique: P5 H5 E5 S5 R5 V4 */
+    :root {
+      --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-body: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      --paper: oklch(0.135 0.022 264);
+      --paper-2: oklch(0.165 0.026 263);
+      --surface: oklch(0.19 0.03 262);
+      --surface-glass: color-mix(in oklab, oklch(0.19 0.03 262) 76%, transparent);
+      --surface-2: color-mix(in oklab, oklch(0.225 0.032 261) 58%, transparent);
+
+      --ink: oklch(0.975 0.008 250);
+      --ink-2: oklch(0.72 0.02 250);
+      --ink-3: oklch(0.56 0.02 252);
+
+      --rule: color-mix(in oklab, white 9%, transparent);
+      --rule-2: color-mix(in oklab, white 15%, transparent);
+
+      --accent: oklch(0.55 0.235 277);
+      --accent-2: oklch(0.76 0.135 221);
+      --accent-soft: oklch(0.82 0.12 276);
+      --sky: oklch(0.82 0.125 218);
+      --green: oklch(0.77 0.155 163);
+      --green-soft: oklch(0.85 0.12 162);
+      --accent-wash: color-mix(in oklab, var(--accent) 16%, transparent);
+      --green-wash: color-mix(in oklab, var(--green) 15%, transparent);
+      --focus: oklch(0.82 0.12 276);
+      --grad-brand: linear-gradient(118deg, var(--accent-soft), var(--sky));
+
+      --space-1: .25rem; --space-2: .5rem; --space-3: .75rem; --space-4: 1rem;
+      --space-5: 1.5rem; --space-6: 2rem; --space-7: 3rem; --space-8: 4.5rem;
+      --radius-card: 18px; --radius-sm: 11px; --radius-xs: 8px; --radius-pill: 999px;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --dur: 220ms;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; overflow-x: clip; }
+    body {
+      font-family: var(--font-body);
+      background-color: var(--paper);
+      color: var(--ink);
+      min-height: 100vh;
+      line-height: 1.6;
+      overflow-x: clip;
+      padding-top: 72px;
+      padding-bottom: var(--space-7);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      background-image:
+        radial-gradient(52rem 34rem at 16% -10%, color-mix(in oklab, var(--accent) 10%, transparent), transparent 62%);
+      background-attachment: fixed;
+    }
+    a { color: inherit; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+
+    /* ---------- Nav ---------- */
+    .site-navbar { position: fixed; inset: 0 0 auto 0; height: 72px; z-index: 1000; background: color-mix(in oklab, var(--paper) 82%, transparent); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); border-bottom: 1px solid var(--rule); }
+    .navbar-container { max-width: 920px; width: 100%; margin: 0 auto; padding: 0 var(--space-5); height: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+    .nav-brand { display: flex; align-items: center; gap: var(--space-3); text-decoration: none; }
+    .nav-logo-img { height: 34px; width: 34px; border-radius: 9px; border: 1px solid var(--rule-2); }
+    .nav-brand-title { font-size: 1.18rem; font-weight: 700; letter-spacing: -0.02em; background: var(--grad-brand); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; }
+    .nav-links { display: flex; align-items: center; gap: var(--space-5); list-style: none; }
+    .nav-link { color: var(--ink-2); text-decoration: none; font-size: .9rem; font-weight: 500; white-space: nowrap; transition: color var(--dur) var(--ease-out); }
+    .nav-link:hover { color: var(--ink); }
+    .nav-link[aria-current="page"] { color: var(--ink); }
+    .nav-btn { background: var(--accent); color: #fff; padding: .5rem 1.05rem; border-radius: var(--radius-pill); text-decoration: none; font-size: .85rem; font-weight: 600; white-space: nowrap; transition: background-color var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+    .nav-btn:hover { background: color-mix(in oklab, var(--accent) 82%, white); transform: translateY(-1px); }
+
+    .container { width: 100%; max-width: 820px; margin: 0 auto; padding: var(--space-7) var(--space-5) 0; }
+
+    .back-btn { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--accent-2); text-decoration: none; font-weight: 600; font-size: .9rem; margin-bottom: var(--space-6); transition: color var(--dur) var(--ease-out); }
+    .back-btn:hover { color: var(--sky); }
+
+    header { margin-bottom: var(--space-7); }
+    header h1 { font-size: clamp(1.9rem, 4.4vw, 2.7rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; color: var(--ink); }
+    header h1::after { content: ''; display: block; width: 44px; height: 3px; border-radius: 2px; background: var(--accent-2); margin-top: var(--space-3); }
+    header p { color: var(--ink-2); font-size: 1.02rem; margin-top: var(--space-3); }
+
+    /* ---------- Timeline ---------- */
+    .timeline { position: relative; padding-left: var(--space-6); }
+    .timeline::before { content: ''; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 1px; background: var(--rule-2); }
+
+    .version-card { position: relative; background: var(--surface-glass); border: 1px solid var(--rule); border-radius: var(--radius-card); padding: var(--space-5) var(--space-6); margin-bottom: var(--space-5); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); transition: border-color var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+    .version-card:hover { border-color: var(--rule-2); transform: translateY(-2px); }
+    .version-card::before { content: ''; position: absolute; left: calc(-1 * var(--space-6) - 1px); top: 26px; width: 9px; height: 9px; border-radius: 3px; background: var(--accent-2); }
+    .version-card.is-latest::before { background: var(--green); }
+
+    .version-header { display: flex; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-4); flex-wrap: wrap; }
+    .version-tag { font-family: var(--font-mono); font-size: 1.12rem; font-weight: 600; color: var(--accent-soft); letter-spacing: -0.01em; }
+    .version-date { font-family: var(--font-mono); font-size: .78rem; color: var(--ink-3); }
+    .version-badge { margin-left: auto; font-size: .68rem; font-family: var(--font-mono); letter-spacing: .05em; text-transform: uppercase; padding: .22rem .6rem; border-radius: var(--radius-pill); font-weight: 600; color: var(--accent-soft); background: var(--accent-wash); border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent); }
+    .version-badge.latest { color: var(--green-soft); background: var(--green-wash); border-color: color-mix(in oklab, var(--green) 30%, transparent); }
+
+    .version-notes { list-style: none; }
+    .version-notes li { position: relative; padding-left: var(--space-5); margin-bottom: var(--space-3); font-size: .94rem; line-height: 1.6; color: var(--ink-2); }
+    .version-notes li:last-child { margin-bottom: 0; }
+    .version-notes li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 2px; background: var(--accent-2); }
+    .version-notes li.fix::before { background: var(--ink-3); border-radius: 50%; }
+    .version-notes li.feature::before { background: var(--accent-2); }
+
+    footer { max-width: 820px; margin: var(--space-8) auto 0; padding: var(--space-5) var(--space-5) 0; border-top: 1px solid var(--rule); text-align: center; font-size: .82rem; color: var(--ink-3); }
+
+    @media (max-width: 760px) {
+      .nav-links .nav-link { display: none; }
+      .container { padding: var(--space-6) var(--space-4) 0; }
+      .version-card { padding: var(--space-4) var(--space-4); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition-duration: .001ms !important; }
+    }
+  </style>
+  
+  <link rel="stylesheet" href="/theme/site/site.css?v=20261025">
+  <script src="/downloads/lite/lite-page-shell.js" defer></script>
+</head>
+<body class="bd-site bd-updates" data-site-page="updates">
+  <div data-site-header><noscript><nav aria-label="官网导航"><a href="/">首页</a> · <a href="/downloads/lite/download.html">下载与教程</a> · <a href="/downloads/lite/updates.html">更新日志</a> · <a href="/downloads/lite/user.html">用户中心</a></nav></noscript></div>
+
+
+
+  <main class="container" id="site-main" tabindex="-1">
+    <a href="/" class="back-btn">← 返回首页</a>
+    <header>
+      <h1>Lite 版本更新记录</h1>
+      <p>Lite 客户端的版本、发布日期与安装包变更。</p>
+    </header>
+
+    <p><a href="/download">下载 0.2.3 正式版</a> · 已安装 0.2.2 或 0.2.3-preview.1 的桌面用户可在「设置 → 检查更新」升级。<a href="/downloads/lite/preview.html">历史预览版</a></p>
+    <div class="timeline" id="changelogTimeline">
+      <p id="changelogLoading" style="color:var(--ink-2);">正在加载更新日志…</p>
+    </div>
+  </main>
+
+
+
+  <script>
+    (function () {
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+      function renderCard(item, isLatest) {
+        var notes = (item.notes || []).map(function (n) {
+          var cls = 'feature', text = n;
+          if (typeof n === 'string' && n.indexOf('fix:') === 0) { cls = 'fix'; text = n.slice(4); }
+          return '<li class="' + cls + '">' + esc(text) + '</li>';
+        }).join('');
+        return '<div class="version-card' + (isLatest ? ' is-latest' : '') + '">' +
+          '<div class="version-header">' +
+          '<span class="version-tag">v' + esc(item.version) + '</span>' +
+          (item.date ? '<span class="version-date">' + esc(item.date) + '</span>' : '') +
+          (/-/.test(item.version) ? '<span class="version-badge">预览版</span>' : (isLatest ? '<span class="version-badge latest">最新正式版</span>' : '<span class="version-badge">正式版</span>')) +
+          '</div>' +
+          '<ul class="version-notes">' + (notes || '<li class="feature">常规维护与稳定性改进。</li>') + '</ul>' +
+          '</div>';
+      }
+      const release = {version: '0.1.0-beta', date: '2026-11-18', notes: [
+        'Windows x64 使用 NSIS 安装程序，Apple 芯片 Mac 使用 DMG，Linux amd64 使用 DEB 安装 CLI 与本机 Web 服务。',
+        '保留下载中心、来源选择、任务队列、暂停续传与本地校验。',
+        'fix:Windows r2 与 macOS r3 修复首批安装包缺少运行依赖的问题。'
+      ]};
+      const current = {version: '0.1.0-r4', date: '2026-11-18', notes: [
+        '三平台安装包可从下载中心获取，提供官网直链、百度网盘和 SHA-256 校验清单。',
+        'Linux 用户可将 DEB 解包到自己的主目录，通过浏览器管理任务。'
+      ]};
+      const r5 = {version: '0.1.0-r5', date: '2026-11-18', notes: [
+        'BioProject 比较表按 Run 展示来源核验状态。窄屏横向滚动时，Run 编号固定在首列。'
+      ]};
+      const latest = {version: '0.1.1', date: '2026-11-18', notes: [
+        '未登录时可从下载任务进入登录，完成后回到原任务继续下载。',
+        '在下载中心查询 BioProject 后，可对照各来源的 Run 文件，将核验成功的文件加入队列。',
+        '从侧栏打开「商店」查看会员选项，或进入「我的」查看账号与会员有效期。'
+      ]};
+      const newest = {version: '0.1.2', date: '2026-11-19', notes: [
+        '下载队列默认同时传输 5 个文件。'
+      ]};
+      const purchase = {version: '0.1.3', date: '2026-11-19', notes: [
+        '可在客户端商店购买 Lite 会员。'
+      ]};
+      const desktop = {version: '0.2.0', date: '2026-11-19', notes: [
+        'Windows x64 和 Apple 芯片 Mac 的桌面客户端迁移至 Tauri。Linux amd64 继续使用原生 CLI 和本机 Web。',
+        '使用旧版 Electron 客户端时，请先退出旧版并手动安装 0.2.0 一次。此后可从设置检查更新。',
+        'Windows 首次安装若提示需要 WebView2，请联网完成运行时安装。'
+      ]};
+      const pioneerRelease = {version: '0.2.1', date: '2026-11-20', notes: ['客户端增加先锋会员信息展示。']};
+      const release022 = {version: '0.2.2', date: '2026-11-20', notes: [
+        '查询 BioProject 后立即显示 Run 表，并同时实测 CNCB、AWS SRA 和 EBI。优先校验可用的 CNCB 整列，其余来源按响应时间推荐。',
+        '项目表和文件队列每页 8 行，可跨页全选、取消全选或反选。按所选 Run 加入队列，取消勾选会保留文件。',
+        'SRA 和 FASTQ 可分别选来源。FASTQ 支持优先使用已核实的 CNCB 文件，缺少完整配对时可自动回退到 ENA。',
+        '桌面「会员商店」支持微信、支付宝扫码。前 200 位购买永久会员享 ¥39.80 和先锋 VIP，满额后 ¥99。「我的」支持查看会员有效期和兑换 Lite 会员券。',
+        '进入扩展插件页即可看到以 Aria2c 开头的插件列表，随后更新本机状态和线上版本。取消旧稳定下载模式的全局单连接限制。'
+      ]};
+      const preview023 = {version: '0.2.3-preview.1', date: '2026-11-20', notes: [
+        '首次打开下载中心会显示三步指引，演示查询 BioProject、按来源校验和入队、粘贴 SRA 编号。可随时跳过或重看。',
+        'BioProject 同时查询多个数据源，取得首份完整 Run 表即显示。符合完整性条件的 CNCB FASTQ 默认启用分段恢复。',
+        '桌面网络基准可以随时停止并查看结果。CNCB、SRA、EBI 可同时或分别测多连接速度。',
+        '永久会员四档套餐均显示「不可重复购买」。商店并列显示首月优惠及原价，在「我的」可查看有效期和兑换券。',
+        'macOS Dock 图标使用透明外沿。桌面用户可在设置中选择是否接收后续预览。'
+      ]};
+      const release023 = {version: '0.2.3', date: '2026-11-21', notes: [
+        'Windows 和 macOS 可在「设置 → 检查更新」从 0.2.2 或 0.2.3-preview.1 升级。默认接收正式版，开启高级模式可接收后续预览。',
+        '查询 HRA 公开项目可按文件选择 HTTPS 或 FTP，并核对文件名与 MD5。受控项目显示官方申请入口。查询 SRP 时只列出该研究的 Run。',
+        '原生 GSA 编号可经所属 CRA 找到对应 CRR。Linux x86-64 安装 QTrans 引擎后，可对已核实的公开对象自动选源。手动选择的协议或引擎优先。',
+        '正式版包含三步下载指引、可停止的网络测速，以及符合完整性条件的 CNCB FASTQ 分段恢复。',
+        'HRA 查询如遇上游限流或验证，页面可能保留先前取得的部分链接。请稍后重查，再核对完整清单。'
+      ]};
+      document.getElementById('changelogTimeline').innerHTML = [release023, preview023, release022, pioneerRelease, desktop, purchase, newest, latest, r5, current, release]
+        .map(function (entry) { return renderCard(entry, entry === release023); }).join('');
+    })();
+  </script>
+  
+  
+  <div data-site-footer></div>
+</body>
+</html>

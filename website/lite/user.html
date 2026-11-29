@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta content="width=device-width, initial-scale=1, shrink-to-fit=no" name="viewport">
+  <script>
+    if (location.hostname === 'biodown.yeyeziblog.eu.org') {
+      location.replace(`https://biodown.ye.aimeals.cn${location.pathname}${location.search}${location.hash}`);
+    }
+  </script>
+  <link rel="icon" href="/downloads/lite/brand/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="/downloads/lite/brand/icon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/downloads/lite/brand/touch-180.png">
+  <title>用户中心 · BioDownloader Lite</title>
+
+  <!-- General CSS Files -->
+  <link rel="stylesheet" href="/theme/vendor/bootstrap-4.1.3.min.css">
+  <link rel="stylesheet" href="/theme/vendor/fontawesome-5.8.2/css/all.min.css">
+
+  <!-- Template CSS -->
+  <link rel="stylesheet" href="/theme/malio/css/style-purple-local-20261014.css">
+  <link rel="stylesheet" href="/theme/malio/assets/css/components.css">
+
+  <style>
+    /* 登录页居中卡片覆盖 */
+    body.login-body { background: #f4f6f9; }
+    .login-box {
+      max-width: 400px; margin: 8vh auto 0; padding: 0 15px;
+    }
+    .login-card {
+      background: #fff; border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,.06);
+      padding: 35px;
+    }
+    .login-brand { text-align: center; margin-bottom: 25px; }
+    .login-brand img { width: 60px; height: 60px; border-radius: 15px; box-shadow: 0 4px 16px rgba(103,119,239,.4); }
+    .login-brand h4 { margin-top: 12px; color: #34395e; font-weight: 700; }
+    .login-brand p { color: #98a6ad; font-size: 13px; }
+    .card-statistic-2 .card-icon { line-height: 50px !important; }
+    .cursor-pointer { cursor: pointer; }
+    .shop-card {
+      border: 1px solid #eee; border-radius: 10px; overflow: hidden;
+      transition: all .3s; background: #fff; margin-bottom: 20px;
+    }
+    .shop-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.08); transform: translateY(-2px); }
+    .shop-card .shop-header {
+      padding: 15px 20px; color: #fff; font-weight: 700;
+      font-size: 16px; text-align: center;
+    }
+    .shop-card.perm .shop-header { background: linear-gradient(135deg, #47c363, #26ad5f) !important; }
+    .shop-card .shop-body { padding: 20px; }
+    .shop-card .shop-price { font-size: 28px; font-weight: 700; color: #34395e; text-align: center; }
+    .shop-card .shop-price small { font-size: 14px; color: #98a6ad; }
+    .shop-card .shop-desc { color: #98a6ad; font-size: 13px; text-align: center; margin-top: 5px; }
+    .shop-card .shop-qty {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      margin-top: 12px; padding: 8px; background: #f8f9fa; border: 1px solid #eee; border-radius: 8px;
+    }
+    .shop-card .shop-qty span { font-size: 13px; color: #98a6ad; }
+    .shop-card .shop-actions { padding: 0 20px 20px; display: flex; gap: 8px; }
+    .recharge-opt {
+      border: 1px solid #dee2e6; border-radius: 8px; padding: 12px;
+      text-align: center; cursor: pointer; transition: all .2s;
+    }
+    .recharge-opt:hover { border-color: #6777ef; background: #f1f3ff; }
+    .recharge-opt.selected { border-color: #6777ef; background: #f1f3ff; box-shadow: 0 0 0 1px #6777ef; }
+    .recharge-opt .amt { font-size: 20px; font-weight: 700; color: #34395e; }
+    .device-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 0; border-bottom: 1px solid #f2f2f2;
+    }
+    .device-row:last-child { border-bottom: none; }
+    .info-line {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 0; border-bottom: 1px solid #f2f2f2; font-size: 14px;
+    }
+    .info-line:last-child { border-bottom: none; }
+    .info-key { color: #98a6ad; }
+    .info-val { font-weight: 600; color: #34395e; }
+    .sub-link-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px; background: #f8f9fa;
+      border: 1px solid #eee; border-radius: 6px;
+      font-family: 'Courier New', monospace; font-size: 12px;
+      color: #495057; word-break: break-all; flex-wrap: wrap;
+    }
+    .sub-link-row .link-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .section-header-breadcrumb .btn { box-shadow: none; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(20px);
+      background: #34395e; color: #fff; padding: 12px 24px; border-radius: 8px;
+      font-size: 14px; z-index: 9999; opacity: 0; pointer-events: none;
+      transition: all .3s; box-shadow: 0 4px 16px rgba(0,0,0,.2);
+      max-width: 90vw; text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast.error { background: #fc544b; }
+    .toast.success { background: #63ed7a; color: #1a1a1a; }
+    .hidden { display: none !important; }
+    [data-website-credential][hidden] { display:none !important; }
+    body.cd-embed .main-sidebar, body.cd-embed .main-navbar, body.cd-embed .navbar-bg, body.cd-embed .section-header { display:none !important; }
+    body.cd-embed .main-content { padding:18px !important; margin:0 !important; min-height:100vh; }
+    body.cd-embed .section-body, body.cd-embed .cd-workspace { max-width:none !important; }
+    .cd-workspace { max-width: 1180px; }
+    .cd-project-box { padding: 16px; border: 1px solid #e7e9f5; background: #f8f9ff; border-radius: 10px; }
+    .cd-project-row { display: flex; gap: 10px; align-items: stretch; }
+    .cd-project-row .form-control { height: 44px; }
+    .cd-project-row .btn { white-space: nowrap; min-width: 150px; }
+    #cdIds { min-height: 230px; resize: vertical; line-height: 1.65; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .cd-input-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; }
+    .cd-run-result { margin-top: 12px; padding: 12px; border-radius: 8px; background:#fff; border:1px solid #e8eaf4; }
+    .cd-run-preview { max-height: 130px; overflow:auto; font:12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color:#67748e; white-space:pre-wrap; word-break:break-all; }
+    .cd-example { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:9px; padding:9px 11px; border-radius:8px; background:#f7f8fc; border:1px dashed #d9dcef; font-size:13px; }
+    .cd-example code { color:#5661d7; word-break:break-all; white-space:normal; }
+    .cd-page-tabs, .cd-transfer-tabs { display:flex; gap:8px; margin-bottom:16px; overflow-x:auto; }
+    .cd-page-tab, .cd-transfer-tab { border:0; background:#eef0f8; color:#67748e; border-radius:9px; padding:10px 18px; font-weight:700; white-space:nowrap; cursor:pointer; }
+    .cd-page-tab.active, .cd-transfer-tab.active { background:#6777ef; color:#fff; box-shadow:0 5px 14px rgba(103,119,239,.25); }
+    /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · component: source navigation · theme: existing BioDownloader · responsive: pass */
+    .cd-source-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)); gap:8px; margin-bottom:12px; }
+    .cd-source-card { border:1px solid #e4e7f2; background:#fff; border-radius:11px; padding:14px 12px; text-align:center; cursor:pointer; transition:.18s; color:#596174; white-space:nowrap; word-break:keep-all; overflow-wrap:normal; }
+    .cd-source-card:hover { transform:translateY(-1px); border-color:#aeb7f5; }
+    .cd-source-card.active { border-color:#6777ef; background:#f2f3ff; color:#4f5bd5; box-shadow:0 0 0 2px rgba(103,119,239,.1); }
+    .cd-history-task { border:1px solid #e6e8f1; border-radius:11px; margin-bottom:12px; overflow:hidden; background:#fff; }
+    .cd-history-head { display:flex; justify-content:space-between; gap:12px; padding:13px 15px; background:#fafbfe; cursor:pointer; }
+    .cd-history-files { padding:12px 15px; }
+    .cd-file-action { margin-left:8px; padding:2px 8px; font-size:11px; }
+    /* 移动端侧边栏遮罩 */
+    .sidebar-overlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,.5); z-index: 879;
+    }
+    @media (min-width: 1024px) {
+      body:not(.sidebar-gone) .sidebar-overlay { display: none; }
+    }
+    @media (max-width: 576px) {
+      .login-box { margin-top: 4vh; }
+      .cd-project-row { flex-direction: column; }
+      .cd-project-row .btn { width:100%; min-height:44px; }
+      #cdIds { min-height: 300px; font-size:16px; }
+      .cd-input-toolbar { align-items:flex-start; flex-direction:column; }
+      .cd-example { align-items:flex-start; flex-direction:column; }
+      .cd-example .btn { width:100%; min-height:40px; }
+      .cd-main-actions { display:grid !important; grid-template-columns:1fr; gap:10px !important; }
+      .cd-main-actions .btn { width:100%; min-height:44px; margin:0 !important; }
+      #cdResolveList { font-size:12px; }
+      .cd-source-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .cd-history-head { flex-direction:column; }
+    }
+  </style>
+  
+  <link rel="stylesheet" href="/theme/site/site.css?v=20261025">
+  <script src="/downloads/lite/lite-page-shell.js" defer></script>
+<style>[data-pioneer-badge]:not([hidden]){display:inline-block;padding:.22em .7em;border:1px solid #bd9140;border-radius:5px;background:#fff1c2;color:#674300;font-weight:700}[data-pioneer-badge][hidden]{display:none!important}</style></head>
+
+<body class="bd-site bd-user" data-site-page="user">
+  <div data-site-header><noscript><nav aria-label="官网导航"><a href="/">首页</a> · <a href="/downloads/lite/download.html">下载与教程</a> · <a href="/downloads/lite/updates.html">更新日志</a> · <a href="/downloads/lite/user.html">用户中心</a></nav></noscript></div>
+  <!-- ======== 登录页 ======== -->
+  <div id="site-main" tabindex="-1"></div>
+  <div id="authView">
+    <div class="login-box">
+      <div class="login-card">
+        <div class="login-brand">
+          <a href="/"><img src="/downloads/lite/brand/touch-180.png" alt="BioDownloader"></a>
+          <h4>用户中心</h4>
+          <p>登录共用账号，查看 Lite 会员有效期和先锋称号。</p>
+          <details><summary>永久会员 · <span data-pioneer-price>以订单报价为准</span></summary><p data-pioneer-stock>正在查询先锋名额…</p><p>前 200 个成功付款购买 Lite 永久会员的账号可获先锋 VIP 称号。名额内 ¥39.80，满额后新订单 ¥99.00。未来可能获得额外福利。</p></details>
+        </div>
+        <ul class="nav nav-pills mb-3" id="authTabs" role="tablist">
+          <li class="nav-item" style="flex:1; text-align:center;">
+            <a class="nav-link active" data-toggle="tab" href="#login-pane" onclick="switchAuth('login')">登录</a>
+          </li>
+          <li class="nav-item" style="flex:1; text-align:center;">
+            <a class="nav-link" data-toggle="tab" href="#register-pane" onclick="switchAuth('register')">注册</a>
+          </li>
+        </ul>
+        <div class="tab-content">
+          <div class="tab-pane fade show active" id="login-pane">
+            <div class="form-group">
+              <label for="loginUsername">用户名或邮箱</label>
+              <input type="text" class="form-control" id="loginUsername" placeholder="输入用户名或已绑定邮箱" autocomplete="username">
+            </div>
+            <div class="form-group">
+              <label for="loginPassword">密码</label>
+              <input type="password" class="form-control" id="loginPassword" placeholder="输入密码" autocomplete="current-password">
+            </div>
+            <button class="btn btn-primary btn-block" onclick="doLogin()">登 录</button>
+          </div>
+          <div class="tab-pane fade" id="register-pane">
+            <div class="form-group">
+              <label for="regUsername">用户名</label>
+              <input type="text" class="form-control" id="regUsername" placeholder="设置用户名">
+            </div>
+            <div class="form-group">
+              <label for="regPassword">密码</label>
+              <input type="password" class="form-control" id="regPassword" placeholder="设置密码（至少6位）">
+            </div>
+            <div class="form-group">
+              <label for="regInvite">邀请码（可选）</label>
+              <input type="text" class="form-control" id="regInvite" placeholder="已有邀请码时填写">
+            </div>
+            <button class="btn btn-primary btn-block" onclick="doRegister()">注 册</button>
+          </div>
+        </div>
+        <p id="authMessage" class="text-danger" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+
+<main id="appView" hidden class="container py-4"><div class="section-header"><h1>我的账号</h1></div><div class="row"><section class="col-lg-6"><div class="card"><div class="card-header"><h4>共享账号</h4></div><div class="card-body"><strong data-pioneer-badge hidden></strong><p id="accountName"></p><button type="button" class="btn btn-outline-secondary" id="logoutButton">退出登录</button></div></div></section><section class="col-lg-6"><div class="card"><div class="card-header"><h4>Lite 会员状态</h4></div><div class="card-body"><p id="entitlement" role="status" aria-live="polite"></p><button type="button" class="btn btn-outline-primary" id="refreshButton">刷新权益</button></div></div></section></div>
+<section id="purchase" class="card mt-3" aria-labelledby="purchaseTitle"><div class="card-header"><h4 id="purchaseTitle">购买 Lite 会员</h4></div>
+<div class="card-body"><p><strong>Lite 永久会员</strong> · <b data-pioneer-price>以订单报价为准</b><br><span data-pioneer-stock aria-live="polite">正在查询先锋名额…</span></p><p>按成功付款顺序，前 200 个购买 Lite 永久会员的账号可获金色「先锋 VIP」称号。名额内 ¥39.80，满额后新订单 ¥99.00。先锋会员未来可能获得额外福利。</p><p id="purchaseOwner"></p><p id="purchaseEligibility" role="status" aria-live="polite" hidden></p><form id="purchaseForm">
+<label for="purchasePlan">会员套餐</label><select id="purchasePlan" class="form-control mb-3">
+<option value="month">月会员 · 30 天 · 首购 ¥6.80，后续 ¥9.80</option><option value="quarter">季会员 · 90 天 · ¥19.80</option><option value="year">年会员 · 365 天 · ¥39.80</option><option value="permanent">永久会员 · 以订单报价为准</option></select>
+<label for="purchaseChannel">支付方式</label><select id="purchaseChannel" class="form-control mb-3"><option value="alipay">支付宝</option><option value="wxpay">微信支付</option></select>
+<button id="purchaseCreate" type="submit" class="btn btn-primary" disabled>生成订单</button></form>
+<p id="purchaseState" class="mt-3" role="status" aria-live="polite"></p><a id="purchasePay" class="btn btn-primary" target="_blank" rel="noopener noreferrer" hidden>去付款</a>
+<button id="purchaseCheck" type="button" class="btn btn-outline-primary" hidden>查询支付结果</button> <button id="purchaseBack" type="button" class="btn btn-link" hidden>改选套餐</button>
+</div></section></main><div data-site-footer></div><script src="/theme/vendor/jquery-3.3.1.min.js"></script><script src="/theme/vendor/bootstrap-4.1.3.min.js"></script><script src="/downloads/lite/lite-account.js?v=member-guard-1"></script><script src="/downloads/lite/lite-purchase.js?v=member-guard-1"></script><script src="/downloads/lite/lite-pioneer.js?v=1"></script><script src="/downloads/lite/pioneer-view.js?v=1"></script></body></html>

@@ -1,0 +1,10 @@
+[Downloader] native, attempt 1: slow.bin
+PAUSE_BYTES 32768 TOTAL 1048576 ENGINE native
+PASS pause preserves authoritative observed bytes on disk and readback
+[Downloader] native, attempt 1: unknown.bin
+Attempt 1 for unknown.bin failed: 源站拒绝下载（HTTP 404），原文件保留
+[Downloader] native, attempt 1: unknown.bin
+COMPLETED_BYTES 1048576 SHA256 0d8e8aaf6691eb643a9f9348b7a9bfcafe6595d5965e2cee1fa71acf01cbce44 ENGINE native
+PASS unknown size failure retry publishes actual completed size
+EXTERNAL_NETWORK_ATTEMPTS 0
+TEMP_CLEANED

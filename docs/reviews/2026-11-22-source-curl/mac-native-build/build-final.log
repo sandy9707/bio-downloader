@@ -1,0 +1,3 @@
+        Warn --no-sign flag detected: Signing will be skipped.
+        Info Looking up installed tauri packages to check mismatched versions...
+   Compiling biodownloader-lite v0.2.3 (/private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-source-curl-mac-20261122.r66zd4kr/source/desktop-tauri/src-tauri)

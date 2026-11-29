@@ -1,0 +1,31 @@
+'use strict';
+require('./hra-test-network-guard.cjs');
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {createHraProbe}=require('../src/main/hra-probe');
+const {readHraEnrichment,applyHraEnrichment,resolveHraRun}=require('../src/main/hra-project');
+const accession='HRA006275',run='HRR1476867', names=[`${run}_f1.fq.gz`,`${run}_r2.fq.gz`],digests=['2a7750a8a521d75f64d940d3cf32e7f1','6e2e818777ea8781679255be75fca57b'];
+const workbook=fs.readFileSync(__dirname+'/fixtures/hra/one-run-metadata.xlsx'),html=fs.readFileSync(__dirname+'/fixtures/hra/HRR1476867.html','utf8');
+const files=names.map(name=>({name,run,fileKey:run+'/'+name,needsSourceResolution:true,httpsUrl:null,ftpUrl:null}));
+const workbookUrl=`https://ngdc.cncb.ac.cn/gsa-human/file/exportExcelFile?fileName=/data/human/${accession}/${accession}.xlsx&study_id=9007&requestFlag=0`;
+(async()=>{
+ let reads=0,details=0,heads=0;
+ const p=createHraProbe({resolveRun:input=>{details++;return resolveHraRun(input,{page:async()=>html});},enrich:input=>readHraEnrichment(input,{page:async(url)=>{reads++;assert.equal(url,workbookUrl);return workbook;}}),https:async()=>{heads++;return {status:200,headers:{'content-length':'10'}};}});
+ p.begin(accession)({accession,access:'open',files,metadataReference:{workbookUrl}});
+ const input={accession,fileKeys:[files[0].fileKey],protocol:'https'};
+ const first=await p.check(input);assert.equal(reads,0);assert.equal(first[0].md5,undefined);assert.equal(details,1);
+ const all=await p.check({...input,fileKeys:files.map(f=>f.fileKey),enrichMetadata:true});assert.equal(reads,1);assert.deepEqual(all.map(r=>r.md5),digests);assert.equal(details,1);
+ assert.equal(heads,2,'cached available first file enrichment does not re-HEAD');assert.equal(all[1].metadataByFile.length,2);
+ await p.check({...input,enrichMetadata:true});assert.equal(reads,1,'once per generation');assert.equal(heads,2);
+ let failures=0;const warning=createHraProbe({enrich:async()=>{failures++;throw Error('offline');},https:async()=>({status:200})});warning.begin(accession)({accession,access:'open',files:(await resolveHraRun({accession,run,files},{page:async()=>html})).map(f=>({...f,needsSourceResolution:false}))});for(let i=0;i<2;i++){const r=await warning.check({...input,enrichMetadata:true});assert.equal(r[0].state,'available');assert(r[0].metadataWarning);}assert.equal(failures,1);
+ const resolved=(await resolveHraRun({accession,run,files},{page:async()=>html})).map(f=>({...f,needsSourceResolution:false}));
+ const enriched=applyHraEnrichment({kind:'workbook',bytes:workbook},accession,resolved);
+ assert.deepEqual(enriched.map(f=>f.md5),digests,'wrong R2 export URL never copies R1 digest');
+ const conflict=applyHraEnrichment({kind:'workbook',bytes:workbook},accession,resolved.map(f=>({...f,md5:'f'.repeat(32)})));
+ assert(conflict.every(f=>!f.md5),'conflicting official digests omitted');
+ for(const code of ['HRA_DENIED','HRA_RATE_LIMITED']){let heads=0;const blocked=createHraProbe({enrich:async()=>{throw Object.assign(Error('denied'),{code,providerBlocked:true});},https:async()=>{heads++;return {status:200};}});blocked.begin(accession)({accession,access:'open',files:resolved,metadataReference:{workbookUrl}});assert.equal((await blocked.check({...input,enrichMetadata:true}))[0].state,'blocked');assert.equal(heads,0);}
+ const archive=`https://download.cncb.ac.cn/gsa-human/${accession}/`, fallbackCalls=[];
+ const fallback=await readHraEnrichment({accession,metadataReference:{}},{page:async url=>{fallbackCalls.push(url);return url===archive?`<html><h1>Index of /gsa-human/${accession}/</h1><pre><a href="md5sum.txt">md5sum.txt</a></pre></html>`:names.map((n,i)=>`${digests[i]} /${accession}/${run}/${n}`).join('\n');}});
+ assert.deepEqual(fallbackCalls,[archive,archive+'md5sum.txt']);assert.deepEqual(applyHraEnrichment(fallback,accession,resolved).map(f=>f.md5),digests);
+ let refused=0;await assert.rejects(readHraEnrichment({accession,metadataReference:{}},{page:async()=>{refused++;return '<html>Verifying your browser</html>';}}),{providerBlocked:true});assert.equal(refused,1);
+ console.log('HRA delayed enrichment passed: zero first-row reads, once per generation, exact mate digests, conflict omission, provider stop');
+})().catch(e=>{console.error(e);process.exitCode=1;});

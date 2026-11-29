@@ -1,5 +1,7 @@
 # Linux：更新、数据目录与 SSH 访问
 
+> **Lite 重建说明（未发布）**：以下是 Pro 历史文档，不适用于当前 Lite；不要执行其中的生产更新或账号配置。Lite 无头默认 `~/.bio-downloader-lite`，桌面默认 `${XDG_CONFIG_HOME:-~/.config}/bio-downloader-lite`；只用 `BIODL_LITE_DATA_DIR` 指定独立目录，忽略旧 `BIODL_DATA_DIR`／`BIODL_DESKTOP_DATA_DIR`，不自动读取或迁移 Pro 历史。禁止把 Lite 专属覆盖显式指向 Pro 目录。当前 Linux 实机与成品尚未验收，不提供发布安装指令。
+
 适用于 2.2.0-preview.2 及后续兼容版本。本版仅为预览版，正式版仍为 2.1.2。
 
 ## 数据与更换程序目录

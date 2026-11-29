@@ -1,0 +1,32 @@
+[
+    {
+        "FullName":  "C:\\Users\\we\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\rustc.exe",
+        "Length":  110592,
+        "LinkType":  null,
+        "Target":  [
+
+                   ]
+    },
+    {
+        "FullName":  "C:\\Users\\we\\.cargo\\bin\\rustc.exe",
+        "Length":  0,
+        "LinkType":  "SymbolicLink",
+        "Target":  [
+                       "rustup.exe"
+                   ]
+    }
+]
+
+
+Algorithm : SHA256
+Hash      : D4F8A0283DE2DBA0DC458CD13C333337D2B76C3649EB39E91C4ACCE618E661A1
+Path      : C:\Users\we\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\rustc.exe
+
+Algorithm : SHA256
+Hash      : 38027D51D69A5D05493627A0634DBEA52D6CD793C8F072D2373D3F4163EEC7DB
+Path      : C:\Users\we\.cargo\bin\rustc.exe
+
+
+
+
+[exit code: 0]

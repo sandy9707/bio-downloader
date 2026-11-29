@@ -2,43 +2,57 @@
 (function () {
   if (window.api) return;
 
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('DOMContentLoaded', () => {
+    const tab = document.getElementById('store-tab'), stock = document.getElementById('webPioneerStock');
+    if (!tab || !stock) return;
+    let pending = false;
+    async function refreshOffer() {
+      if (pending || !tab.classList.contains('active') || document.hidden) return;
+      pending = true;
+      try {
+        const response = await fetch('/api/public/pioneer', {cache:'no-store', credentials:'omit'});
+        if (!response.ok) throw Error();
+        const {remaining,amountCents} = await response.json();
+        document.getElementById('webPermanentPrice').textContent = amountCents === 9900 ? '¥99' : '¥39.80';
+        document.getElementById('webRegularPrice').hidden = remaining === 0;
+        stock.textContent = remaining ? `先锋名额剩余 ${remaining} / 200` : '先锋名额已满';
+      } catch {stock.textContent = '库存暂时无法更新，请在官网查看当前价格。';}
+      finally {pending = false;}
+    }
+    new MutationObserver(refreshOffer).observe(tab,{attributes:true,attributeFilter:['class']});
+    document.addEventListener('visibilitychange',refreshOffer);
+    window.setInterval(refreshOffer,60000);
+  });
+
   const listeners = {
     downloadStatus: [],
     md5Progress: [],
     downloadProgress: [],
-    updateProgress: [],
-    updateStatus: [],
     curlProgress: [],
     speedtestProgress: [],
-    updateDownloadProgress: [],
-    clashValidationProgress: [],
-    extractionEvent: [],
     menuAddLink: [],
-    extractionNav: []
+    transferConnectionOpen: [],
   };
 
-  // 1. 登录会话建立后连接 SSE，避免匿名访问下载任务事件。
-  let sse = null;
-  let connectedSid = null;
+  // Existing event bridge, now local-only and independent of Pro accounts.
+  let sse = null, connectionOpens = 0;
   function connectSse() {
-    const sid = localStorage.getItem('biodl_session');
-    if (!sid) { if(sse)sse.close();sse=null;connectedSid=null;return; }
-    if (sse && connectedSid === sid && sse.readyState !== 2) return;
+    if (sse && sse.readyState !== 2) return;
     if (sse) sse.close();
-    connectedSid = sid;
-    const sseUrl = sid ? `/api/events?sid=${encodeURIComponent(sid)}` : '/api/events';
-    sse = new EventSource(sseUrl);
-    sse.addEventListener('update-download-progress', (e) => {
-      try { listeners.updateDownloadProgress.forEach(fn => fn(JSON.parse(e.data))); } catch (_) {}
+    sse = new EventSource('/api/events');
+    sse.addEventListener('open', () => {
+      connectionOpens++;
+      // EventSource reuses this object on reconnect. Invalidate queued snapshots
+      // immediately; only a fresh history read may establish the next baseline.
+      historyGeneration++;
+      historyConflict = true;
+      listeners.transferConnectionOpen.forEach(fn => fn());
     });
     sse.addEventListener('speedtest-progress', (e) => {
       try { listeners.speedtestProgress.forEach(fn => fn(JSON.parse(e.data))); } catch (_) {}
     });
     sse.addEventListener('md5-verification-progress', (e) => {
       try { listeners.md5Progress.forEach(fn => fn(JSON.parse(e.data))); } catch (_) {}
-    });
-    sse.addEventListener('clash-validation-progress', (e) => {
-      try { listeners.clashValidationProgress.forEach(fn => fn(JSON.parse(e.data))); } catch (_) {}
     });
     sse.addEventListener('download-status', (e) => {
       try {
@@ -61,42 +75,24 @@
   }
   connectSse();
 
+  let speedtestPage;
+  const pageId = () => speedtestPage ||= globalThis.crypto.getRandomValues(new Uint32Array(4)).join('-');
+
   // 2. 通用 IPC 调用映射表 (对齐 preload.js 48 个接口)
   const channelMap = {
     getSettings: 'get-settings',
     saveSettings: (settings) => ({ channel: 'save-settings', payload: settings }),
     selectDirectory: 'select-directory',
     getAppVersion: 'get-app-version',
-    getBackendUrl: 'get-backend-url',
 
-    register: (u, p, e, i) => ({ channel: 'api-register', payload: { username: u, password: p, email: e, inviteCode: i } }),
-    login: (u, p) => ({ channel: 'api-login', payload: { username: u, password: p } }),
-    getUserInfo: (t) => ({ channel: 'api-get-user-info', payload: { token: t } }),
-    redeemCode: (t, c) => ({ channel: 'api-redeem', payload: { token: t, code: c } }),
-    requestEmailBindCode: (t, e) => ({ channel: 'api-request-email-bind-code', payload: { token: t, email: e } }),
-    confirmEmailBind: (t, e, c) => ({ channel: 'api-confirm-email-bind', payload: { token: t, email: e, code: c } }),
-    requestPasswordReset: (e) => ({ channel: 'api-request-password-reset', payload: { email: e } }),
-    confirmPasswordReset: (e, c, p) => ({ channel: 'api-confirm-password-reset', payload: { email: e, code: c, newPassword: p } }),
 
-    getPackages: 'api-get-packages',
-    createOrder: (t, pkg, pt, q) => ({ channel: 'api-create-order', payload: { token: t, packageId: pkg, payType: pt, quantity: q } }),
-    checkin: (t) => ({ channel: 'api-checkin', payload: { token: t } }),
-    balanceRecharge: (t, a) => ({ channel: 'api-balance-recharge', payload: { token: t, amount: a } }),
-    getOrders: (t) => ({ channel: 'api-get-orders', payload: { token: t } }),
-    getDevices: (t) => ({ channel: 'api-get-devices', payload: { token: t } }),
-    getLoginLog: (t) => ({ channel: 'api-get-login-log', payload: { token: t } }),
-    resetToken: (t) => ({ channel: 'api-reset-token', payload: { token: t } }),
-    reportDevice: (t, id, n) => ({ channel: 'api-report-device', payload: { token: t, deviceId: id, deviceName: n } }),
-    recordInviteCopy: (t) => ({ channel: 'api-invite-copy', payload: { token: t } }),
 
-    startClash: (t) => ({ channel: 'clash-start', payload: { token: t } }),
-    stopClash: 'clash-stop',
-    getClashStatus: 'clash-status',
-    optimizeClash: (t) => ({ channel: 'clash-optimize', payload: { token: t } }),
-    getNodeCount: 'clash-get-node-count',
 
-    checkSize: (type, inputVal) => ({ channel: 'check-download-size', payload: { type, inputVal } }),
-    queryBioProject: (project) => ({ channel: 'query-bioproject', payload: { project } }),
+    checkSize: (type, inputVal, source) => ({ channel: 'check-download-size', payload: { type, inputVal, source } }),
+    queryBioProject: (project, checkId) => ({ channel: 'query-bioproject', payload: { project, checkId } }),
+    checkHraSource: (payload) => ({ channel: 'check-hra-source', payload }),
+    checkProjectSource: (runs, source, checkId) => ({ channel: 'check-project-source', payload: { runs, source, checkId } }),
+    cancelProjectCheck: (checkId) => ({ channel: 'cancel-project-check', payload: { checkId } }),
     queryBioSample: (biosample) => ({ channel: 'query-biosample', payload: { biosample } }),
     verifyTransferMd5: (payload) => ({ channel: 'verify-transfer-md5', payload }),
     cancelTransferMd5: (payload) => ({ channel: 'cancel-transfer-md5', payload }),
@@ -111,33 +107,18 @@
     parseCurl: (text) => ({ channel: 'parse-curl', payload: { text } }),
     downloadCurl: (payload) => ({ channel: 'download-curl', payload }),
 
-    openExtraction: 'open-extraction',
-    syncExtractionProxy: 'extraction-sync-proxy',
-    extractionBrowserNav: (url) => ({ channel: 'extraction-browser-nav', payload: { url } }),
-    extractionBrowserResize: (bounds) => ({ channel: 'extraction-browser-resize', payload: bounds }),
-    extractionBrowserControl: (action) => ({ channel: 'extraction-browser-control', payload: { action } }),
-    extractionPause: (id) => ({ channel: 'extraction-pause', payload: { id } }),
-    extractionCancel: (id) => ({ channel: 'extraction-cancel', payload: { id } }),
-    extractionDownload: (payload) => ({ channel: 'extraction-download', payload }),
-    extractionRunCode: (code, saveDir) => ({ channel: 'extraction-run-code', payload: { code, saveDir } }),
-    extractionCookiesFor: (url) => ({ channel: 'extraction-cookies-for', payload: { url } }),
-    extractionClearSession: 'extraction-clear-session',
 
-    checkForUpdates: (advancedMode) => ({ channel: 'check-for-updates', payload: { advancedMode } }),
     openExternalUrl: (url) => ({ channel: 'open-external-url', payload: { url } }),
-    downloadAppUpdate: (url, fileName) => ({ channel: 'download-app-update', payload: { url, fileName } }),
-    applyHotPatch: (patchUrl) => ({ channel: 'apply-hot-patch', payload: { patchUrl } }),
 
     openSpeedtestPage: 'open-speedtest-page',
-    speedtestNetwork: (opts) => ({ channel: 'speedtest-network', payload: opts }),
-    speedtestDownloader: (opts) => ({ channel: 'speedtest-downloader', payload: opts }),
+    speedtestNetwork: (opts) => ({ channel: 'speedtest-network', payload: { ...opts, pageId: pageId() } }),
+    stopSpeedtest: requestId => ({ channel: 'speedtest-stop', payload: { requestId, pageId: pageId() } }),
 
-    testNodeConnection: 'test-node-connection',
     getLogsList: 'get-logs-list',
     readLogContent: (f) => ({ channel: 'read-log-content', payload: f }),
     deleteLog: (f) => ({ channel: 'delete-log', payload: f }),
-    uploadLogContent: (t, f, c) => ({ channel: 'upload-log-content', payload: { token: t, filename: f, content: c } }),
 
+    getPluginVersions: 'plugin-get-versions',
     getPluginStatus: 'plugin-get-status',
     installPlugin: (id) => ({ channel: 'plugin-install', payload: { pluginId: id } }),
     setPluginPath: (id, binaryPath) => ({ channel: 'plugin-set-path', payload: { pluginId: id, binaryPath } }),
@@ -147,50 +128,58 @@
     sshTunnelStop: 'ssh-tunnel-stop',
     sshTunnelOpen: 'ssh-tunnel-open',
     sshSelectKey: 'ssh-select-key',
-    setUsageChoice: (choice) => ({ channel: 'set-usage-choice', payload: choice }),
-    linuxSelfUpdate: (opts) => ({ channel: 'linux-self-update', payload: opts }),
 
     getTransfersHistory: 'get-transfers-history',
     saveTransfersHistory: (data) => ({ channel: 'save-transfers-history', payload: data }),
     flushTransfersHistory: (data) => ({ channel: 'save-transfers-history', payload: data })
   };
 
-  async function invokeRpc(channel, payload) {
-    const headers = { 'Content-Type': 'application/json' };
-    const savedSid = localStorage.getItem('biodl_session');
-    if (savedSid) headers['X-Biodl-Session'] = savedSid;
+  let historyRevision, historyConflict = false, historyGeneration = 0;
+  let historyWrites = Promise.resolve();
+  function historyRpc(channel, payload, closing) {
+    const capturedGeneration = historyGeneration;
+    const removal = channel === 'save-transfers-history' && Object.prototype.hasOwnProperty.call(payload || {}, 'removeTerminals');
+    const operation = historyWrites.then(async () => {
+      if (channel === 'save-transfers-history' && capturedGeneration !== historyGeneration) throw Object.assign(new Error('旧传输快照已被最新读取或删除操作取代'), { code: 'TRANSFER_HISTORY_SUPERSEDED' });
+      if (channel === 'save-transfers-history' && historyConflict) throw Object.assign(new Error('传输记录已更新，请重新读取后再保存'), { code: 'TRANSFER_HISTORY_CONFLICT' });
+      if (channel === 'save-transfers-history' && historyRevision === undefined) {
+        // Establish a baseline, but never bless an unseen caller snapshot.
+        // The renderer must load current history before a subsequent save.
+        await invokeRpc('get-transfers-history');
+        throw Object.assign(new Error('请先重新读取传输记录后再保存'), { code: 'TRANSFER_HISTORY_NOT_LOADED' });
+      }
+      const versioned = channel === 'save-transfers-history' && historyRevision !== undefined
+        ? { ...payload, expectedRevision: historyRevision } : payload;
+      try {
+        const result = await invokeRpc(channel, versioned, closing);
+        historyRevision = result?.revision || null;
+        if (removal || channel === 'get-transfers-history') historyGeneration++;
+        if (channel === 'get-transfers-history') historyConflict = false;
+        return result;
+      } catch (error) {
+        if (error.code === 'TRANSFER_HISTORY_CONFLICT') historyConflict = true;
+        throw error;
+      }
+    });
+    historyWrites = operation.catch(() => {});
+    return operation;
+  }
 
+  async function invokeRpc(channel, payload, closing = false) {
+    const body = JSON.stringify({ channel, payload });
+    // Browser keepalive has a shared ~64 KiB budget. Larger histories retain
+    // normal periodic saves; do not make oversized unload requests fail outright.
+    const keepalive = closing && new TextEncoder().encode(body).byteLength <= 48 * 1024;
+    const headers = { 'Content-Type': 'application/json' };
     let res;
     try { res = await fetch('/api/ipc', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ channel, payload })
+      body,
+      keepalive
     }); } catch (_) { throw new Error('与Linux服务的连接已中断，请检查服务日志/反向代理超时后重试；不要重复提交同一下载'); }
     const json = await res.json();
-    if (json && json.sessionId) {
-      localStorage.setItem('biodl_session', json.sessionId);
-    }
-    if (channel === 'save-settings' && payload && payload.token === null) {
-      localStorage.removeItem('biodl_session');
-      connectSse();
-    }
-    if (json && json.error) throw new Error(json.error);
-    if ((channel === 'api-login' || channel === 'api-register' || channel === 'api-get-user-info' || channel === 'get-settings') && json && json.result && (json.result.success || json.result.token)) {
-      connectSse();
-    }
-    if (channel === 'clash-optimize' && json?.result?.optimizationJob) {
-      const id = json.result.optimizationJob;
-      const deadline = Date.now() + 10 * 60 * 1000;
-      while (Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        const response = await fetch('/api/clash-optimization', { headers, cache: 'no-store' });
-        const job = await response.json();
-        if (!response.ok || job.id !== id) throw new Error(job.error || '优化任务已改变，请查询服务器状态');
-        if (job.state === 'failed') throw new Error(job.error || '优化失败');
-        if (job.state === 'completed') return job.result;
-      }
-      throw new Error('优化仍在后台处理，请稍后查询；不要重复启动下载');
-    }
+    if (json && json.error) throw Object.assign(new Error(json.error), json.code === 'TRANSFER_HISTORY_CONFLICT' ? { code: json.code } : {});
     return json ? json.result : undefined;
   }
 
@@ -200,17 +189,15 @@
       if (prop === 'isElectron') return false;
       // 监听器
       if (prop === 'onMd5VerificationProgress') return (cb) => listeners.md5Progress.push(cb);
-      if (prop === 'onClashValidationProgress') return (cb) => { listeners.clashValidationProgress = [cb]; };
       if (prop === 'onDownloadStatus') return (cb) => listeners.downloadStatus.push(cb);
       if (prop === 'onDownloadProgress') return (cb) => listeners.downloadProgress.push(cb);
-      if (prop === 'onUpdateProgress') return (cb) => listeners.updateProgress.push(cb);
-      if (prop === 'onUpdateStatus') return (cb) => listeners.updateStatus.push(cb);
       if (prop === 'onCurlProgress') return (cb) => listeners.curlProgress.push(cb);
-      if (prop === 'onUpdateDownloadProgress') return (cb) => { listeners.updateDownloadProgress = [cb]; };
       if (prop === 'onSpeedtestProgress') return (cb) => { listeners.speedtestProgress = [cb]; };
-      if (prop === 'onExtractionEvent') return (cb) => listeners.extractionEvent.push(cb);
       if (prop === 'onMenuAddLink') return (cb) => listeners.menuAddLink.push(cb);
-      if (prop === 'onExtractionNav') return (cb) => listeners.extractionNav.push(cb);
+      if (prop === 'onTransferConnectionOpen') return (cb) => {
+        listeners.transferConnectionOpen.push(cb);
+        if (connectionOpens) cb(); // The bridge can open before renderer startup.
+      };
       if (prop === 'removeAllListeners') return () => {
         for (const k in listeners) listeners[k] = [];
       };
@@ -233,8 +220,10 @@
       }
 
       // 常规方法映射
+      if (!Object.prototype.hasOwnProperty.call(channelMap, prop)) return undefined;
       return async (...args) => {
         const mapping = channelMap[prop];
+        if (!mapping) return undefined;
         let channel = prop;
         let payload = args[0];
 
@@ -247,7 +236,8 @@
           payload = args[0];
         }
 
-        return await invokeRpc(channel, payload);
+        if (['get-transfers-history', 'save-transfers-history'].includes(channel)) return await historyRpc(channel, payload, prop === 'flushTransfersHistory');
+        return await invokeRpc(channel, payload, prop === 'stopSpeedtest');
       };
     }
   });

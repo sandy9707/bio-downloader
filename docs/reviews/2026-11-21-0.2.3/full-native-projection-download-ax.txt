@@ -1,0 +1,55 @@
+AXApplication|BioDownloader Lite||
+AXWindow|BioDownloader Lite||
+AXGroup|||
+AXGroup|||
+AXScrollArea|||
+AXWebArea||BioDownloader Lite - 生信数据直连下载器|
+AXImage||Logo|
+AXStaticText|||BioDownloader 
+AXStaticText|||Lite
+AXStaticText|||v0.2.3
+AXStaticText|||下载中心
+AXStaticText|||传输列表
+AXButton|会员商店||
+AXButton|我的||
+AXStaticText|||扩展插件
+AXStaticText|||设置
+AXStaticText|||实时总速度
+AXStaticText|||0 B/s
+AXButton|🌙 夜间模式||
+AXGroup|||
+AXStaticText|||下载中心
+AXButton|使用指引||
+AXButton|🚀 测速||
+AXButton|BioProject||
+AXButton|SRA||
+AXButton|EBI||
+AXButton|GEO||
+AXButton|直链下载||
+AXButton|其他数据源||
+AXStaticText|||按项目查询
+AXStaticText|||按项目查询
+AXTextField|按项目查询||PRJNA727404
+AXGroup|||
+AXButton|查询项目||
+AXGroup|||
+AXStaticText|||HRA 按文件列出官方 HTTPS 和 FTP。SRP 和 BioProject 按 Run 列出 CNCB、AWS 和 ENA 来源。也可输入 Run、Experiment 或 Sample 编号。
+AXStaticText|||下载目标位置
+AXStaticText|||下载目标位置
+AXTextField|||/private/tmp/biodl-full-native-3BLMzu/downloads
+AXGroup|||
+AXButton|选择文件夹||
+AXButton|开始下载所选 0 个文件 · 0 Bytes||
+AXStaticText|||文件队列
+AXStaticText|||已选 0 / 0 · 0 Bytes
+AXGroup||待下载文件队列|
+AXGroup|||
+AXStaticText|||📁
+AXGroup|||
+AXStaticText|||查询项目后，勾选文件或 Run，在需要的列点击“加入队列”。
+AXButton|||
+AXButton|||
+AXGroup|||
+AXGroup|||
+AXButton|||
+AXStaticText|||BioDownloader Lite

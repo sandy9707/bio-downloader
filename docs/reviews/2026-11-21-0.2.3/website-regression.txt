@@ -1,0 +1,14 @@
+✔ four warmups start together; successful rows are cached and retest bypasses TTL (8.277917ms)
+✔ best HEAD excludes warmup; timed throughput excludes TTFB and first chunk (0.658333ms)
+✔ opaque, HTML, full-body response, missing config and incorrect ranges are unavailable (2.667792ms)
+✔ image load uses verified dimensions and never supplies missing HEAD latency; rejects wrong dimensions and foreign origin (1.456417ms)
+✔ start supersedes old events, cancellation clears all outstanding requests, timeout is distinct (16.963459ms)
+✔ recommendation uses strict decimal B/s threshold for every successful source (0.331958ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 33.797292

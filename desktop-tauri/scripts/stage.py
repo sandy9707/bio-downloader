@@ -13,6 +13,9 @@ cp(base/'updater'/'settings.js',ui/'update-settings.js')
 for f in ['index.html','speedtest.html']:
  text=(repo/f).read_text();text=text.replace('<head>','<head>\n<script src="desktop-bridge.js"></script>',1)
  if f=='index.html': text=text.replace('</head>','<script defer src="update-settings.js"></script>\n</head>',1)
+ if f == 'index.html' and args.platform == 'darwin':
+  # WKWebView can suspend opacity animations while the display is inactive.
+  text = text.replace('</head>', '<style>.tab-view,.source-panel,.tab-content,.source-tab,.input-section {animation:none!important}</style></head>', 1)
  (ui/f).write_text(text)
 preload=(repo/'preload.js').read_text().split('\n',1)[1];preload=preload.replace('contextBridge.exposeInMainWorld(\'api\', {','window.api = {',1);assert preload.rstrip().endswith('});');preload=preload.rstrip()[:-3]+'};\n';(ui/'desktop-bridge.js').write_text('(function(){\n'+(base/'scripts'/'bridge-prefix.js').read_text()+'\n'+preload+'\n})();\n')
 for f in ['main.js','shared','src/main','src/download','packages/cli','package.json']:
@@ -25,5 +28,6 @@ engines=args.engines or repo/'src/bin'/platform
 cp(engines,app/'src/bin'/platform)
 for f in ['entry.cjs','dispatch.cjs']:cp(base/'sidecar'/f,resources/f)
 cp(args.modules,app/'node_modules');cp(args.runtime,resources/('runtime.exe' if platform=='win32' else 'runtime'))
-manifest=json.loads((app/'package.json').read_text());manifest['version']='0.2.0';(app/'package.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2))
-print('Staged',ui,resources)
+# The copied application manifest is also the release version authority for Rust.
+from sync_version import sync_version
+print('Staged', sync_version(repo), ui, resources)

@@ -1,0 +1,35 @@
+{
+  "version": "0.2.3",
+  "operation": "live",
+  "open": {
+    "id": "HRA006275",
+    "access": "open",
+    "files": 44,
+    "runs": 22,
+    "https": 44,
+    "ftp": 44,
+    "md5": 44
+  },
+  "controlled": {
+    "id": "HRA014809",
+    "access": "controlled",
+    "files": 0,
+    "application": "https://ngdc.cncb.ac.cn/gsa-human/request/HRA014809"
+  },
+  "study": {
+    "id": "SRP318499",
+    "projects": [
+      "PRJNA727404"
+    ],
+    "runs": [
+      "SRR14424777",
+      "SRR14424778",
+      "SRR14424779",
+      "SRR14424780",
+      "SRR14424781",
+      "SRR14424782",
+      "SRR14424783",
+      "SRR14424784"
+    ]
+  }
+}

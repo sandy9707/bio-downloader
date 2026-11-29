@@ -1,4 +1,19 @@
-const { invoke } = window.__TAURI_INTERNALS__;
+const { invoke: tauriInvoke } = window.__TAURI_INTERNALS__;
+function normalizeBridgeError(cause) {
+  if (cause instanceof Error) return cause;
+  // Rust currently rejects a message string. Do not stringify opaque objects,
+  // which can contain credentials/config; retain only explicit message/code.
+  const message = typeof cause === 'string' ? cause : typeof cause?.message === 'string' ? cause.message : '';
+  const error = new Error(message || '本地服务请求失败');
+  if (typeof cause?.code === 'string') error.code = cause.code;
+  return error;
+}
+async function invoke(command, payload) {
+  try { return await tauriInvoke(command, payload); }
+  catch (cause) { throw normalizeBridgeError(cause); }
+}
+// Capability only: keep the original desktop API identity and authorization path.
+window.__BIODL_NATIVE_HISTORY_RECOVERY__ = true;
 const listeners = new Map();
 let historyWrites = Promise.resolve();
 let closing = false;

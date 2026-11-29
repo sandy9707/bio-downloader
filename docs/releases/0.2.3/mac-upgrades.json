@@ -1,0 +1,28 @@
+[
+  {
+    "previous": "0.2.2",
+    "installed": "0.2.3",
+    "signedUpdater": "Tauri plugin, production public key, local QA feed",
+    "history": {
+      "method": "synthetic local completed entry saved through the previous installed sidecar",
+      "items": 1,
+      "name": "Lite-023-upgrade-check.bin",
+      "bytes": 1048576,
+      "sha256": "8e7cf4369ad25c87f6c629eed3473743de35c80288f2a4670e2827c044281bee"
+    },
+    "sameVersionSkipped": true
+  },
+  {
+    "previous": "0.2.3-preview.1",
+    "installed": "0.2.3",
+    "signedUpdater": "Tauri plugin, production public key, local QA feed",
+    "history": {
+      "method": "synthetic local completed entry saved through the previous installed sidecar",
+      "items": 1,
+      "name": "Lite-023-upgrade-check.bin",
+      "bytes": 1048576,
+      "sha256": "8e7cf4369ad25c87f6c629eed3473743de35c80288f2a4670e2827c044281bee"
+    },
+    "sameVersionSkipped": true
+  }
+]

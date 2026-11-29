@@ -19,8 +19,10 @@ try {
   & $Python scripts/stage.py --platform win32 --runtime $Runtime --modules $Modules --engines $AriaDirectory
   if ($LASTEXITCODE) { throw 'Windows resource staging failed' }
   $engineDirectory = (Resolve-Path 'src-tauri/resources/app/src/bin/win32').Path
+  $axelPayload = New-Item -ItemType Directory -Path 'src-tauri/resources/bin/win32' -Force
   foreach ($name in @('axel.exe','msys-*.dll')) {
     Copy-Item (Join-Path $AxelDirectory $name) $engineDirectory -Force
+    Copy-Item (Join-Path $AxelDirectory $name) $axelPayload.FullName -Force
   }
   $env:OPENSSL_MODULES = $engineDirectory
   foreach ($name in @('aria2c.exe','axel.exe')) {

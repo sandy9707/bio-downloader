@@ -1,0 +1,10 @@
+        Warn --no-sign flag detected: Signing will be skipped.
+        Info Looking up installed tauri packages to check mismatched versions...
+   Compiling biodownloader-lite v0.2.3 (/private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-source-curl-mac-20261122.r66zd4kr/source/desktop-tauri/src-tauri)
+    Finished `release` profile [optimized] target(s) in 2m 29s
+       Built application at: /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/desktop-tauri/src-tauri/target/release/biodownloader-lite
+    Bundling test.app (/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/desktop-tauri/src-tauri/target/release/bundle/macos/test.app)
+        Warn Skipping signing due to --no-sign flag.
+    Finished 1 bundle at:
+        /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/desktop-tauri/src-tauri/target/release/bundle/macos/test.app (111.83 MiB)
+

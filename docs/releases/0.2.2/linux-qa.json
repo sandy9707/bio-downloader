@@ -1,0 +1,15 @@
+{
+  "version": "0.2.2",
+  "filename": "biodownloader-lite_0.2.2_amd64.deb",
+  "sha256": "40afc0f3bc5a9eb2edec638feb27c16baed119523d5b43e7796ad7e4ce98db0a",
+  "bytes": 31934284,
+  "matchedFiles": 109,
+  "passed": [
+    "DEB control and packaged CLI returned 0.2.2",
+    "all 109 runtime files matched the final source manifest",
+    "served Web dashboard and renderer contain no full-source button or scheduler",
+    "bundled aria2 and Axel HTTPS downloads matched reference bytes",
+    "official public download matched full SHA-256",
+    "Baidu guest extraction passed"
+  ]
+}

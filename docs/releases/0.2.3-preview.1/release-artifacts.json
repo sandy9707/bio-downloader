@@ -1,0 +1,37 @@
+{
+  "product": "BioDownloader Lite",
+  "version": "0.2.3-preview.1",
+  "debianControlVersion": "0.2.3~preview.1",
+  "desktopSourceManifest": "3176fac9cb62658d3bf2460d225abe478cd50b7e5deb83f314298ecb93ac9a57",
+  "linuxSourceManifest": "e47cd9f58fb5d2b751aa446c0a07aff3adcf2cf0f8dfdde6d29731df66dca370",
+  "artifacts": {
+    "BioDownloader-Lite-0.2.3-preview.1-arm64.app.tar.gz": {
+      "bytes": 45326956,
+      "sha256": "da770326fc71e6e5ed6c7cfeafe4f64d6e9978893056a5a0791f2b2224c1aec1"
+    },
+    "BioDownloader-Lite-0.2.3-preview.1-arm64.app.tar.gz.sig": {
+      "bytes": 480,
+      "sha256": "df9ed271f4bd56cc5700351179c8a536d954dcf43bd3c041852ebf25e8d9ec6c"
+    },
+    "BioDownloader-Lite-0.2.3-preview.1-arm64.dmg": {
+      "bytes": 36695053,
+      "sha256": "656ee3b7685133d9ac52f5a908c961777de8fd853ab42d441ce89ea72f330de8"
+    },
+    "BioDownloader-Lite-Setup-0.2.3-preview.1-x64.exe": {
+      "bytes": 37797891,
+      "sha256": "5ce2a1f9929ac065ff8ba3d838bb7a5c18bbccc64db63c18e075a793d2e90861"
+    },
+    "BioDownloader-Lite-Setup-0.2.3-preview.1-x64.exe.sig": {
+      "bytes": 476,
+      "sha256": "44a1746f6e045df2e7a21bc9a7007f0b917a32dc33912a91268f2841211f2b34"
+    },
+    "biodownloader-lite_0.2.3-preview.1_amd64.deb": {
+      "bytes": 34412588,
+      "sha256": "24ec85d7c80041782b7c4dbbdd61f279988f5c08e88789e6150c46c0edfe8f53"
+    },
+    "latest.json": {
+      "bytes": 1476,
+      "sha256": "1a8e9ec1324e82d5fadca8ae67b37c13484ce94107583d5c1f449725ec7719d4"
+    }
+  }
+}

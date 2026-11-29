@@ -1,0 +1,39 @@
+AXApplication|BioDownloader Lite||
+AXWindow|BioDownloader Lite||
+AXGroup|||
+AXGroup|||
+AXScrollArea|||
+AXWebArea||BioDownloader Lite - 生信数据直连下载器|
+AXImage||Logo|
+AXStaticText|||BioDownloader 
+AXStaticText|||Lite
+AXStaticText|||v0.2.3
+AXStaticText|||下载中心
+AXStaticText|||传输列表
+AXButton|会员商店||
+AXButton|我的||
+AXStaticText|||扩展插件
+AXStaticText|||设置
+AXStaticText|||实时总速度
+AXStaticText|||0 B/s
+AXButton|🌙 夜间模式||
+AXGroup|||
+AXStaticText|||传输列表
+AXButton|使用指引||
+AXButton|🚀 测速||
+AXButton|正在下载 ( 0 )||
+AXButton|已完成 ( 0 )||
+AXButton|下载失败 ( 0 )||
+AXTextField|||
+AXGroup|||
+AXButton|📂 打开下载目录||
+AXGroup|||
+AXStaticText|||❌
+AXGroup|||
+AXStaticText|||暂无下载失败的任务
+AXButton|||
+AXButton|||
+AXGroup|||
+AXGroup|||
+AXButton|||
+AXStaticText|||BioDownloader Lite

@@ -1,0 +1,333 @@
+Staged 0.2.3 C:\Users\we\AppData\Local\Temp\biodl-native-20261123-0738-a41d8f\source\desktop-tauri\ui C:\Users\we\AppData\Local\Temp\biodl-native-20261123-0738-a41d8f\source\desktop-tauri\src-tauri\resources
+aria2 version 1.37.0
+Copyright (C) 2006, 2019 Tatsuhiro Tsujikawa
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+** Configuration **
+Enabled Features: Async DNS, BitTorrent, Firefox3 Cookie, GZip, HTTPS, Message Digest, Metalink, XML-RPC, SFTP
+Hash Algorithms: sha-1, sha-224, sha-256, sha-384, sha-512, md5, adler32
+Libraries: zlib/1.3.1 libxml2/2.15.1 sqlite3/3.51.2 OpenSSL/3.6.0a c-ares/1.34.6 libssh2/1.11.1
+Compiler: mingw-w64 14.0.0 (alpha) / gcc 15.2.0
+  built by  x86_64-w64-mingw32
+  on        Jan 29 2026 13:32:03
+System: Windows Vista (x86_64) (10.0)
+
+Report bugs to https://github.com/aria2/aria2/issues
+Visit https://aria2.github.io/
+Axel 2.17.14 (msys)
+
+Copyright 2001-2007 Wilmer van der Gaast,
+	  2007-2009 Giridhar Appaji Nag,
+	  2008-2010 Philipp Hagemeister,
+	  2015-2017 Joao Eriberto Mota Filho,
+	  2016-2017 Stephen Thirlwall,
+	  2017      Antonio Quartulli,
+	  2017-2024 Ismael Luceno,
+		    and others.
+Please, see the CREDITS file.
+
+
+
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+cargo.exe :    Compiling proc-macro2 v1.0.107
+所在位置 C:\Users\we\AppData\Local\Temp\biodl-native-20261123-0738-a41d8f\build.ps1:22 字符: 1
++ & "$tool\cargo.exe" build --release --offline --locked
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling proc-macro2 v1.0.107:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling windows-link v0.2.1
+   Compiling serde_core v1.0.229
+   Compiling siphasher v1.0.4
+   Compiling icu_properties_data v2.4.0
+   Compiling icu_normalizer_data v2.4.0
+   Compiling cfg-if v1.0.5
+   Compiling fastrand v2.5.0
+   Compiling stable_deref_trait v1.2.1
+   Compiling zmij v1.0.23
+   Compiling thiserror v2.0.21
+   Compiling phf_shared v0.13.1
+   Compiling smallvec v1.16.6
+   Compiling parking_lot_core v0.9.12
+   Compiling serde v1.0.229
+   Compiling windows-sys v0.61.2
+   Compiling phf_generator v0.13.1
+   Compiling memchr v2.8.3
+   Compiling typeid v1.0.3
+   Compiling getrandom v0.4.3
+   Compiling time-core v0.1.9
+   Compiling num-conv v0.2.2
+   Compiling phf_codegen v0.13.1
+   Compiling strsim v0.11.1
+   Compiling itoa v1.0.19
+   Compiling writeable v0.6.4
+   Compiling ident_case v1.0.1
+   Compiling utf_types v1.0.0
+   Compiling litemap v0.8.3
+   Compiling erased-serde v0.4.11
+   Compiling utf8_iter v1.1.0
+   Compiling anyhow v1.0.104
+   Compiling scopeguard v1.2.0
+   Compiling new_debug_unreachable v1.0.6
+   Compiling lock_api v0.4.14
+   Compiling serde_json v1.0.154
+   Compiling precomputed-hash v0.1.1
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling string_cache_codegen v0.6.1
+   Compiling parking_lot v0.12.5
+   Compiling winnow v1.0.5
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling log v0.4.35
+   Compiling string_cache v0.9.0
+   Compiling web_atoms v0.2.6
+   Compiling bitflags v2.13.2
+   Compiling autocfg v1.5.1
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling percent-encoding v2.3.2
+   Compiling dtoa v1.0.11
+   Compiling form_urlencoded v1.2.2
+   Compiling dtoa-short v0.3.5
+   Compiling indexmap v1.9.3
+   Compiling tendril v0.5.1
+   Compiling selectors v0.38.0
+   Compiling aho-corasick v1.1.5
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling camino v1.2.6
+   Compiling regex-syntax v0.8.12
+   Compiling semver v1.0.28
+   Compiling serde_spanned v1.1.3
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling uuid v1.29.3
+   Compiling alloc-stdlib v0.3.0
+   Compiling toml v1.2.1+spec-1.1.0
+   Compiling servo_arc v0.4.3
+   Compiling hashbrown v0.17.1
+   Compiling equivalent v1.0.3
+   Compiling powerfmt v0.2.1
+   Compiling rustc-hash v2.1.3
+   Compiling deranged v0.5.9
+   Compiling hashbrown v0.12.3
+   Compiling web-time v1.1.0
+   Compiling schemars v0.8.22
+   Compiling fnv v1.0.7
+   Compiling bit-vec v0.8.0
+   Compiling indexmap v2.14.2
+   Compiling cfb v0.14.0
+   Compiling bit-set v0.8.0
+   Compiling brotli-decompressor v6.3.2
+   Compiling time v0.3.55
+   Compiling quick-xml v0.42.0
+   Compiling foldhash v0.2.0
+   Compiling regex-automata v0.4.19
+   Compiling dunce v1.0.5
+   Compiling bytes v1.12.2
+   Compiling serde_derive_internals v0.29.1
+   Compiling base64 v0.23.1
+   Compiling synstructure v0.14.0
+   Compiling darling_core v0.24.1
+   Compiling winapi-util v0.1.11
+   Compiling libc v0.2.191
+   Compiling tauri-utils v2.10.4
+   Compiling same-file v1.0.6
+   Compiling dyn-clone v1.0.20
+   Compiling find-msvc-tools v0.1.15
+   Compiling shlex v2.0.1
+   Compiling walkdir v2.5.0
+   Compiling http v1.5.0
+   Compiling brotli v9.1.3
+   Compiling infer v0.22.0
+   Compiling cc v1.11.2
+   Compiling serde-untagged v0.1.9
+   Compiling windows-strings v0.5.1
+   Compiling windows-result v0.4.1
+   Compiling glob v0.3.4
+   Compiling phf_macros v0.13.1
+   Compiling derive_more-impl v2.1.1
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling serde_derive v1.0.229
+   Compiling thiserror-impl v2.0.21
+   Compiling phf v0.13.1
+   Compiling cssparser-macros v0.7.1
+   Compiling derive_more v2.1.1
+   Compiling zerofrom v0.1.8
+   Compiling cssparser v0.37.0
+   Compiling regex v1.13.2
+   Compiling schemars_derive v0.8.22
+   Compiling yoke v0.8.4
+   Compiling zerovec v0.11.9
+   Compiling zerotrie v0.2.5
+   Compiling ctor v1.0.14
+   Compiling markup5ever v0.39.0
+   Compiling html5ever v0.39.0
+   Compiling pin-project-lite v0.2.17
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling darling_macro v0.24.1
+   Compiling icu_collections v2.4.0
+   Compiling icu_locale_core v2.4.0
+   Compiling darling v0.24.1
+   Compiling once_cell v1.21.4
+   Compiling serde_with_macros v3.24.0
+   Compiling windows-interface v0.59.3
+   Compiling windows-implement v0.60.2
+   Compiling dom_query v0.28.0
+   Compiling crc32fast v1.5.5
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.5
+   Compiling heck v0.5.0
+   Compiling windows-core v0.62.2
+   Compiling windows-threading v0.2.1
+   Compiling simd-adler32 v0.3.10
+   Compiling time-macros v0.2.32
+   Compiling icu_provider v2.4.0
+   Compiling serde_with v3.24.0
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling jsonptr v0.7.1
+   Compiling cargo-platform v0.1.9
+   Compiling plist v1.10.4
+   Compiling cargo_metadata v0.19.2
+   Compiling json-patch v4.2.0
+   Compiling tokio v1.54.1
+   Compiling windows-future v0.3.2
+   Compiling windows-collections v0.3.2
+   Compiling windows-numerics v0.3.1
+   Compiling adler2 v2.0.1
+   Compiling typenum v1.20.1
+   Compiling idna_adapter v1.2.2
+   Compiling raw-window-handle v0.6.2
+   Compiling idna v1.1.0
+   Compiling futures-core v0.3.34
+   Compiling windows v0.62.2
+   Compiling url v2.5.8
+   Compiling tracing-core v0.1.36
+   Compiling webview2-com-sys v0.39.1
+   Compiling tracing-attributes v0.1.31
+   Compiling hybrid-array v0.4.15
+   Compiling urlpattern v0.6.0
+   Compiling crossbeam-utils v0.8.23
+   Compiling version_check v0.9.5
+   Compiling tracing v0.1.44
+   Compiling cookie v0.18.2
+   Compiling miniz_oxide v0.9.1
+   Compiling dpi v0.1.2
+   Compiling ring v0.17.14
+   Compiling zeroize_derive v1.5.0
+   Compiling zeroize v1.9.2
+   Compiling flate2 v1.1.11
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling miniz_oxide v0.8.9
+   Compiling fdeflate v0.3.7
+   Compiling webview2-com-macros v0.8.1
+   Compiling windows-version v0.1.7
+   Compiling const-oid v0.10.3
+   Compiling digest v0.11.3
+   Compiling png v0.18.1
+   Compiling crossbeam-channel v0.5.17
+   Compiling vswhom-sys v0.1.3
+   Compiling getrandom v0.2.17
+   Compiling cpufeatures v0.3.1
+   Compiling tauri-runtime v2.12.4
+   Compiling untrusted v0.9.0
+   Compiling wry v0.57.3
+   Compiling byteorder v1.5.0
+   Compiling sha2 v0.11.1
+   Compiling ico v0.6.0
+   Compiling rustls-pki-types v1.16.0
+   Compiling http-body v1.1.0
+   Compiling futures-macro v0.3.34
+   Compiling muda v0.20.0
+   Compiling option-ext v0.2.0
+   Compiling httparse v1.10.1
+   Compiling unicode-segmentation v1.13.3
+   Compiling futures-task v0.3.34
+   Compiling tauri-runtime-wry v2.12.5
+   Compiling getrandom v0.3.4
+   Compiling slab v0.4.12
+   Compiling rustversion v1.0.23
+   Compiling rustls v0.23.46
+   Compiling futures-util v0.3.34
+   Compiling dirs-sys v0.5.0
+   Compiling softbuffer v0.4.8
+   Compiling keyboard-types v0.8.3
+   Compiling serialize-to-javascript-impl v0.1.2
+   Compiling subtle v2.6.1
+   Compiling tower-service v0.3.3
+   Compiling try-lock v0.2.5
+   Compiling vswhom v0.1.0
+   Compiling want v0.3.2
+   Compiling dirs v7.0.0
+   Compiling serialize-to-javascript v0.1.2
+   Compiling window-vibrancy v0.8.1
+   Compiling serde_repr v0.1.21
+   Compiling winreg v0.56.0
+   Compiling tauri-plugin v2.7.4
+   Compiling rustls-webpki v0.103.17
+   Compiling tauri-codegen v2.7.6
+   Compiling rustc_version v0.4.1
+   Compiling atomic-waker v1.1.2
+   Compiling mime v0.3.18
+   Compiling hyper v1.12.0
+   Compiling embed-resource v3.0.12
+   Compiling constant_time_eq v0.6.1
+   Compiling sync_wrapper v1.0.2
+   Compiling futures-channel v0.3.34
+   Compiling windows-registry v0.6.1
+   Compiling tower-layer v0.3.3
+   Compiling ipnet v2.12.2
+   Compiling tauri-winres v0.3.7
+   Compiling tower v0.5.3
+   Compiling hyper-util v0.1.21
+   Compiling cargo_toml v1.0.1
+   Compiling rfd v0.17.2
+   Compiling static_vcruntime v3.0.0
+   Compiling futures-sink v0.3.34
+   Compiling tokio-util v0.7.20
+   Compiling http-body-util v0.1.5
+   Compiling typed-path v0.13.0
+   Compiling tower-http v0.6.11
+   Compiling tempfile v3.27.0
+   Compiling minisign-verify v0.3.0
+   Compiling tauri-build v2.7.6
+   Compiling open v5.4.5
+   Compiling zip v9.7.3
+   Compiling tauri v2.12.7
+   Compiling tauri-macros v2.7.6
+   Compiling tauri-plugin-fs v2.7.1
+   Compiling tauri-plugin-dialog v2.8.4
+   Compiling tauri-plugin-updater v2.14.1
+   Compiling biodownloader-lite v0.2.3 (C:\Users\we\AppData\Local\Temp\biodl-native-20261123-0738-a41d8f\source\desktop
+-tauri\src-tauri)
+   Compiling tokio-rustls v0.26.6
+   Compiling rustls-platform-verifier v0.7.1
+   Compiling hyper-rustls v0.27.10
+   Compiling reqwest v0.13.5
+   Compiling tao v0.37.3
+   Compiling webview2-com v0.39.1
+   Compiling tauri-plugin-single-instance v2.5.5
+    Finished `release` profile [optimized] target(s) in 3m 26s
+
+
+Algorithm : SHA256
+Hash      : E824E91BEBD13C38057DD5732E53CED0EDA956702E07F018924C984B31EB3EEA
+Path      : C:\Users\we\AppData\Local\Temp\biodl-native-20261123-0738-a41d8f\target\release\biodownloader-lite.exe
+
+
+
+NATIVE_CANDIDATE_SUCCESS_NO_INSTALLER

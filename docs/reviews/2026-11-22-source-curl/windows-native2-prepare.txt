@@ -1,0 +1,56 @@
+2026-11-23T07:38:59.5269211+08:00
+THEY
+they\we
+[
+    {
+        "Id":  7472,
+        "ProcessName":  "BioDownloader",
+        "SessionId":  1,
+        "Path":  "C:\\Users\\we\\AppData\\Local\\Programs\\BioDownloader\\BioDownloader.exe"
+    },
+    {
+        "Id":  24968,
+        "ProcessName":  "BioDownloader",
+        "SessionId":  1,
+        "Path":  "C:\\Users\\we\\AppData\\Local\\Programs\\BioDownloader\\BioDownloader.exe"
+    },
+    {
+        "Id":  25104,
+        "ProcessName":  "BioDownloader",
+        "SessionId":  1,
+        "Path":  "C:\\Users\\we\\AppData\\Local\\Programs\\BioDownloader\\BioDownloader.exe"
+    },
+    {
+        "Id":  27512,
+        "ProcessName":  "BioDownloader",
+        "SessionId":  1,
+        "Path":  "C:\\Users\\we\\AppData\\Local\\Programs\\BioDownloader\\BioDownloader.exe"
+    },
+    {
+        "Id":  11580,
+        "ProcessName":  "explorer",
+        "SessionId":  1,
+        "Path":  "C:\\WINDOWS\\Explorer.EXE"
+    },
+    {
+        "Id":  7752,
+        "ProcessName":  "node",
+        "SessionId":  0,
+        "Path":  "C:\\Users\\we\\nodejs\\node.exe"
+    },
+    {
+        "Id":  10228,
+        "ProcessName":  "node",
+        "SessionId":  0,
+        "Path":  "C:\\Users\\we\\nodejs\\node.exe"
+    },
+    {
+        "Id":  10544,
+        "ProcessName":  "node",
+        "SessionId":  0,
+        "Path":  "C:\\Users\\we\\nodejs\\node.exe"
+    }
+]
+ISOLATED_TOOLCHAIN_COPIED
+
+[exit code: 0]

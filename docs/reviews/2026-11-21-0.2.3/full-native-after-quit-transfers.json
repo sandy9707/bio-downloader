@@ -1,0 +1,35 @@
+{
+  "version": 2,
+  "revision": "a8c320a1-d467-43cd-ab18-8b47da92b2ea",
+  "completed": [],
+  "failed": [],
+  "active": [
+    {
+      "isFtp": false,
+      "isSftp": false,
+      "name": "qa-transfer.bin",
+      "networkMode": "direct",
+      "originalIndex": 1795236543456,
+      "percentage": null,
+      "queueIdentity": "[[\"url\",\"http://127.0.0.1:52109/qa-transfer.bin\",\"\"],\"qa-transfer.bin\",\"file\"]",
+      "size": 16777216,
+      "speed": "",
+      "status": "paused",
+      "targetDir": "/private/tmp/biodl-full-native-3BLMzu/downloads",
+      "url": "http://127.0.0.1:52109/qa-transfer.bin",
+      "liveToken": "[redacted transient capability]",
+      "index": 1795236543456,
+      "phase": "connecting",
+      "savePath": "/private/tmp/biodl-full-native-3BLMzu/downloads/qa-transfer.bin",
+      "engine": "aria2",
+      "backupPath": null,
+      "redownloadPrepared": false,
+      "fileName": "qa-transfer.bin",
+      "requestedConnections": 8,
+      "connectionLimit": 8,
+      "activeConnections": null,
+      "live": true
+    }
+  ],
+  "extraction": []
+}

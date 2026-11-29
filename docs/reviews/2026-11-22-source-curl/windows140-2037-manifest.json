@@ -1,0 +1,56 @@
+[
+  {
+    "file": "src/main/native-transfer/index.js",
+    "size": 32367,
+    "sha256": "ef732604d2d58982d45a44299e37d0f4c3c97aeb12f903335921ed8ae6206977",
+    "remote": "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-curl-20261122-2037-8f5c2a\\src\\main\\native-transfer\\index.js"
+  },
+  {
+    "file": "src/main/native-transfer/journal.js",
+    "size": 6269,
+    "sha256": "094a6a4bf10116d68d5ce04d3dbb67ac3ab90f98279a13ca7f8d4c6520ad9720",
+    "remote": "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-curl-20261122-2037-8f5c2a\\src\\main\\native-transfer\\journal.js"
+  },
+  {
+    "file": "src/main/native-transfer/curl-range.js",
+    "size": 9486,
+    "sha256": "763e7278f2c9437c111f2c7c0c1f994f878846ca3b72c5bb173decaff5985014",
+    "remote": "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-curl-20261122-2037-8f5c2a\\src\\main\\native-transfer\\curl-range.js"
+  },
+  {
+    "file": "src/main/native-transfer/cncb-recovery.js",
+    "size": 6222,
+    "sha256": "9da2de36416ade038188f3877891c7c70898255189bf1d987ac9741b523683f2",
+    "remote": "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-curl-20261122-2037-8f5c2a\\src\\main\\native-transfer\\cncb-recovery.js"
+  },
+  {
+    "file": "src/main/native-transfer/proxy-agent.js",
+    "size": 2084,
+    "sha256": "d72b3ed1d165301620da81455cfaff89db2fdbf6e4a0414ec8b6fef63fab6f9d",
+    "remote": "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-curl-20261122-2037-8f5c2a\\src\\main\\native-transfer\\proxy-agent.js"
+  },
+  {
+    "file": "src/main/native-download.js",
+    "size": 4120,
+    "sha256": "cdc804b8d01d524cb77e1c3e17a89ca94b8ef615e9609dcd637a6bb48c22bead",
+    "remote": "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-curl-20261122-2037-8f5c2a\\src\\main\\native-download.js"
+  },
+  {
+    "file": "src/main/native-transfer-worker.js",
+    "size": 847,
+    "sha256": "71e5194425e683928132058f57182316de7f6b4627b2ec7300972e05362c26e7",
+    "remote": "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-curl-20261122-2037-8f5c2a\\src\\main\\native-transfer-worker.js"
+  },
+  {
+    "file": "src/main/download-diagnostics.js",
+    "size": 1956,
+    "sha256": "129f3eebef8cfda0e8e6b03798add0e27b06b3c98201b8fb6c381a464f0d02d3",
+    "remote": "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-curl-20261122-2037-8f5c2a\\src\\main\\download-diagnostics.js"
+  },
+  {
+    "file": "tests/curl-range-loopback.test.cjs",
+    "size": 11491,
+    "sha256": "f70f24a17e1e1b99cb3f0abc19599bc992deff3a7ef22b1be5c3fa7c37e3ce10",
+    "remote": "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-curl-20261122-2037-8f5c2a\\tests\\curl-range-loopback.test.cjs"
+  }
+]

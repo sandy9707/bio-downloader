@@ -1,0 +1,31 @@
+{
+  "version": "0.1.2",
+  "publishedAt": "2026-11-19T03:03:25.293016+00:00",
+  "sourceManifest": "source-manifest.json",
+  "defaultParallelFiles": 5,
+  "artifacts": {
+    "BioDownloader-Lite-Setup-0.1.2-x64.exe": {
+      "bytes": 92472088,
+      "sha256": "c06a6bbc15e9dc11abbb100e0c29d1705ec6c5bb8cdce55069f39851c0ec95e2",
+      "https": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.1.2/BioDownloader-Lite-Setup-0.1.2-x64.exe",
+      "baidu": "https://pan.baidu.com/s/1I8vtQHV8ijKmHJSJprC5lA"
+    },
+    "BioDownloader-Lite-0.1.2-arm64.dmg": {
+      "bytes": 110427126,
+      "sha256": "d18714a679e02fa74f803e90dd2edb0143671108cd5ab787ed25e6bf2fa2e9e7",
+      "https": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.1.2/BioDownloader-Lite-0.1.2-arm64.dmg",
+      "baidu": "https://pan.baidu.com/s/1oNJxmmx22MdM4G_47cht7g"
+    },
+    "biodownloader-lite_0.1.2_amd64.deb": {
+      "bytes": 31909656,
+      "sha256": "75be5042b9542e4af9d00e104b47c36ad57f4e8157723931fa22055f72c7c163",
+      "https": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.1.2/biodownloader-lite_0.1.2_amd64.deb",
+      "baidu": "https://pan.baidu.com/s/1aZC2MBv7dttwTwmr2qGMxQ"
+    }
+  },
+  "verified": {
+    "Windows": "140 native GUI showed 0.1.2 and default 5; Windows app archive matches 98 frozen runtime files",
+    "macOS": "DMG and CLI versions 0.1.2, all 100 source hashes matched; both bundled engines transferred identical HTTPS content",
+    "Linux": "DEB and CLI versions 0.1.2, all 100 source hashes matched; both bundled engines transferred identical HTTPS content"
+  }
+}

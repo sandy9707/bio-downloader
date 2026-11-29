@@ -1,0 +1,23 @@
+{
+  "version": "0.2.3",
+  "platform": "macOS arm64",
+  "runtime": "v20.19.5",
+  "scope": "Offline fixtures using the installed DMG’s actual modules, independent of live project RPC and UI queue tests.",
+  "cases": {
+    "project": {
+      "runnerSha256": "3efbd1c07a088168d6c895230876ab0a8f3f60158a7e1e2a4de3a6bd6c48bd88",
+      "exitCode": 0,
+      "output": "PASS lite: R2 FTP mismatch, controlled access, exact Study, foreign Study, missing Run"
+    },
+    "crr": {
+      "runnerSha256": "b91d0161404ed9bd5942ac4d8f6c50d53d34e8739f4fbc99cc77afcd2a42fc23",
+      "exitCode": 0,
+      "output": "TAP version 13\n# Subtest: fixture 首屏列出十个不同的其他 Run\nok 1 - fixture 首屏列出十个不同的其他 Run\n  ---\n  duration_ms: 6.725125\n  ...\n# Subtest: lite · 截断后经唯一 CRA 找到目标\nok 2 - lite · 截断后经唯一 CRA 找到目标\n  ---\n  duration_ms: 14.2185\n  ...\n# Subtest: lite · 首屏已有精确 Run\nok 3 - lite · 首屏已有精确 Run\n  ---\n  duration_ms: 3.819333\n  ...\n# Subtest: lite · CRA 只有近似或异源链接\nok 4 - lite · CRA 只有近似或异源链接\n  ---\n  duration_ms: 3.070417\n  ...\n# Subtest: lite · 搜索词不符\nok 5 - lite · 搜索词不符\n  ---\n  duration_ms: 1.530625\n  ...\n# Subtest: lite · 搜索库不符\nok 6 - lite · 搜索库不符\n  ---\n  duration_ms: 1.571417\n  ...\n# Subtest: lite · 没有已刊 CRA 链接\nok 7 - lite · 没有已刊 CRA 链接\n  ---\n  duration_ms: 0.8465\n  ...\n# Subtest: lite · 搜索列出两个不同 CRA\nok 8 - lite · 搜索列出两个不同 CRA\n  ---\n  duration_ms: 1.298542\n  ...\n1..8\n# tests 8\n# suites 0\n# pass 8\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 70.135834"
+    },
+    "route": {
+      "runnerSha256": "59e5382155ab4d1b04a1718a7ef7f090b1b7fe2255630b585473b5bb8b2ddc01",
+      "exitCode": 0,
+      "output": "PASS lite | CRR077958.fastq.gz | exact object, missing/mismatched object, manual protocol and engine"
+    }
+  }
+}

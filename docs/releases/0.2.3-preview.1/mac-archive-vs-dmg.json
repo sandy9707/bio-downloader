@@ -1,0 +1,9 @@
+{
+  "root": "BioDownloader Lite.app",
+  "sameRelativePathsAndTypes": true,
+  "regularFilesWithMatchingSHA256": 3217,
+  "regularFileBytes": 118046948,
+  "directories": 505,
+  "symbolicLinksWithMatchingTarget": 0,
+  "allUnixModesMatch": true
+}

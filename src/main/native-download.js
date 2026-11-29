@@ -19,7 +19,7 @@ function acquireWorker(start) {
 // Keep the logical task alive while paused: resume never creates a second
 // scheduler/billing task. Each run closes its files before another worker starts.
 function startNativeDownload(options, onEvent = () => {}) {
-  options = { ...options, connections: Math.max(1, Math.min(16, options.connections || 8)) };
+  options = { ...options, connections: Math.max(1, Math.min(16, options.connections || (options.rangeTransport === 'curl-range' ? 4 : 8))) };
   let worker, timer, cancelWaiting, settled = false, state = 'running', cancelRequested = false;
   let resolveRun, rejectRun, resolvePause;
   const started = Date.now(), promise = new Promise((resolve, reject) => { resolveRun = resolve; rejectRun = reject; });
@@ -50,6 +50,10 @@ function startNativeDownload(options, onEvent = () => {}) {
       if (message?.result?.status === 'paused') return paused();
       const error = Object.assign(new Error(message?.error?.message || `下载内核异常退出 (${code})；断点保留`), { code: message?.error?.code || 'WORKER_EXIT' });
       error.diagnostic = message?.error?.diagnostic;
+      if ([429, 503].includes(message?.error?.status)) {
+        error.status = message.error.status;
+        error.retryAfter = message.error.retryAfter;
+      }
       // A freshly restarted application can encounter its previous stale lock.
       // Wait for the lock library to expire it; never delete a live writer's lock.
       if (error.code === 'ELOCKED' && Date.now() - started < 20000) {
@@ -79,14 +83,4 @@ function startNativeDownload(options, onEvent = () => {}) {
     }
   };
 }
-const nativeReceiptKey = token => require('crypto').createHash('sha256').update(String(token)).digest('hex');
-async function acknowledgeNativeDownload(filename, transferId, token) {
-  const release = await require('proper-lockfile').lock(filename, { realpath: false, retries: 0 });
-  let journal;
-  try {
-    journal = await require('./native-transfer/journal').Journal.open(filename + '.biodl-journal');
-    if (journal.records[0]?.transferId !== transferId) throw new Error('下载任务标识已变化，不能记录流量确认');
-    await journal.append({ type: 'receipt', accountKey: nativeReceiptKey(token) });
-  } finally { try { await journal?.close(); } finally { await release(); } }
-}
-module.exports = { startNativeDownload, acknowledgeNativeDownload, nativeReceiptKey };
+module.exports = { startNativeDownload };

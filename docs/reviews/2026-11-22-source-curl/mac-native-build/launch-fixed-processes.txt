@@ -1,0 +1,2 @@
+ 7898     1       00:13 /private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-source-curl-mac-20261122.r66zd4kr/test.app/Contents/MacOS/biodownloader-lite
+ 7902  7898       00:13 /private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-source-curl-mac-20261122.r66zd4kr/test.app/Contents/Resources/resources/runtime entry.cjs

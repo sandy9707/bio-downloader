@@ -38,3 +38,21 @@ AGENT_HANDOFF.md
 
 # Isolated live release-check output
 .evidence/
+
+# Baseline cleanups (2026-11-29)
+**/target/
+.evidence/
+.local-backend/
+.impeccable/
+desktop-tauri/src-tauri/resources/runtime/
+docs/reviews/**/windows-native-source.zip
+bin/
+src/bin/
+packages/cli/biodl-mac
+*.dmg
+*.exe
+*.deb
+*.app.tar.gz
+*.zip
+*.sqlite*
+__pycache__/

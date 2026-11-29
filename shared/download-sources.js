@@ -4,8 +4,8 @@
   root.BioDownloadSources = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const sources = [
-    { id:'bioproject', label:'BioProject', project:true, example:'PRJNA727404', exampleText:'PRJNA727404（8 个 Run）', placeholder:'例如 PRJNA727404 / PRJEB12345 / PRJDB12345' },
-    { id:'sra_raw', label:'SRA', example:'SRR390728', exampleText:'SRR390728', placeholder:'每行一个，例如 SRR390728' },
+    { id:'bioproject', label:'BioProject', project:true, example:'PRJNA727404', exampleText:'PRJNA727404（8 个 Run）', placeholder:'例如 HRA006275、SRP318499 或 PRJNA727404' },
+    { id:'sra_raw', label:'SRA', example:'SRR390728', exampleText:'SRR390728', placeholder:'每行一个，例如 SRR390728 / CRR' },
     { id:'ebi_raw', label:'EBI', example:'ERR164407', exampleText:'ERR164407', placeholder:'每行一个，例如 ERR164407' },
     { id:'geo_suppl', label:'GEO', example:'GSE13575', exampleText:'GSE13575', placeholder:'每行一个，例如 GSE13575' },
     { id:'links', label:'直链下载', example:'https://raw.githubusercontent.com/sandy9707/bio-downloader/main/README.md', exampleText:'项目 README.md', placeholder:'每行一个完整 HTTP(S) 下载链接' },
@@ -51,5 +51,25 @@
   function renderPrimaryButtons(onclickName, className) {
     return sources.map((s, i) => `<button class="${className}${i === 0 ? ' active' : ''}" data-type="${s.id}" data-download-type="${s.id}" onclick="${onclickName}('${s.id}',this)">${s.label}</button>`).join('');
   }
-  return { sources, extras, all, byId, accessionTypes, aliases, canonicalType, normalizeValue, normalizeList, applyRuns, renderPrimaryButtons };
+  // The resolver's input tab and discovery attempts describe the query. The
+  // selected URL is the evidence for the provider of this particular file.
+  const providerLabels = Object.freeze({ aws: 'AWS / SRA', cncb: 'CNCB / GSA', ena: 'EBI / ENA', cngb: 'CNGB', ncbi: 'NCBI', geo: 'NCBI / GEO', zenodo: 'Zenodo', huggingface: 'Hugging Face', broad: 'Broad', unknown: '未知' });
+  function actualProvider(row) {
+    let url;
+    try { url = new URL(row?.url || row?.fileObj?.url); } catch { return 'unknown'; }
+    if (!['https:', 'http:', 'ftp:', 'sftp:'].includes(url.protocol)) return 'unknown';
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    const within = domain => host === domain || host.endsWith('.' + domain);
+    const bucket = /^(?:sra-pub-run-odp|sra-pub-sars-cov2)\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/;
+    if (bucket.test(host) || (/^s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/.test(host) && /^\/(sra-pub-run-odp|sra-pub-sars-cov2)\//.test(url.pathname))) return 'aws';
+    if (within('cncb.ac.cn') || within('big.ac.cn')) return 'cncb';
+    if (within('cngb.org')) return 'cngb';
+    if (within('ebi.ac.uk')) return 'ena';
+    if (within('ncbi.nlm.nih.gov')) return url.pathname.startsWith('/geo/') ? 'geo' : 'ncbi';
+    if (within('zenodo.org')) return 'zenodo';
+    if (within('huggingface.co')) return 'huggingface';
+    if (within('singlecell.broadinstitute.org')) return 'broad';
+    return 'unknown';
+  }
+  return { sources, extras, all, byId, accessionTypes, aliases, canonicalType, normalizeValue, normalizeList, applyRuns, renderPrimaryButtons, actualProvider, providerLabels };
 });

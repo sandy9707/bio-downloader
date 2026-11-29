@@ -1,0 +1,14 @@
+[
+  {
+    "file": "5110c5351d9ad6aff28d73290eb8c06051619ed8bfcda7319420650a0095fb01.js",
+    "offset": 5600069,
+    "decompressedSHA256": "ecde16d2c5183d07f2d32ee036153b65115c045cb08fd1e747696d0da5b44899",
+    "containsNewCompatibilityCopy": false
+  },
+  {
+    "file": "8e81f5410ed0fe8016af8214a7afd0b15fc29d733456120fea556241260f35cc.html",
+    "offset": 7292996,
+    "decompressedSHA256": "7becb2a246e9e9bda1ed0189ab62b1d751ddd257bf7e679cc28e9ebc066d80b6",
+    "containsNewCompatibilityCopy": true
+  }
+]

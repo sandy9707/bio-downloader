@@ -1,0 +1,43 @@
+{
+  "kind": "offline-static-document-checks",
+  "total": 9,
+  "passed": 9,
+  "checks": [
+    {
+      "name": "removed feature and obsolete default are absent",
+      "pass": true
+    },
+    {
+      "name": "historical media is not presented as current release",
+      "pass": true
+    },
+    {
+      "name": "update authenticity and data integrity separated",
+      "pass": true
+    },
+    {
+      "name": "first download explains shared identity and trial",
+      "pass": true
+    },
+    {
+      "name": "query and download gates are distinct",
+      "pass": true
+    },
+    {
+      "name": "network authorization and resume are explained",
+      "pass": true
+    },
+    {
+      "name": "Mac security boundaries without bypass commands",
+      "pass": true
+    },
+    {
+      "name": "intro guide is visible in embedded tutorial",
+      "pass": true
+    },
+    {
+      "name": "local document structure and asset links resolve",
+      "pass": true
+    }
+  ]
+}

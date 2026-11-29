@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {quotePlan,legacyBenefit,TRIAL_DAYS}=require('../src/main/membership-policy');
+assert.equal(TRIAL_DAYS,3);
+assert.equal(quotePlan('month',{firstMonthlyPurchaseAvailable:true}).priceCents,680);
+assert.equal(quotePlan('month',{firstMonthlyPurchaseAvailable:false}).priceCents,980);
+assert.equal(quotePlan('month').priceCents,980,'unknown eligibility must never grant discount');
+assert.equal(quotePlan('quarter').priceCents,1980);assert.equal(quotePlan('year').priceCents,3980);
+assert.equal(quotePlan('permanent').priceCents,3980);assert.equal(quotePlan('permanent').originalPriceCents,40000);
+for(const [net,kind] of [[0,'none'],[999,'none'],[1000,'month-coupon'],[1999,'month-coupon'],[2000,'year-coupon'],[3999,'year-coupon'],[4000,'permanent'],[4001,'permanent']])assert.equal(legacyBenefit({paidCents:net,refundedCents:0,complete:true}).kind,kind);
+assert.equal(legacyBenefit({paidCents:5000,refundedCents:1000,complete:true}).kind,'permanent');
+assert.equal(legacyBenefit({paidCents:5000,refundedCents:0,complete:false}).kind,'review-required');
+for(const bad of [-1,1.5,NaN,Infinity,'1000',Number.MAX_SAFE_INTEGER+1])assert.throws(()=>legacyBenefit({paidCents:bad,refundedCents:0,complete:true}));
+assert.equal(legacyBenefit({paidCents:1000,refundedCents:1001,complete:true}).kind,'review-required','refund anomaly cannot silently become no benefit');
+assert.throws(()=>quotePlan('unknown'));
+console.log('MEMBERSHIP_POLICY_OK: integer cents, one-time discount eligibility explicit, trial3, inclusive >=40 threshold, incomplete history/refund anomaly review (pure, no database)');

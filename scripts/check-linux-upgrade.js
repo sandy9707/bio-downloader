@@ -1,3 +1,5 @@
+// Historical Pro updater fixture; no archive copying or application launch in Lite.
+throw new Error('PRO_ONLY_TEST_DISABLED_IN_LITE: Lite 未提供程序更新或发布验收');
 // Exercise the shipped 2.0.41 updater, not a simulated copy of its file list.
 const fs=require('fs'),path=require('path'),os=require('os'),http=require('http'),cp=require('child_process'),crypto=require('crypto'),assert=require('assert');
 const [baseline,archive]=process.argv.slice(2).map(p=>path.resolve(p));

@@ -1,0 +1,14 @@
+{
+  "productName": "test",
+  "identifier": "com.biodl.downloader.lite.qa.sourcecurl20261122",
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "requireSignedVersion": true,
+      "endpoints": []
+    }
+  },
+  "bundle": {
+    "createUpdaterArtifacts": false
+  }
+}

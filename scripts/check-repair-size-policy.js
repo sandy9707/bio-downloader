@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {diagnoseRepairSize}=require('../src/main/repair-size-policy');
+assert.equal(diagnoseRepairSize({actualSize:100,expectedSize:100}).action,'verify-content');
+assert.equal(diagnoseRepairSize({actualSize:100,expectedSize:200,resumeEngine:'aria2',currentEngine:'aria2'}).action,'resume-original-engine');
+assert.equal(diagnoseRepairSize({actualSize:200,expectedSize:200,resumeEngine:'aria2',currentEngine:'aria2'}).action,'resume-original-engine','sparse full length is not completion');
+assert.equal(diagnoseRepairSize({actualSize:100,expectedSize:200,resumeEngine:'aria2',currentEngine:'native'}).action,'use-original-engine');
+assert.equal(diagnoseRepairSize({actualSize:100,expectedSize:200}).action,'diagnose-short-file');
+assert.equal(diagnoseRepairSize({actualSize:201,expectedSize:200}).action,'diagnose-extra-bytes');
+assert.equal(diagnoseRepairSize({actualSize:0,expectedSize:200}).action,'download-required');
+assert.equal(diagnoseRepairSize({actualSize:100,expectedSize:null}).action,'reference-required');
+for(const n of [-1,1.5,NaN,Infinity,'100'])assert.throws(()=>diagnoseRepairSize({actualSize:n,expectedSize:200}));
+assert.throws(()=>diagnoseRepairSize({actualSize:1,expectedSize:2,resumeEngine:'unknown'}));
+console.log('REPAIR_SIZE_POLICY_OK: original checkpoints before size, full sparse length not completion, no blind append/truncate or engine conversion (pure)');

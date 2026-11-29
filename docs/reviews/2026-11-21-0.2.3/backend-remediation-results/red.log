@@ -1,0 +1,30 @@
+FAIL same-size expected MD5 cannot accept WRONG; preserves original AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+'WRONG' !== 'RIGHT'
+
+    at /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-review-reliability.js:41:50
+    at async run (/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-review-reliability.js:28:43)
+    at async /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-review-reliability.js:37:3
+FAIL same-size without evidence conflicts, no request or overwrite AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+1 !== 0
+
+    at /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-review-reliability.js:47:12
+    at async run (/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-review-reliability.js:28:43)
+    at async /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-review-reliability.js:44:3
+FAIL matching expected MD5 skips without network even with deep check disabled AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ 'quick-checked'
+- 'verified'
+
+    at /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-review-reliability.js:53:47
+    at async run (/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-review-reliability.js:28:43)
+    at async /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-review-reliability.js:50:3
+[Downloader] native, attempt 1: slow.bin
+[Downloader] native, attempt 1: fast.bin
+FAIL queued pause releases ID while sibling remains; old batch cannot cancel or clean replacement Error: 任务编号已被活动批次占用，请等待原任务结束后重试
+    at Object.start-download (/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/main.js:2480:11)
+EXTERNAL_NETWORK_ATTEMPTS 0
+Attempt 1 for slow.bin failed: Cancelled
+TEMP_CLEANED

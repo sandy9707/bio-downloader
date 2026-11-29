@@ -4,12 +4,18 @@ const { spawn } = require('child_process');
 const transport = require('../src/main/bio-transfer-guard');
 const { createBioTransferGuard, bioSource, parseAxelState } = transport;
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'biodl-guard-test-'));
-process.env.BIODL_DATA_DIR = path.join(temp, 'profile');
+process.env.BIODL_LITE_DATA_DIR = path.join(temp, 'profile');
+process.env.BIODL_HEADLESS = '1';
+process.env.BIODL_TEST_NETWORK_AUDIT = path.join(temp, 'forbidden-network.log');
+fs.writeFileSync(process.env.BIODL_TEST_NETWORK_AUDIT, '');
+require('./check-native-app'); // Guard only: rejects non-loopback DNS/HTTP/socket calls.
+const assertOffline = () => assert.equal(fs.readFileSync(process.env.BIODL_TEST_NETWORK_AUDIT, 'utf8'), '', 'Lite must not attempt production/account network access');
+
 // Redirect only this isolated process's source selection to our fault server.
 transport.bioSource = url => url.includes('/bio/') ? url : null;
 const engine = require('../main');
 engine.ensureBinaries();
-const binary = path.join(process.env.BIODL_DATA_DIR, 'bin', process.platform === 'win32' ? 'axel.exe' : 'axel');
+const binary = path.join(process.env.BIODL_LITE_DATA_DIR, 'bin', process.platform === 'win32' ? 'axel.exe' : 'axel');
 const bytes = require('zlib').gzipSync(crypto.randomBytes(2 * 1024 * 1024));
 let etag = '"generation-1"', mode = 'good', received = [], slow = false, holdBody = false;
 const transientFailures = new Map();
@@ -17,6 +23,7 @@ const server = http.createServer((req, res) => {
   const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
   const a = m ? +m[1] : 0, b = m && m[2] ? Math.min(+m[2], bytes.length - 1) : bytes.length - 1;
   received.push({ a, b, ifRange: req.headers['if-range'], url: req.url });
+  if (mode === 'rate-limit') { res.writeHead(503, { 'Retry-After': '60', 'Content-Length': 0 }); res.end(); return; }
   // Main aria2 may finish this small local file before opening a second range.
   // Inject a wrong range into its first body too, so the fault is actually served.
   const bad = b - a > 4096 && (a > 0 || req.url.endsWith('/bio/bad.gz'));
@@ -59,8 +66,13 @@ const guards = new Set();
 async function open(options) { const guard = await createBioTransferGuard(options); guards.add(guard); return guard; }
 async function close(guard) { await guard.close(); guards.delete(guard); }
 (async () => {
-  for (const scheme of ['http', 'https', 'ftp']) assert.equal(bioSource(`${scheme}://ftp.sra.ebi.ac.uk/vol1/fastq/SRR123/SRR123456/SRR123456_1.fastq.gz`), 'http://ftp.sra.ebi.ac.uk/vol1/fastq/SRR123/SRR123456/SRR123456_1.fastq.gz');
-  assert.equal(bioSource('http://ftp.ncbi.nlm.nih.gov/file.gz'), 'https://ftp.ncbi.nlm.nih.gov/file.gz');
+  for (const scheme of ['http', 'https']) {
+    const url = `${scheme}://ftp.sra.ebi.ac.uk/vol1/fastq/SRR123/SRR123456/SRR123456_1.fastq.gz`;
+    assert.equal(bioSource(url), url, 'guard preserves explicitly selected protocol');
+  }
+  assert.equal(bioSource('ftp://ftp.sra.ebi.ac.uk/vol1/fastq/a.gz'), null);
+  assert.equal(bioSource('http://ftp.ncbi.nlm.nih.gov/file.gz'), 'http://ftp.ncbi.nlm.nih.gov/file.gz');
+  assert.equal(bioSource('https://download2.cncb.ac.cn/INSDC5/SRA/file.sra'), 'https://download2.cncb.ac.cn/INSDC5/SRA/file.sra');
   assert.equal(bioSource('https://ftp.sra.ebi.ac.uk/vol1/fastq/a.gz?signature=x'), null);
   assert.equal(bioSource('https://user:pass@ftp.sra.ebi.ac.uk/vol1/fastq/a.gz'), null);
   assert.equal(bioSource('https://ftp.sra.ebi.ac.uk.evil.test/vol1/fastq/a.gz'), null);
@@ -69,6 +81,22 @@ async function close(guard) { await guard.close(); guards.delete(guard); }
   assert.throws(() => parseAxelState(stateBytes(10), bytes.length + 1));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
+
+  for (const sourceKey of [false, null, '', 'not-a-hash']) {
+    const target = path.join(temp, 'invalid-source-' + String(sourceKey) + '.gz');
+    fs.writeFileSync(target, 'original');
+    fs.writeFileSync(target + '.biodl.json', JSON.stringify({ version: 1, sourceKey, completed: true }));
+    const before = received.length;
+    await assert.rejects(open({ url: base + '/identity', filename: target }), /不同的下载链接/);
+    assert.equal(received.length, before, 'invalid identity must fail before any probe');
+    assert.equal(fs.readFileSync(target, 'utf8'), 'original');
+  }
+  mode = 'rate-limit'; const beforeLimit = received.length;
+  await assert.rejects(open({ url: base + '/limited', filename: path.join(temp, 'limited.gz') }), error => {
+    assert.equal(error.code, 'SOURCE_RATE_LIMITED'); assert.equal(error.status, 503); assert.equal(error.retryAfter, '60'); return true;
+  });
+  assert.equal(received.length - beforeLimit, 1, 'Retry-After must not trigger short internal retries');
+  mode = 'good';
 
   // Reproduce the actual shipped Axel accepting wrong Content-Range, not a mock engine.
   mode = 'wrong-range';
@@ -148,7 +176,13 @@ async function close(guard) { await guard.close(); guards.delete(guard); }
 
   // A briefly refused proxy connection is retryable on the SAME route, without
   // confusing it with corrupt data or leaking a direct request to the origin.
-  const recoveringProxy = http.createServer(server.listeners('request')[0]);
+  const proxyRequests = [], originProxyLeaks = [];
+  const observeOrigin = req => { if (req.url.includes('/proxy-only')) originProxyLeaks.push(req.url); };
+  server.on('request', observeOrigin);
+  const recoveringProxy = http.createServer((req, res) => {
+    proxyRequests.push(req.url);
+    server.listeners('request')[0](req, res);
+  });
   await new Promise(resolve => recoveringProxy.listen(0, '127.0.0.1', resolve));
   const proxyPort = recoveringProxy.address().port;
   await new Promise(resolve => recoveringProxy.close(resolve));
@@ -156,18 +190,19 @@ async function close(guard) { await guard.close(); guards.delete(guard); }
   let recoveredProxy;
   try {
     recoveredProxy = await open({ url: base + '/proxy-only', filename: path.join(temp, 'recover-proxy.gz'), expectedSize: bytes.length, proxy: { protocol: 'http', host: '127.0.0.1', port: proxyPort } });
-    assert.ok(received.length > 0);
-    assert.ok(received.every(r => r.url.startsWith('http://')), 'every request must use the proxy absolute URL');
+    assert.ok(proxyRequests.length > 0);
+    assert.ok(proxyRequests.every(url => url.startsWith('http://') && url.endsWith('/proxy-only')), 'every request received by recovering proxy must use the proxy absolute URL: ' + JSON.stringify(proxyRequests));
+    assert.deepEqual(originProxyLeaks, [], 'proxy-only target must never reach origin directly');
   } finally {
     if (recoveredProxy) await close(recoveredProxy);
     await proxyReady; recoveringProxy.closeAllConnections();
     await new Promise(resolve => recoveringProxy.close(resolve));
+    server.removeListener('request', observeOrigin);
   }
 
   await engine.callIpcHandler('save-settings', { downloadEngines: { http: 'aria2', bio: 'inherit' } });
   // Real main IPC: completion, dedup, failed response, no consumption for skipped/bad files.
-  const axios = require('axios'), charges = [], events = [];
-  axios.post = async (_url, body) => { charges.push(body.bytes); return { data: { success: true } }; };
+  const charges = [], events = []; // Socket guard catches all account traffic, including swallowed errors.
   engine.eventBus.on('download-status', e => events.push(e));
   const targetDir = path.join(temp, 'ipc'); fs.mkdirSync(targetDir);
   async function ipc(name, index) {
@@ -176,10 +211,10 @@ async function close(guard) { await guard.close(); guards.delete(guard); }
   }
   const first = await ipc('fresh.gz', 1);
   assert.equal(first.status, 'completed'); assert.equal(first.verification.transport.status, 'sampled');
-  assert.equal(charges.length, 1);
-  assert.equal((await ipc('fresh.gz', 2)).status, 'completed'); assert.equal(charges.length, 1);
+  assert.equal(charges.length, 0);
+  assert.equal((await ipc('fresh.gz', 2)).status, 'completed'); assert.equal(charges.length, 0);
   mode = 'wrong-range';
-  assert.equal((await ipc('bad.gz', 3)).status, 'failed'); assert.equal(charges.length, 1);
+  assert.equal((await ipc('bad.gz', 3)).status, 'failed'); assert.equal(charges.length, 0);
   mode = 'good'; slow = true;
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   async function waitForBody(name) {
@@ -199,17 +234,18 @@ async function close(guard) { await guard.close(); guards.delete(guard); }
   const snapshot = fs.readFileSync(path.join(targetDir, 'paused.gz'));
   await sleep(150);
   assert.deepEqual(fs.readFileSync(path.join(targetDir, 'paused.gz')), snapshot, 'paused native Axel must not write');
-  assert.equal(charges.length, 1);
+  assert.equal(charges.length, 0);
   assert.equal((await engine.callIpcHandler('resume-download', 4)).resumed, true);
-  assert.equal((await paused).status, 'completed'); assert.equal(charges.length, 2);
+  assert.equal((await paused).status, 'completed'); assert.equal(charges.length, 0);
   const cancelled = ipc('cancelled.gz', 5); await waitForBody('cancelled.gz');
   await engine.callIpcHandler('cancel-download', 5);
-  assert.equal((await cancelled).status, 'cancelled'); assert.equal(charges.length, 2);
-  console.log('Axel 分段保护通过: 实际错位分段复现/拦截、源变化、短响应、编码、抽样、断点恢复、代理边界与主流程计费');
+  assert.equal((await cancelled).status, 'cancelled'); assert.equal(charges.length, 0);
+  assertOffline();
+  console.log('Axel 分段保护通过: 实际错位分段复现/拦截、源变化、短响应、编码、抽样、断点恢复、代理边界与主流程Lite零计费');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   clearTimeout(deadline);
   await engine.callIpcHandler('cancel-download');
   for (const guard of guards) await guard.close();
   server.close(); for (const socket of sockets) socket.destroy();
-  fs.rmSync(temp, { recursive: true, force: true });
+  assert.equal(path.dirname(fs.realpathSync(temp)),fs.realpathSync(os.tmpdir()));assert(path.basename(temp).startsWith('biodl-guard-test-'));fs.rmSync(temp, { recursive: true, force: true });
 });

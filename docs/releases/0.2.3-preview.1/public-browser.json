@@ -1,0 +1,31 @@
+{
+  "stableAndPreview": [
+    {
+      "version": "v0.2.3-preview.1",
+      "channel": "预览版"
+    },
+    {
+      "version": "v0.2.2",
+      "channel": "最新正式版"
+    }
+  ],
+  "view": {
+    "title": "0.2.3 预览版下载 · BioDownloader Lite",
+    "heading": "BioDownloader Lite 0.2.3 预览版",
+    "options": [
+      {
+        "platform": "download-mac",
+        "links": 4
+      },
+      {
+        "platform": "download-windows",
+        "links": 4
+      },
+      {
+        "platform": "download-linux",
+        "links": 4
+      }
+    ],
+    "installation": "后续更新 Windows 和 Mac 可在「设置 → 高级模式」接收后续预览更新。Linux 可重新下载 DEB，按下方教程覆盖安装。"
+  }
+}

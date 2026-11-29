@@ -58,4 +58,33 @@ async function syncDirectory(directory) {
   const handle = await fs.open(directory, 'r');
   try { await handle.sync(); } finally { await handle.close(); }
 }
-module.exports = { Journal, TransferError, digest, writeAll, fingerprint, syncDirectory };
+// Read-only policy inspection: never truncate or acquire/release a live writer's
+// lease here. The engine revalidates everything under its own destination lock.
+async function readJournalBinding(filename, { url } = {}) {
+  let handle;
+  try {
+    const stat = await fs.lstat(filename);
+    if (!stat.isFile() || stat.isSymbolicLink()) throw new TransferError('UNSAFE_PATH', '断点日志必须为普通文件');
+    handle = await fs.open(filename, require('fs').constants.O_RDONLY | (require('fs').constants.O_NOFOLLOW || 0) | (require('fs').constants.O_NONBLOCK || 0));
+    const opened = await handle.stat();
+    if (!opened.isFile() || opened.size > 128 * 1024 * 1024) throw new TransferError('JOURNAL_LIMIT', '断点日志类型或大小无效');
+    if (opened.dev !== stat.dev || opened.ino !== stat.ino) throw new TransferError('UNSAFE_PATH', '断点日志读取时被替换');
+    const buffer = Buffer.alloc(opened.size); let offset = 0;
+    while (offset < buffer.length) { const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset); if (!bytesRead) break; offset += bytesRead; }
+    const raw = buffer.subarray(0, offset), boundary = raw.lastIndexOf(10) + 1;
+    let previous = '0'.repeat(64), header;
+    for (const line of raw.subarray(0, boundary).toString('utf8').split('\n').filter(Boolean)) {
+      const split = line.lastIndexOf('\t'), body = line.slice(0, split), hash = line.slice(split + 1);
+      if (split < 0 || digest(previous + '\n' + body) !== hash) throw new TransferError('JOURNAL_CORRUPT', '断点日志校验失败');
+      let record; try { record = JSON.parse(body); } catch (_) { throw new TransferError('JOURNAL_CORRUPT', '断点日志格式损坏'); }
+      header ||= record; previous = hash;
+    }
+    if (header?.type !== 'header' || header.version !== 2 || !/^[a-f0-9]{64}$/.test(header.sourceKey || '') || !Number.isSafeInteger(header.size) || header.size < 1 || !/^"[^"\r\n]*"$/.test(header.etag || '') || !Number.isSafeInteger(header.blockSize) || header.blockSize < 65536 || header.blockSize > 16 * 1024 * 1024 || !/^[a-f0-9-]{36}$/.test(header.transferId || '')) throw new TransferError('JOURNAL_CORRUPT', '断点头无效');
+    const rangeTransport = header.rangeTransport === undefined ? 'axios' : header.rangeTransport;
+    if (!['axios', 'curl-range'].includes(rangeTransport)) throw new TransferError('JOURNAL_TRANSPORT', '未知断点传输实现');
+    if (url && header.sourceKey !== digest(new URL(url).href)) throw new TransferError('JOURNAL_SOURCE', '断点来源不匹配');
+    return { engine: 'native', rangeTransport, sourceKey: header.sourceKey, size: header.size, etag: header.etag, blockSize: header.blockSize, transferId: header.transferId, recovery: header.recovery || null };
+  } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  finally { await handle?.close(); }
+}
+module.exports = { Journal, TransferError, digest, writeAll, fingerprint, syncDirectory, readJournalBinding };

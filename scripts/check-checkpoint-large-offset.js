@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
+(async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'biodl-checkpoint-offset-'));
+ try{
+  const helper=path.resolve(__dirname,'../src/main/fastq-checkpoint-helper.c'),source=path.join(root,'offset.c'),binary=path.join(root,'offset-test'),input=path.join(root,'稀疏 input.bin');
+  await fs.writeFile(source,`#define main checkpoint_worker_main\n#include ${JSON.stringify(helper)}\n#undef main\n#include <assert.h>\nint main(int argc,char **argv){assert(argc==2);Worker w;memset(&w,0,sizeof(w));w.fd=open(argv[1],O_RDONLY);assert(w.fd>=0);w.offset=UINT64_C(3221225489);assert(lseek(w.fd,(off_t)w.offset,SEEK_SET)==(off_t)w.offset);assert(refill(&w)==1);assert(w.active.avail_in==4);assert(memcmp(w.input,"ACGT",4)==0);assert(lseek(w.fd,0,SEEK_CUR)==(off_t)(w.offset+4));w.size=UINT64_C(3221225493);w.offset=UINT64_C(3221225489);memset(&w.active,0,sizeof(w.active));assert(inflateInit2(&w.active,31)==Z_OK);w.active_live=1;assert(save(&w)==1);w.offset+=4;w.input_bytes=4;assert(candidate(&w,STRUCTURE)==0);assert(w.offset==UINT64_C(3221225489));assert(w.rewound_bytes==4);assert(w.repairs==1);assert(lseek(w.fd,0,SEEK_CUR)==(off_t)w.offset);assert(refill(&w)==1);assert(w.active.avail_in==4);assert(memcmp(w.input,\"ACGT\",4)==0);clear_ring(&w);assert(inflateEnd(&w.active)==Z_OK);assert(close(w.fd)==0);puts("CHECKPOINT_LARGE_OFFSET_C_OK");return 0;}\n`);
+  const fd=await fs.open(input,'wx');try{await fd.write(Buffer.from('ACGT'),0,4,3221225489);}finally{await fd.close();}
+  const stat=await fs.stat(input);assert.equal(stat.size,3221225493);assert(stat.blocks*512<1024*1024,'fixture must remain physically sparse');
+  const build=spawnSync('cc',['-std=c11','-O2','-Wall','-Wextra','-Werror',source,'-lz','-o',binary],{encoding:'utf8',timeout:60000});assert.ifError(build.error);assert.equal(build.status,0,build.stderr);
+  const result=spawnSync(binary,[input],{encoding:'utf8',timeout:10000,input:'resume\n'});assert.ifError(result.error);assert.equal(result.status,0,result.stderr);assert.match(result.stdout,/CHECKPOINT_LARGE_OFFSET_C_OK/);const candidateEvent=JSON.parse(result.stdout.split('\n')[0]);assert.equal(candidateEvent.start,3221225489);assert.equal(candidateEvent.end,3221225493);assert.equal(candidateEvent.checkpoint,3221225489);
+  console.log('CHECKPOINT_LARGE_OFFSET_OK: actual original C refill reads marker beyond3GiB with64bit seek, sparse physical allocation; not full gzip scan or Windows proof');
+ }finally{const resolved=await fs.realpath(root);assert.equal(path.dirname(resolved),await fs.realpath(os.tmpdir()));assert(path.basename(resolved).startsWith('biodl-checkpoint-offset-'));await fs.rm(resolved,{recursive:true,force:true});}
+})().catch(error=>{console.error(error);process.exitCode=1;});

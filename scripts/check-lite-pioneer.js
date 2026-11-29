@@ -1,0 +1,13 @@
+const assert = require('node:assert/strict');
+const {parse,draw} = require('../shared/lite-pioneer');
+const fs = require('node:fs');
+assert.equal(fs.readFileSync('shared/lite-pioneer.js','utf8'),fs.readFileSync('website/lite/lite-pioneer.js','utf8'));
+const sample = {product:'lite',capacity:200,claimed:199,remaining:1,amountCents:3980};
+const owned = {...sample,accountId:'712',isPioneer:true,rank:199};
+assert.deepEqual(parse(sample),sample); assert.deepEqual(parse(owned,'712'),owned);
+for (const patch of [{product:'pro'},{remaining:'1'},{claimed:-1},{capacity:201},{amountCents:9900},{error:1},{amountCents:'3980'}]) assert.equal(parse({...sample,...patch}),null);
+for (const patch of [{accountId:712},{accountId:'713'},{rank:200},{rank:0},{isPioneer:1},{isPioneer:false}]) assert.equal(parse({...owned,...patch},'712'),null);
+assert.equal(parse(owned),null); assert.equal(parse(sample,'712'),null);
+const sold = {...sample,claimed:200,remaining:0,amountCents:9900};assert.deepEqual(parse(sold),sold);
+const els = {};const root = {querySelectorAll:s=>[els[s] ||= {}]};draw(owned,root);assert.equal(els['[data-pioneer-badge]'].hidden,false);draw(sold,root);assert.equal(els['[data-pioneer-badge]'].hidden,true);assert.match(els['[data-pioneer-stock]'].textContent,/已满/);draw(null,root);assert.match(els['[data-pioneer-price]'].textContent,/订单报价/);
+console.log('PASS strict public/authenticated schemas, quota boundaries, prices, rank, wrong product/owner, badge clearing and offline state');

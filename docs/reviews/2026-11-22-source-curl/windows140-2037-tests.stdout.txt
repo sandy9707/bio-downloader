@@ -1,0 +1,163 @@
+axios C:\Users\we\BioLiteQA-Tauri\runtime020\app\node_modules\axios\dist\node\axios.cjs 1.18.1
+proper-lockfile C:\Users\we\BioLiteQA-Tauri\runtime020\app\node_modules\proper-lockfile\index.js 4.1.2
+v22.23.1
+curl 8.19.0 (Windows) libcurl/8.19.0 Schannel zlib/1.3.1 WinIDN WinLDAP
+Release-Date: 2026-03-11
+Protocols: dict file ftp ftps gopher gophers http https imap imaps ipfs ipns ldap ldaps mqtt mqtts pop3 pop3s smb smbs smtp smtps telnet tftp ws wss
+Features: alt-svc AsynchDNS HSTS HTTPS-proxy IDN IPv6 Kerberos Largefile libz NTLM SPNEGO SSL SSPI threadsafe Unicode UnixSockets
+TAP version 13
+# CURL_FIXTURE_BINARY C:\\WINDOWS\\System32\\curl.exe curl 8.19.0 (Windows) libcurl/8.19.0 Schannel zlib/1.3.1 WinIDN WinLDAP
+# Subtest: real curl full transfer, durable binding and exact bytes
+ok 1 - real curl full transfer, durable binding and exact bytes
+  ---
+  duration_ms: 315.705
+  type: 'test'
+  ...
+# Subtest: short valid body resumes only missing suffix under If-Match
+ok 2 - short valid body resumes only missing suffix under If-Match
+  ---
+  duration_ms: 366.2627
+  type: 'test'
+  ...
+# Subtest: preheader transient no-headers-once retries same gap
+ok 3 - preheader transient no-headers-once retries same gap
+  ---
+  duration_ms: 328.8374
+  type: 'test'
+  ...
+# Subtest: preheader transient header-timeout retries same gap
+ok 4 - preheader transient header-timeout retries same gap
+  ---
+  duration_ms: 349.6116
+  type: 'test'
+  ...
+# Subtest: preheader connection resets stop after ten attempts
+ok 5 - preheader connection resets stop after ten attempts
+  ---
+  duration_ms: 363.301
+  type: 'test'
+  ...
+# Subtest: curl timeout 28 preserves validated prefix and requests gap
+ok 6 - curl timeout 28 preserves validated prefix and requests gap
+  ---
+  duration_ms: 355.201
+  type: 'test'
+  ...
+# Subtest: reject 200 without publication
+ok 7 - reject 200 without publication
+  ---
+  duration_ms: 49.8042
+  type: 'test'
+  ...
+# Subtest: reject range without publication
+ok 8 - reject range without publication
+  ---
+  duration_ms: 46.3811
+  type: 'test'
+  ...
+# Subtest: reject encoding without publication
+ok 9 - reject encoding without publication
+  ---
+  duration_ms: 47.3137
+  type: 'test'
+  ...
+# Subtest: reject version without publication
+ok 10 - reject version without publication
+  ---
+  duration_ms: 109.5003
+  type: 'test'
+  ...
+# Subtest: reject 403 without publication
+ok 11 - reject 403 without publication
+  ---
+  duration_ms: 50.336
+  type: 'test'
+  ...
+# Subtest: reject 429 without publication
+ok 12 - reject 429 without publication
+  ---
+  duration_ms: 30.7117
+  type: 'test'
+  ...
+# Subtest: reject weak without publication
+ok 13 - reject weak without publication
+  ---
+  duration_ms: 31.8492
+  type: 'test'
+  ...
+# Subtest: reject length without publication
+ok 14 - reject length without publication
+  ---
+  duration_ms: 1036.3453
+  type: 'test'
+  ...
+# Subtest: reject overrun without publication
+ok 15 - reject overrun without publication
+  ---
+  duration_ms: 40.4503
+  type: 'test'
+  ...
+# Subtest: reject total without publication
+ok 16 - reject total without publication
+  ---
+  duration_ms: 130.3239
+  type: 'test'
+  ...
+# Subtest: reject redirect-protocol without publication
+ok 17 - reject redirect-protocol without publication
+  ---
+  duration_ms: 48.2233
+  type: 'test'
+  ...
+# Subtest: reject redirect-missing without publication
+ok 18 - reject redirect-missing without publication
+  ---
+  duration_ms: 48.3802
+  type: 'test'
+  ...
+# Subtest: pause waits child close and releases lease; resume skips committed blocks
+ok 19 - pause waits child close and releases lease; resume skips committed blocks
+  ---
+  duration_ms: 1098.4135
+  type: 'test'
+  ...
+# Subtest: partial one-byte attacks exhaust bounded attempts without commit
+ok 20 - partial one-byte attacks exhaust bounded attempts without commit
+  ---
+  duration_ms: 754.2207
+  type: 'test'
+  ...
+# Subtest: worker pause actually kills open curl children before resolving, then resumes
+ok 21 - worker pause actually kills open curl children before resolving, then resumes
+  ---
+  duration_ms: 805.4214
+  type: 'test'
+  ...
+# Subtest: legacy journal binds axios, source mismatch and explicit migration fail closed
+ok 22 - legacy journal binds axios, source mismatch and explicit migration fail closed
+  ---
+  duration_ms: 149.6938
+  type: 'test'
+  ...
+# Subtest: absolute binary and explicit proxy policy are mandatory
+ok 23 - absolute binary and explicit proxy policy are mandatory
+  ---
+  duration_ms: 5.7482
+  type: 'test'
+  ...
+# Subtest: resume rehash repairs corruption and no-clobber protects unrelated output
+ok 24 - resume rehash repairs corruption and no-clobber protects unrelated output
+  ---
+  duration_ms: 329.6298
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8504.6463
+TEST_EXIT=0

@@ -1,0 +1,9 @@
+STALE_CALLBACK_REJECT_OK failed: no outcome/save/broadcast/projection/disk change
+CURRENT_CALLBACK_OK failed: outcome/save/broadcast/projection persisted normally
+STALE_CALLBACK_REJECT_OK completed: no outcome/save/broadcast/projection/disk change
+CURRENT_CALLBACK_OK completed: outcome/save/broadcast/projection persisted normally
+STALE_CALLBACK_REJECT_OK paused: no outcome/save/broadcast/projection/disk change
+CURRENT_CALLBACK_OK paused: outcome/save/broadcast/projection persisted normally
+STALE_CALLBACK_REJECT_OK cancelled: no outcome/save/broadcast/projection/disk change
+CURRENT_CALLBACK_OK cancelled: outcome/save/broadcast/projection persisted normally
+BATCH_SEND_STATUS_GENERATION_VM_OK (original main slices; not whole-process race coverage)

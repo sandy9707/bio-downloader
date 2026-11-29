@@ -1,0 +1,20 @@
+{
+  "serverFiles": {
+    "lite-orders.cjs": "0ed295707576c46543d202f18621ca25d7e505c8a417d357f43fae77bd7c8262",
+    "lite-checkout.cjs": "67cd4c9b2350f1cbd25d841b738007c7afaa45a1fc9f4a46865f35bca90d81a3"
+  },
+  "status": "online",
+  "readOnlyChecks": {
+    "publicPioneer": true,
+    "authenticatedPlans": true
+  },
+  "website": {
+    "publicPath": "https://biodown.ye.aimeals.cn/downloads/lite/user.html",
+    "sha256": {
+      "lite-account.js": "c909fa521848be9d04cfc3711ee2f1d3a0be9e53f814a334b12799e014cde3db",
+      "lite-purchase.js": "9dc05ada940e8a9d6071def1b676a229265702fca2f66069cf1f58e2c40a818a",
+      "user.html": "afd21f56862aa294b1f1979839ef80091920e1a99f63aad8639f2fe9314e1c53"
+    },
+    "publicChecks": "GET HTML and both versioned resources"
+  }
+}

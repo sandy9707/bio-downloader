@@ -2,34 +2,32 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const crypto = require('crypto');
 const main = require('../../main');
 
-const PUBLIC_CHANNELS = new Set([
-  'get-app-version',
-  'set-usage-choice',
-  'check-for-updates',
-  'get-settings',
-  'api-login',
-  'api-register',
-  'api-get-user-info',
-  'api-request-password-reset',
-  'api-confirm-password-reset',
-  'api-get-packages'
+// Lite exposes the existing IPC bridge only on loopback. No Pro login/session.
+const WEB_CHANNELS = new Set([
+  'get-app-version', 'get-settings', 'save-settings',
+  'get-transfers-history', 'save-transfers-history', 'check-download-size',
+  'query-bioproject', 'check-hra-source', 'check-project-source', 'cancel-project-check', 'query-biosample', 'start-download', 'pause-download',
+  'resume-download', 'cancel-download', 'cancel-all-downloads-signal',
+  'verify-transfer-md5', 'cancel-transfer-md5', 'delete-transfer-file',
+  'parse-curl', 'download-curl', 'get-logs-list', 'read-log-content', 'delete-log',
+  'plugin-get-status', 'plugin-get-versions', 'plugin-install', 'plugin-set-path', 'speedtest-network',
+  'speedtest-stop', 'ssh-tunnel-status', 'ssh-tunnel-start', 'ssh-tunnel-stop',
+  'ssh-tunnel-open', 'ssh-select-key'
 ]);
-
-const SESSIONS_FILE = path.join(process.env.BIODL_DATA_DIR || path.join(os.homedir(), '.bio-downloader'), 'web_sessions.json');
+const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
 
 class BiodlServer {
   constructor(options = {}) {
-    this.host = options.host || '0.0.0.0';
-    this.port = options.port || 43280;
+    this.host = options.host || '127.0.0.1';
+    if (!LOOPBACK.has(this.host)) throw new Error('Lite Web 仅允许回环监听；远程请使用 SSH 转发');
+    this.port = options.port ?? 43281;
+    if (!Number.isInteger(this.port) || this.port < 0 || this.port > 65535) throw new Error('Web 端口必须为0–65535的整数');
     this.webDir = options.webDir || path.join(__dirname, '../web');
     this.sseClients = new Set();
-    this.sessions = new Map();
+    this.speedtestPages = new Map();
     this.server = null;
-    this.optimizationJob = null;
-    this.loadSessions();
 
     // 绑定 main.js 的事件总线，通过 SSE 实时推送到浏览器
     const forwardEvents = [
@@ -38,20 +36,14 @@ class BiodlServer {
       'download-progress',
       'curl-download-progress',
       'toast-message',
-      'update-progress',
-      'update-status',
-      'update-download-progress',
-      'speedtest-progress',
-      'clash-validation-progress'
+      'speedtest-progress'
     ];
-    for (const ev of forwardEvents) {
-      main.eventBus.on(ev, (data) => this.broadcastSSE(ev, data));
-    }
+    this.forwardListeners = new Map(forwardEvents.map(ev => [ev, data => this.broadcastSSE(ev, data)]));
+    this.forwarding = false;
 
     // 自动初始化二进制与依赖（无头模式下替代 Electron app.whenReady）
     try {
       if (typeof main.ensureBinaries === 'function') main.ensureBinaries();
-      if (typeof main.ensureClashDataFiles === 'function') main.ensureClashDataFiles();
     } catch (e) {}
   }
 
@@ -63,39 +55,94 @@ class BiodlServer {
   }
 
   async start() {
+    if (this.server || this.starting) throw new Error('Web 服务已启动或正在启动');
+    this.starting = true;
+    const startup = { cancelled: false }; this.startup = startup;
+    const checkStartup = () => { if (startup.cancelled) throw new Error('Web 服务启动已取消'); };
+    try {
     const settings = await main.callIpcHandler('get-settings');
+    checkStartup();
     if (!settings.defaultDir || /^\/tmp\/biodl(?:-|\/|$)/.test(settings.defaultDir)) {
       const downloadsDir = path.join(os.homedir(), 'Downloads');
       fs.mkdirSync(downloadsDir, { recursive: true });
       await main.callIpcHandler('save-settings', { defaultDir: downloadsDir });
+      checkStartup();
     }
 
-    return new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       this.server = http.createServer((req, res) => this.handleRequest(req, res));
       this.server.listen(this.port, this.host, () => {
-        console.log(`[BioDownloader Linux Server] 运行中: http://${this.host}:${this.port}`);
+        if (startup.cancelled) { reject(new Error('Web 服务启动已取消')); return; }
+        for (const [event, listener] of this.forwardListeners) main.eventBus.on(event, listener);
+        this.forwarding = true;
+        const address = this.server.address();
+        const actualPort = address && typeof address === 'object' ? address.port : this.port;
+        console.log(`[BioDownloader Lite Web] 运行中: http://${this.host === '::1' ? '[::1]' : this.host}:${actualPort}`);
         resolve();
       });
-      this.server.on('error', reject);
+      this.server.on('error', error => {
+        if (!this.forwarding) this.server = null;
+        reject(error);
+      });
     });
+    } finally { this.starting = false; this.startup = null; }
   }
 
   stop() {
-    return new Promise((resolve) => {
+    if (this.startup) this.startup.cancelled = true;
+    for (const [event, listener] of this.forwardListeners) main.eventBus.removeListener(event, listener);
+    this.forwarding = false;
+    const closingSamples = [...this.speedtestPages.values()].map(event => main.disposeSpeedtestOwner(event.sender));
+    return Promise.all([Promise.allSettled(closingSamples), new Promise((resolve) => {
       if (this.server) {
-        this.server.close(() => resolve());
+        for (const client of this.sseClients) client.end();
+        this.sseClients.clear();
+        this.server.close(() => { this.server = null; resolve(); });
       } else {
         resolve();
       }
-    });
+    })]);
+  }
+
+  async speedtest(channel, payload, res) {
+    const { pageId, requestId } = payload || {};
+    if (typeof pageId !== 'string' || !/^[a-zA-Z0-9-]{20,80}$/.test(pageId)) throw new Error('测速页面已失效，请刷新');
+    const owner = this.speedtestPages.get(pageId);
+    if (channel === 'speedtest-stop') return owner ? main.headlessHandlers[channel](owner, { requestId }) : { stopped: false };
+    if (owner) throw new Error('本页已有测速正在进行');
+    const event = { sender: { send: (name, data) => this.broadcastSSE(name, data) } };
+    this.speedtestPages.set(pageId, event);
+    const disconnect = () => { void main.disposeSpeedtestOwner(event.sender); };
+    res.once('close', disconnect);
+    try { return await main.headlessHandlers[channel](event, payload); }
+    finally { res.off('close', disconnect); this.speedtestPages.delete(pageId); }
   }
 
   async parseBody(req) {
-    return new Promise((resolve) => {
-      let body = '';
-      req.on('data', chunk => { body += chunk; });
+    return new Promise((resolve, reject) => {
+      const limit = 16 * 1024 * 1024;
+      let chunks = [], bytes = 0, failed = false;
+      const fail = (message, statusCode) => {
+        if (failed) return;
+        failed = true; chunks = [];
+        reject(Object.assign(new Error(message), { statusCode }));
+      };
+      if (Number(req.headers['content-length']) > limit) fail('IPC request body exceeds 16 MiB', 413);
+      req.on('data', chunk => {
+        if (failed) return;
+        bytes += Buffer.byteLength(chunk);
+        if (bytes > limit) { fail('IPC request body exceeds 16 MiB', 413); return; }
+        chunks.push(Buffer.from(chunk));
+      });
+      req.on('error', () => fail('IPC request interrupted', 400));
+      req.on('aborted', () => fail('IPC request interrupted', 400));
       req.on('end', () => {
-        try { resolve(JSON.parse(body)); } catch (e) { resolve({}); }
+        if (failed) return;
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid object');
+          resolve(body);
+        } catch (_) { fail('Invalid IPC JSON object', 400); }
       });
     });
   }
@@ -105,109 +152,37 @@ class BiodlServer {
     res.end(JSON.stringify(data));
   }
 
-  loadSessions() {
-    try {
-      if (fs.existsSync(SESSIONS_FILE)) {
-        const data = JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8'));
-        if (Array.isArray(data)) {
-          const now = Date.now();
-          for (const s of data) {
-            if (s && s.id && s.expiresAt > now) {
-              this.sessions.set(s.id, s);
-            }
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('[BiodlServer] 读取持久化会话异常:', e.message);
-    }
-  }
-
-  saveSessions() {
-    try {
-      const arr = [];
-      const now = Date.now();
-      for (const [id, s] of this.sessions.entries()) {
-        if (s && s.expiresAt > now) {
-          arr.push({ id, token: s.token, expiresAt: s.expiresAt });
-        }
-      }
-      const dir = path.dirname(SESSIONS_FILE);
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(SESSIONS_FILE, JSON.stringify(arr, null, 2), 'utf8');
-    } catch (e) {
-      console.warn('[BiodlServer] 保存持久化会话异常:', e.message);
-    }
-  }
-
-  getSessionId(req) {
-    const cookie = String(req.headers.cookie || '');
-    const match = cookie.match(/(?:^|;\s*)biodl_session=([^;]+)/);
-    if (match) return match[1];
-    const hdr = String(req.headers['x-biodl-session'] || req.headers['authorization'] || '');
-    if (hdr.startsWith('Bearer ')) return hdr.slice(7).trim();
-    if (hdr) return hdr.trim();
-    return '';
-  }
-
-  getSession(req) {
-    const sid = this.getSessionId(req);
-    if (!sid) return null;
-    const session = this.sessions.get(sid);
-    if (!session || session.expiresAt < Date.now()) {
-      if (this.sessions.has(sid)) {
-        this.sessions.delete(sid);
-        this.saveSessions();
-      }
-      return null;
-    }
-    session.expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
-    return session;
-  }
-
-  createSession(res, token) {
-    const id = crypto.randomBytes(32).toString('hex');
-    const session = { id, token, expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 };
-    this.sessions.set(id, session);
-    this.saveSessions();
-    if (res && typeof res.setHeader === 'function') {
-      res.setHeader('Set-Cookie', `biodl_session=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`);
-    }
-    return id;
-  }
-
   async handleRequest(req, res) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204);
-      return res.end();
+    // Reject DNS rebinding and cross-origin requests before dispatching any IPC.
+    // Transparent SSH forwarding changes the browser-side port. Only exact
+    // loopback hosts are allowed, but their valid port need not be ours.
+    const hostMatch = /^(127\.0\.0\.1|localhost|\[::1\]):([1-9]\d{0,4})$/.exec(req.headers.host || '');
+    if (!hostMatch || Number(hostMatch[2]) > 65535) return this.sendJson(res, 403, { error: 'Invalid local host' });
+    if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) {
+      return this.sendJson(res, 403, { error: 'Cross-origin access denied' });
     }
-
     const parsedUrl = new URL(req.url, `http://${req.headers.host}`);
     const pathname = parsedUrl.pathname;
 
+    if (pathname === '/api/public/pioneer' && req.method === 'GET') {
+      try {
+        // Public stock only. The official website owns each visitor's payment session.
+        if (!this.publicOffer || this.publicOffer.until <= Date.now()) {
+          this.publicOfferRequest ||= (async () => {
+            const {data} = await require('axios').get('https://biodown.ye.aimeals.cn/api/lite/pioneer', {
+              timeout:5000, maxRedirects:0, maxContentLength:4096, proxy:false
+            });
+            if (data.capacity !== 200 || !Number.isInteger(data.remaining) || data.remaining < 0 || data.remaining > 200 || data.amountCents !== (data.remaining ? 3980 : 9900)) throw Error('Invalid public offer');
+            this.publicOffer = {until:Date.now()+15000, value:{remaining:data.remaining, amountCents:data.amountCents}};
+          })().finally(() => {this.publicOfferRequest = null;});
+          await this.publicOfferRequest;
+        }
+        return this.sendJson(res, 200, this.publicOffer.value);
+      } catch {return this.sendJson(res, 503, {error:'库存暂时无法更新'});}
+    }
+
     // 1. SSE 实时事件长连接
     if (pathname === '/api/events') {
-      const querySid = parsedUrl.searchParams.get('sid');
-      let session = this.getSession(req);
-      if (!session && querySid) {
-        session = this.sessions.get(querySid);
-      }
-      if (!session) {
-        try {
-          const settings = (typeof main.getSettings === 'function') ? main.getSettings() : {};
-          if (settings && settings.token) {
-            const sid = this.createSession(res, settings.token);
-            session = this.sessions.get(sid);
-          }
-        } catch (e) {}
-      }
-      if (!session || session.expiresAt < Date.now()) {
-        return this.sendJson(res, 401, { error: '请先登录' });
-      }
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
@@ -221,83 +196,30 @@ class BiodlServer {
       return;
     }
 
-    // Optimization can outlast browser/reverse-proxy request limits. Keep one
-    // authenticated job and poll short requests, rather than holding POST open.
-    if (pathname === '/api/clash-optimization' && req.method === 'GET') {
-      const session = this.getSession(req);
-      if (!session) return this.sendJson(res, 401, { error: '请先登录' });
-      const job = this.optimizationJob;
-      if (!job || job.owner !== session.token) return this.sendJson(res, 404, { error: '没有可查询的优化任务' });
-      return this.sendJson(res, 200, { id: job.id, state: job.state, result: job.result, error: job.error });
-    }
-
-    // 2. 核心通用 IPC 网关 (100% 复用 main.js 原生 65 个处理函数)
+    // Preserve the original bridge, but expose only retained Lite operations.
     if (pathname === '/api/ipc' && req.method === 'POST') {
+      if (!String(req.headers['content-type'] || '').startsWith('application/json')) {
+        return this.sendJson(res, 415, { error: 'JSON required' });
+      }
       try {
-        const body = await this.parseBody(req);
-        const { channel, payload } = body;
-        let session = this.getSession(req);
-
-        if (channel === 'get-settings') {
-          const settings = await main.callIpcHandler(channel, payload);
-          if (!session && settings && settings.token) {
-            const newSid = this.createSession(res, settings.token);
-            session = this.sessions.get(newSid);
-          }
-          const activeSession = session;
-          return this.sendJson(res, 200, {
-            success: true,
-            result: activeSession ? settings : { ...settings, token: null },
-            sessionId: activeSession ? activeSession.id : null
-          });
+        const { channel, payload } = await this.parseBody(req);
+        if (!WEB_CHANNELS.has(channel)) return this.sendJson(res, 403, { error: 'Unsupported Lite operation' });
+        if (channel === 'save-transfers-history' && (!payload || !Object.prototype.hasOwnProperty.call(payload, 'expectedRevision') || !(payload.expectedRevision === null || typeof payload.expectedRevision === 'string'))) {
+          return this.sendJson(res, 409, { success: false, error: '请先读取当前传输记录后再保存', code: 'TRANSFER_HISTORY_CONFLICT' });
         }
-
-        if (!PUBLIC_CHANNELS.has(channel) && !session) {
-          try {
-            const settings = await main.callIpcHandler('get-settings');
-            if (settings && settings.token) {
-              const newSid = this.createSession(res, settings.token);
-              session = this.sessions.get(newSid);
-            }
-          } catch (e) {}
-          if (!session) {
-            return this.sendJson(res, 401, { success: false, error: '请先登录后再执行该操作' });
-          }
+        if (channel === 'speedtest-network' || channel === 'speedtest-stop') {
+          const result = await this.speedtest(channel, payload, res);
+          return this.sendJson(res, 200, { success: true, result });
         }
-
-        // 主动注销支持: 用户在 Web 页面点击注销退出
-        if (channel === 'save-settings' && payload && payload.token === null) {
-          const sid = this.getSessionId(req);
-          if (sid) {
-            this.sessions.delete(sid);
-            this.saveSessions();
-          }
-          res.setHeader('Set-Cookie', 'biodl_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
-        }
-
-        if (channel === 'clash-optimize') {
-          if (!session) return this.sendJson(res, 401, { error: '请先登录' });
-          let job = this.optimizationJob;
-          if (job?.state === 'running') {
-            if (job.owner !== session.token) return this.sendJson(res, 409, { error: '已有用户正在优化服务器连接' });
-          } else {
-            job = { id: crypto.randomBytes(16).toString('hex'), owner: session.token, state: 'running' };
-            this.optimizationJob = job;
-            Promise.resolve().then(() => main.callIpcHandler(channel, { ...payload, token: session.token }))
-              .then(result => { job.result = result;job.state = 'completed'; }, error => { job.error = error.message;job.state = 'failed'; });
-          }
-          return this.sendJson(res, 202, { success: true, result: { optimizationJob: job.id } });
-        }
-        const result = await main.callIpcHandler(channel, payload);
-        let createdSid = null;
-        if ((channel === 'api-login' || channel === 'api-register' || channel === 'api-get-user-info') && result && result.success && result.token) {
-          if (!session || session.token !== result.token) createdSid = this.createSession(res, result.token);
-        }
-        return this.sendJson(res, 200, { success: true, result, sessionId: createdSid || (session ? session.id : null) });
+        const result = channel === 'cancel-all-downloads-signal'
+          ? main.sendIpcSignal(channel, payload)
+          : await main.callIpcHandler(channel, payload);
+        return this.sendJson(res, 200, { success: true, result });
       } catch (err) {
-        return this.sendJson(res, 200, { success: false, error: err.message });
+        return this.sendJson(res, err.statusCode || (err.code === 'TRANSFER_HISTORY_CONFLICT' ? 409 : 200), { success: false, error: err.message, ...(err.code === 'TRANSFER_HISTORY_CONFLICT' ? { code: err.code } : {}) });
       }
     }
+    if (pathname.startsWith('/api/')) return this.sendJson(res, 404, { error: 'Not found' });
 
     // 3. 静态页面与资源托管
     this.serveStatic(pathname, res);

@@ -1,0 +1,15 @@
+AssertionError [ERR_ASSERTION]: successful check must persist before returning
++ actual - expected
+
++ 'quick-checked'
+- 'computed'
+
+    at test (/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-manual-md5-history.js:19:87)
+    at async /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-manual-md5-history.js:23:103 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 'quick-checked',
+  expected: 'computed',
+  operator: 'strictEqual',
+  diff: 'simple'
+}

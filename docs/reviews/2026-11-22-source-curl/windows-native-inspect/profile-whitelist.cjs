@@ -1,0 +1,1 @@
+const fs=require('fs');const r='C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f';const s=JSON.parse(fs.readFileSync(r+'\\profile\\settings.json'));console.log(JSON.stringify({path:r+'\\profile\\settings.json',downloadEngineSchema:s.downloadEngineSchema,downloadEngines:s.downloadEngines,sourceDownloadPolicies:s.sourceDownloadPolicies},null,2));

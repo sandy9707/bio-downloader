@@ -1,21 +1,57 @@
 {
-  "name": "bio-downloader",
-  "version": "2.2.7",
-  "description": "Commercial Biology Raw Data Downloader Desktop Client",
+  "name": "bio-downloader-lite",
+  "version": "0.2.5",
+  "description": "BioDownloader Lite — 国内直连优先客户端（基于完整 2.x 裁剪）",
   "main": "main.js",
   "scripts": {
-    "test:clash": "node scripts/check-clash-validation.js",
     "start": "electron .",
-    "test": "node scripts/check-ssh-tunnel.js && node scripts/check-backend-request.js && node scripts/check-shared-sources.js && node scripts/check-web-bridge-contract.js && node scripts/check-linux-cli-contract.js && node scripts/check-cloud-workspace.js && node scripts/check-transfer-persistence.js && node scripts/check-transfer-resume.js && node scripts/check-partial-file.js && node scripts/check-download-integrity.js && node scripts/check-download-diagnostics.js && node scripts/check-bio-transfer-guard.js && node scripts/check-aria-resume.js && node scripts/check-download-progress.js && node scripts/check-protocol-engines.js && node scripts/check-download-fallback.js && node scripts/check-process-control.js && node scripts/check-batch-start.js && node scripts/check-manual-md5.js && node scripts/sync-linux-web.js --check && node scripts/check-speedtest.js && node scripts/check-linux-web-runtime.js && node scripts/check-installer-download.js && node scripts/check-update-download.js && node scripts/check-update-install.js && node scripts/check-native-transfer.js",
+    "test:project-downloads": "node --test scripts/check-project-study-hra.js scripts/check-project-verification-backend.js scripts/check-qtrans.test.js && node scripts/check-project-sources.js && node scripts/check-hra-project.js && node scripts/check-cncb-native.js && node scripts/check-qtrans-main.js",
+    "test": "npm run test:project-downloads && npm run test:repair && npm run test:membership && node scripts/check-linux-build-host.js && node scripts/check-linux-runtime-preflight.js && node scripts/check-integrity-pause.js && node scripts/check-integrity-md5-normalization.js && node scripts/check-delivery-history-projection.js && node scripts/check-repair-size-policy.js && node scripts/check-integrity-size-diagnosis.js && node scripts/check-lite-dependencies.js && node scripts/check-lite-profile.js && node scripts/check-lite-wrappers.js && node scripts/check-lite-main.js && node scripts/check-lite-update-boundary.js && node scripts/check-lite-source-format.js && node scripts/check-ncbi-runs.js && node scripts/check-accession-metadata.js && node scripts/check-cncb-source.js && node scripts/check-cncb-shared-page.js && node scripts/check-cncb-shared-main.js && node scripts/check-cncb-cooldown-store.js && node scripts/check-cncb-persistent-lane.js && node scripts/check-cncb-discovery-restart.js && node scripts/check-cncb-main-restart.js && node scripts/check-direct-source-policy.js && node scripts/check-source-lane-app.js && node scripts/check-cncb-write-failure.js && node scripts/check-native-throttle-fields.js && node scripts/check-http-size.js && node scripts/check-curl-file-protection.js && node scripts/check-ncbi-export.js && node scripts/check-lite-web-boundary.js && node scripts/check-linux-web-runtime.js && node scripts/check-transfer-live-view.js && node scripts/check-transfer-history-revision.js && node scripts/check-transfer-store-lock.js && node scripts/check-transfer-store-race.js && node scripts/check-transfer-store-crashed-lock.js && node scripts/check-transfer-store-commit-crash.js && node scripts/check-transfer-path-reference.js && node scripts/check-web-detached-download.js && node scripts/check-web-crash-diagnostic.js && node scripts/check-web-crash-diagnostic.js --replacement && node scripts/check-web-history-write-failure.js && node scripts/check-web-history-version.js && node scripts/check-web-reconnect.js && node scripts/check-web-restart-predecessor.js && node scripts/check-web-restart-predecessor.js --main && node scripts/check-batch-send-status-generation.js && node scripts/check-web-terminal-removal-ui.js && node scripts/check-ssh-stale-listener.js && node scripts/check-ssh-tunnel.js && node scripts/check-ssh-fixture-cleanup.js && node scripts/check-lite-cli.js && node scripts/check-task-engine.js && node scripts/check-transfer-persistence.js && node scripts/check-transfer-resume.js && node scripts/check-partial-file.js && node scripts/check-download-integrity.js && node scripts/check-download-diagnostics.js && node scripts/check-bio-transfer-guard.js && node scripts/check-aria-resume.js && node scripts/check-download-progress.js && node scripts/check-protocol-engines.js && node scripts/check-download-fallback.js && node scripts/check-process-control.js && node scripts/check-transfer-control-generation.js && node scripts/check-cancelled-control-entry.js && node scripts/check-batch-start.js && node scripts/check-staging-protection.js && node scripts/check-manual-md5.js && node scripts/sync-linux-web.js --check && node scripts/check-native-transfer.js",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",
+    "test:local:core": "npm test && npm run test:checkpoint && npm run test:checkpoint:output-budget && npm run test:aria:http-rejection && npm run test:transfer:evidence && npm run test:staging:safe && npm run test:tail:reference && npm run test:tail:coordinator && npm run test:tail:adoption && npm run test:tail:inspect && npm run test:tail:binding && npm run test:tail:history-binding && npm run test:tail:index && npm run test:tail:index-budget && npm run test:tail:discovery && npm run test:tail:ownership && npm run test:cli:local && npm run test:membership:preview-conflicts && node scripts/check-shared-backend-contract.js",
+    "test:tail:ownership": "node --test tests/desktop-tail-ownership.test.js scripts/check-desktop-tail-history.relationship.test.js && node scripts/check-desktop-tail-history.js && node scripts/check-host-tail-terminal.js",
+    "test:cli:local": "node scripts/check-original-cli-local.js",
+    "test:transfer:evidence": "node scripts/check-transfer-evidence-policy.js && node scripts/check-transfer-evidence-race.js && node scripts/check-transfer-evidence-ui.js",
+    "test:aria:http-rejection": "node scripts/check-aria-http-rejection.js",
+    "test:staging:safe": "node scripts/check-staging-delivery-safe-open.js && node scripts/check-staging-delivery.js && node scripts/check-staging-protection.js",
+    "test:membership:preview-conflicts": "node scripts/check-membership-preview-conflicts.js",
+    "test:checkpoint:output-budget": "node scripts/check-checkpoint-output-budget.js",
+    "test:tail:index-budget": "node scripts/check-tail-index-direct-budget.js",
+    "test:tail:discovery": "node scripts/check-host-tail-terminal.js && node scripts/check-tail-index-discovery.js",
+    "test:tail:index": "node scripts/check-tail-transaction-index.js && node scripts/check-tail-transaction-index.js --real-main",
+    "test:tail:binding": "node scripts/check-tail-adoption-binding.js && node scripts/check-tail-adoption-binding.js --main-regression",
+    "test:tail:history-binding": "node scripts/check-tail-history-binding.js && node scripts/check-tail-history-binding.js --main-regression",
+    "test:tail:inspect": "node scripts/check-fastq-tail-adoption-inspect.js",
+    "test:tail:adoption": "node scripts/check-fastq-tail-adoption.js",
+    "test:desktop:tail-evidence": "node scripts/check-desktop-tail-evidence.js",
+    "test:tail:history": "node scripts/check-desktop-tail-history.js",
+    "test:tail:main-adoption": "node scripts/check-main-tail-adoption.js",
+    "test:tail:main": "node scripts/check-main-tail-evidence.js",
+    "test:tail:reference": "node scripts/check-ena-repair-reference.js",
+    "test:tail:coordinator": "node scripts/check-fastq-tail-coordinator.js",
+    "test:tail:crash": "node scripts/check-fastq-tail-state-crash.js",
     "test:desktop": "electron scripts/check-desktop-download.js",
+    "test:desktop:repair": "electron scripts/check-desktop-repair.js",
+    "test:desktop:identity": "electron scripts/check-desktop-identity-runtime.js",
+    "test:desktop:identity:main": "electron scripts/check-desktop-main-identity.js",
+    "test:desktop:membership": "electron scripts/check-desktop-membership-gate.js",
+    "test:desktop:membership:aria2": "electron scripts/check-desktop-membership-gate.js --aria2",
+    "test:desktop:control-owner": "electron scripts/check-desktop-control-owner.js",
+    "test:desktop:account-ui": "electron scripts/check-desktop-account-ui.js",
     "test:native": "node scripts/check-native-transfer.js",
+    "test:source-curl": "node --test tests/source-engine-policy.test.cjs tests/source-engine-settings-ui.test.cjs tests/range-transport-history.test.cjs tests/curl-range-loopback.test.cjs && node scripts/check-curl-host-policy.js && node scripts/check-source-curl-main.js && node scripts/check-source-curl-loopback.js && node scripts/check-source-curl-legacy-recovery.js",
+    "test:source-curl:tls": "node --test tests/curl-range-tls.test.cjs",
+    "test:membership": "node scripts/check-membership-policy.js && node scripts/check-membership-preview.js && node scripts/check-membership-preview-cli.js && node scripts/check-lite-entitlement.js && node scripts/check-lite-entitlement-adapter.js && node scripts/check-lite-identity-session.js && node scripts/check-lite-identity-adapter.js && node scripts/check-lite-identity-ipc.js && node scripts/check-lite-identity-runtime.js && node scripts/check-lite-main-identity-runtime.js && node scripts/check-lite-download-authorization.js && node scripts/check-lite-curl-authorization.js && node scripts/check-lite-speedtest-authorization.js && node scripts/check-lite-transfer-control-owner.js && node scripts/check-lite-account-ui.js && node scripts/check-public-settings.js && node scripts/check-lite-identity-reentry.js && node scripts/check-membership-duration.js && node scripts/check-legacy-order-normalizer.js && node scripts/check-legacy-gift-preview.js && node scripts/check-legacy-gift-cli.js && node scripts/check-shared-identity.js",
+    "membership:preview": "node scripts/membership-preview.js",
+    "test:checkpoint": "node scripts/check-checkpoint-high-state.js && node scripts/check-checkpoint-large-offset.js && node scripts/check-checkpoint-local-build.js && node scripts/check-checkpoint-artifact.js && node scripts/check-checkpoint-artifact-real.js && node scripts/check-fastq-checkpoint-bridge.js && node scripts/check-fastq-checkpoint-helper.js && node scripts/check-fastq-repair-checkpoint.js && node scripts/check-fastq-repair-main.js --checkpoint --resources && node scripts/check-fastq-repair-main.js --checkpoint --resources --fresh",
+    "test:repair": "node scripts/check-fastq-repair-range.js && node scripts/check-fastq-repair-fetch.js && node scripts/check-fastq-tail-diagnosis.js && node scripts/check-fastq-tail-candidate.js && node scripts/check-fastq-repair-parser.js && node scripts/check-fastq-repair-scan.js && node scripts/check-fastq-repair-backup.js && node scripts/check-fastq-repair-patch.js && node scripts/check-fastq-repair-recovery.js && node scripts/check-fastq-repair-restore.js && node scripts/check-fastq-repair-kill.js && node scripts/check-fastq-repair-final.js && node scripts/check-fastq-repair-session.js && node scripts/check-fastq-repair-discovery.js && node scripts/check-fastq-repair-source.js && node scripts/check-fastq-repair-probe.js && node scripts/check-fastq-repair-auto.js && node scripts/check-fastq-repair-policy.js && node scripts/check-fastq-repair-main.js && node scripts/check-guard-transport-finished.js",
+    "test:tail:posix": "node scripts/check-tail-posix-suite.js",
     "test:native:live": "node scripts/check-native-transfer-live.js",
     "native:download": "node scripts/native-download.js",
     "build:linux": "node scripts/sync-linux-web.js && node scripts/build-linux.js",
     "test:native:app": "node scripts/check-native-app.js",
-    "test:usage": "electron scripts/check-usage-desktop.js"
+    "test:usage": "node scripts/check-usage-desktop.js"
   },
   "repository": {
     "type": "git",
@@ -25,7 +61,6 @@
     "axios": "^1.6.8",
     "cheerio": "^1.0.0-rc.12",
     "commander": "^12.1.0",
-    "js-yaml": "^4.1.0",
     "proper-lockfile": "^4.1.2",
     "ssh2": "^1.17.0"
   },
@@ -34,9 +69,10 @@
     "electron-builder": "^24.13.3"
   },
   "build": {
-    "appId": "com.biodl.downloader",
-    "productName": "BioDownloader",
+    "appId": "com.biodl.downloader.lite",
+    "productName": "BioDownloader Lite",
     "asar": true,
+    "afterPack": "./scripts/verify-packaged-runtime.js",
     "compression": "maximum",
     "directories": {
       "output": "dist"
@@ -47,8 +83,6 @@
       "preload.js",
       "renderer.js",
       "index.html",
-      "extraction.html",
-      "extraction.js",
       "logo.png",
       "img/group_qrcode.jpg",
       "speedtest.html",
@@ -56,9 +90,12 @@
       "package.json",
       "icons/**/*",
       "src/**/*",
+      "!src/main/backend-request.js",
+      "!src/main/hot-update.js",
+      "!src/main/linux-update.js",
+      "!src/main/update-download.js",
       "packages/cli/**/*",
-      "packages/web/**/*",
-      "cloud-preload.js"
+      "packages/web/**/*"
     ],
     "mac": {
       "extraFiles": [
@@ -73,9 +110,7 @@
           "from": "bin/",
           "to": "bin/",
           "filter": [
-            "Country.mmdb",
-            "GeoSite.dat",
-            "darwin/**/*"
+            "darwin/axel"
           ]
         }
       ],
@@ -92,15 +127,14 @@
         }
       ],
       "icon": "icons/icon.ico",
-      "artifactName": "BioDownloader-Setup-${version}.${ext}",
+      "artifactName": "BioDownloader-Lite-Setup-${version}.${ext}",
       "extraResources": [
         {
           "from": "bin/",
           "to": "bin/",
           "filter": [
-            "Country.mmdb",
-            "GeoSite.dat",
-            "win32/**/*"
+            "win32/axel.exe",
+            "win32/msys-*.dll"
           ]
         }
       ],
@@ -114,7 +148,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "BioDownloader",
+      "shortcutName": "BioDownloader Lite",
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true
     }

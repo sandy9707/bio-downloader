@@ -1,0 +1,32 @@
+{
+  "version": "0.1.1",
+  "sourceManifest": "source-manifest.json",
+  "updatedAt": "2026-11-18T13:25:19.927737+00:00",
+  "status": "released",
+  "verified": {
+    "macOS": "DMG: bundle & CLI 0.1.1, 99 source files matched, aria2 & Axel HTTPS byte comparison passed",
+    "Linux": "DEB: package & CLI 0.1.1, 99 source files matched, native x86_64 aria2 & Axel HTTPS byte comparison passed",
+    "Windows": "Native Windows 11 build and installation: authenticated return to original task and 1 MiB download completed. 97 frozen application files matched; packaged version 0.1.1."
+  },
+  "withdrawnWindowsSha256": "2a586d97d5de43d19ffb6236590eb97fd906f3fb5e248b7ef9644cf3a7e4498c",
+  "artifacts": {
+    "BioDownloader-Lite-Setup-0.1.1-x64.exe": {
+      "bytes": 92471607,
+      "sha256": "3a35e2b36f3de74f03c150bd6fa8f0bf08fa87b5242194a1bd3a759089a14f82",
+      "baidu": "https://pan.baidu.com/s/15G3aq_uIoDABsHtAdTSOOw",
+      "https": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.1.1/BioDownloader-Lite-Setup-0.1.1-x64.exe"
+    },
+    "biodownloader-lite_0.1.1_amd64.deb": {
+      "bytes": 31907168,
+      "sha256": "a525f9a0c1e04afdcb8306fe6a7e81469b14ed5f47133c1658e9b7cce6a8314c",
+      "baidu": "https://pan.baidu.com/s/1tDGKQw-8FWXLa17S6u_NYg",
+      "https": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.1.1/biodownloader-lite_0.1.1_amd64.deb"
+    },
+    "BioDownloader-Lite-0.1.1-arm64.dmg": {
+      "bytes": 110428630,
+      "sha256": "499ed1e9426122e025bd0d1cfc66c56a6c04285979b55e3b7cfe4de8d257de75",
+      "baidu": "https://pan.baidu.com/s/1KGMECn6GbEv65wxfM_xW5w",
+      "https": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.1.1/BioDownloader-Lite-0.1.1-arm64.dmg"
+    }
+  }
+}

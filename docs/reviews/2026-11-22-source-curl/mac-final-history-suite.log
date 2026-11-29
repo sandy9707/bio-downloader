@@ -1,0 +1,88 @@
+
+> bio-downloader-lite@0.2.3 test:source-curl
+> node --test tests/source-engine-policy.test.cjs tests/source-engine-settings-ui.test.cjs tests/range-transport-history.test.cjs tests/curl-range-loopback.test.cjs && node scripts/check-curl-host-policy.js && node scripts/check-source-curl-main.js && node scripts/check-source-curl-loopback.js && node scripts/check-source-curl-legacy-recovery.js
+
+CURL_FIXTURE_BINARY /usr/bin/curl curl 8.7.1 (x86_64-apple-darwin23.0) libcurl/8.7.1 (SecureTransport) LibreSSL/3.3.6 zlib/1.2.12 nghttp2/1.61.0
+✔ real curl full transfer, durable binding and exact bytes (232.848083ms)
+✔ short valid body resumes only missing suffix under If-Match (209.645583ms)
+✔ preheader transient no-headers-once retries same gap (188.147666ms)
+✔ preheader transient header-timeout retries same gap (428.411375ms)
+✔ preheader connection resets stop after ten attempts (185.17275ms)
+✔ curl timeout 28 preserves validated prefix and requests gap (379.68825ms)
+✔ reject 200 without publication (24.04725ms)
+✔ reject range without publication (15.334375ms)
+✔ reject encoding without publication (23.497375ms)
+✔ reject version without publication (117.219666ms)
+✔ reject 403 without publication (13.214958ms)
+✔ reject 429 without publication (13.839042ms)
+✔ reject weak without publication (12.452875ms)
+✔ reject length without publication (1107.884084ms)
+✔ reject overrun without publication (15.637083ms)
+✔ reject total without publication (99.411458ms)
+✔ reject redirect-protocol without publication (49.169459ms)
+✔ reject redirect-missing without publication (33.382208ms)
+✔ pause waits child close and releases lease; resume skips committed blocks (992.709875ms)
+✔ partial one-byte attacks exhaust bounded attempts without commit (324.938208ms)
+✔ worker pause actually kills open curl children before resolving, then resumes (696.712666ms)
+✔ legacy journal binds axios, source mismatch and explicit migration fail closed (67.017042ms)
+✔ absolute binary and explicit proxy policy are mandatory (4.447041ms)
+✔ resume rehash repairs corruption and no-clobber protects unrelated output (251.611542ms)
+✔ actual connecting/pause/snapshot/restore/resume retains curl without journal (10.877333ms)
+✔ actual failed terminal record and retry retain curl in both levels (156.763042ms)
+✔ actual completion and mismatch requeue retain transport including host top-level history (3.56925ms)
+✔ progress retains only allowed enum/null; missing old history remains axios and spoof URL rejects (3.814708ms)
+✔ all real sources classify; only exact GSA HTTPS defaults change (7.711625ms)
+✔ spoof labels, hosts, path and unsafe URLs cannot authorize curl (8.042167ms)
+✔ legacy defaults migrate without blocking new GSA; nondefault choices survive roundtrip (2.448125ms)
+✔ precedence file > source custom > proven protocol custom > source default (5.191708ms)
+✔ get/edit/save roundtrip preserves explicit protocol changes and unrelated settings (0.775417ms)
+✔ every source inherits all supported protocol overrides; source curl never changes FTP (6.593416ms)
+✔ bad schema fields are rejected rather than silently ignored (1.551291ms)
+✔ browser and host use identical pure policy and registry (13.125ms)
+✔ legacy completion sidecar reading is bounded, regular-only, and read-only (16.127667ms)
+✔ real hash-chain journal reader composes with policy for normal and profile recovery (88.228458ms)
+✔ verified profile journal binding is authoritative without ordinary sidecars (5.297292ms)
+✔ disk bindings beat settings without migrating old checkpoints; mixed checkpoints reject (4.22225ms)
+✔ real load renders all registry labels, restores selections, leaves defaults implicit (38.396125ms)
+✔ real save serializes changes, preserves unrelated source values and credentials/concurrency (9.885417ms)
+✔ global group saves mark only edited group custom; primary and source reset preserve each other (5.522916ms)
+✔ every registered source persists and reloads each supported choice through real UI functions (73.584666ms)
+✔ invalid source choice does not persist and IPC error is visible without unhandled rejection (3.558ms)
+ℹ tests 45
+ℹ suites 0
+ℹ pass 45
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6061.997083
+PASS curl host capability, per-file connections independent of persistent host lane, full gzip CRC
+[Downloader] native, attempt 1: file1.fastq.gz
+Binary is already executable: /usr/bin/curl
+[Downloader] native, attempt 1: file11.fastq.gz
+Binary is already executable: /usr/bin/curl
+Attempt 1 for file11.fastq.gz failed: VALIDATOR_REQUIRED
+[Downloader] native, attempt 1: file12.fastq.gz
+Binary is already executable: /usr/bin/curl
+Attempt 1 for file12.fastq.gz failed: RANGE_INVALID
+[Downloader] native, attempt 1: file13.fastq.gz
+Binary is already executable: /usr/bin/curl
+Attempt 1 for file13.fastq.gz failed: UNSUPPORTED_URL
+[Downloader] native, attempt 1: file14.fastq.gz
+Binary is already executable: /usr/bin/curl
+Attempt 1 for file14.fastq.gz failed: CURL_BINARY_REQUIRED
+[Downloader] native, attempt 1: file29.fastq.gz
+[Downloader] native, attempt 1: file30.fastq.gz
+[Downloader] native, attempt 1: file31.fastq.gz
+Binary is already executable: /usr/bin/curl
+[Downloader] native, attempt 1: file40.fastq.gz
+Binary is already executable: /usr/bin/curl
+PASS real main IPC: curl default/options, custom axios, no QTrans/recovery steal, no compatibility aria fallback, full gzip failure preserves file, schema save validation
+Cancelling all active downloads...
+[Downloader] native, attempt 1: renamed.bin
+Binary is already executable: /usr/bin/curl
+SOURCE_CURL_LOOPBACK_OK {"bytes":5244498,"requests":4,"engine":"native","rangeTransport":"curl-range","md5":"66a9f3fdc3f31136fa258b1654d3a8ea","gzip":true}
+Cancelling all active downloads...
+[Downloader] native, attempt 1: file.fastq.gz
+SOURCE_CURL_LEGACY_RECOVERY_OK {"requests":6,"oldTransport":"axios","freshTransport":"curl-range","md5":"72b93a650da8641407cd53d9c5c1cb09","gzip":true,"optOutPreserved":true}
+Cancelling all active downloads...

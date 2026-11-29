@@ -1,0 +1,136 @@
+[
+    {
+        "ProcessId":  54316,
+        "ParentProcessId":  12704,
+        "SessionId":  1,
+        "ExecutablePath":  "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\target\\release\\biodownloader-lite.exe",
+        "CommandLine":  "\"C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\target\\release\\biodownloader-lite.exe\" "
+    },
+    {
+        "ProcessId":  50556,
+        "ParentProcessId":  54316,
+        "SessionId":  1,
+        "ExecutablePath":  "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\target\\release\\resources\\runtime.exe",
+        "CommandLine":  "\"\\\\?\\C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\target\\release\\resources\\runtime.exe\" entry.cjs"
+    },
+    {
+        "ProcessId":  54264,
+        "ParentProcessId":  54316,
+        "SessionId":  1,
+        "ExecutablePath":  "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe\" --embedded-browser-webview=1 --webview-exe-name=biodownloader-lite.exe --webview-exe-version=0.2.3 --user-data-dir=\"C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\webview\\EBWebView\" --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-address=127.0.0.1 --remote-debugging-port=42958 --lang=zh-CN --mojo-named-platform-channel-pipe=54316.53904.16578073295140482868 /pfhostedapp:c7e5eca350aa6a14d7059b765d751fe49684415a"
+    },
+    {
+        "ProcessId":  17672,
+        "ParentProcessId":  54264,
+        "SessionId":  1,
+        "ExecutablePath":  "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe\" --type=crashpad-handler --user-data-dir=C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\webview\\EBWebView /prefetch:4 /pfhostedapp:c7e5eca350aa6a14d7059b765d751fe49684415a --monitor-self-annotation=ptype=crashpad-handler --user-stream-region=324,65568 --database=C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\webview\\EBWebView\\Crashpad --metrics-dir=C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\webview\\EBWebView --annotation=IsOfficialBuild=1 --annotation=channel= --annotation=chromium-version=157.0.8103.80 \"--annotation=exe=C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe\" --annotation=plat=Win64 \"--annotation=prod=Edge WebView2\" --annotation=ver=157.0.4341.60 --initial-client-data=0x188,0x18c,0x190,0x164,0x198,0x7ff90b21b3a0,0x7ff90b21b3b0,0x7ff90b21b3c0"
+    },
+    {
+        "ProcessId":  54728,
+        "ParentProcessId":  54264,
+        "SessionId":  1,
+        "ExecutablePath":  "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe\" --type=gpu-process --gpu-recent-crash-count=0 --noerrdialogs --user-data-dir=\"C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\webview\\EBWebView\" --webview-exe-name=biodownloader-lite.exe --webview-exe-version=0.2.3 --embedded-browser-webview=1 --embedded-browser-webview-dpi-awareness=2 --gpu-preferences=WAAAAAAAAABgAAACAAAAAAAAAAAAAGAAQAAAAAAAAAADAAAAAAAAADgAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAoAAAAAAAAAAgAAAAAAAAAEAAAAAIAAAABAAAAAAAAAAgAAAAAAAAACAAAAAAAAAA= --startup-read-main-dll --metrics-shmem-handle=1900,i,10438098462388998171,5515863163825174459,262144 --field-trial-handle=2076,i,4433063360177736355,14870280221059129388,262144 --disable-features=msPdfOOUI,msSmartScreenProtection,msWebOOUI --variations-seed-version --pseudonymization-salt-handle=2092,i,17798676803161326869,16642066721096612230,4 --trace-process-track-uuid=3190708988185955192 --mojo-platform-channel-handle=2064 /prefetch:2 /pfhostedapp:c7e5eca350aa6a14d7059b765d751fe49684415a"
+    },
+    {
+        "ProcessId":  656,
+        "ParentProcessId":  54264,
+        "SessionId":  1,
+        "ExecutablePath":  "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe\" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=zh-CN --service-sandbox-type=none --noerrdialogs --user-data-dir=\"C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\webview\\EBWebView\" --webview-exe-name=biodownloader-lite.exe --webview-exe-version=0.2.3 --embedded-browser-webview=1 --embedded-browser-webview-dpi-awareness=2 --startup-read-main-dll --metrics-shmem-handle=2284,i,9512066232195171704,16577683652248770559,524288 --field-trial-handle=2076,i,4433063360177736355,14870280221059129388,262144 --disable-features=msPdfOOUI,msSmartScreenProtection,msWebOOUI --variations-seed-version --pseudonymization-salt-handle=2092,i,17798676803161326869,16642066721096612230,4 --trace-process-track-uuid=3190708989122997041 --mojo-platform-channel-handle=2340 /prefetch:11 /pfhostedapp:c7e5eca350aa6a14d7059b765d751fe49684415a"
+    },
+    {
+        "ProcessId":  47060,
+        "ParentProcessId":  54264,
+        "SessionId":  1,
+        "ExecutablePath":  "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe\" --type=utility --utility-sub-type=storage.mojom.StorageService --lang=zh-CN --service-sandbox-type=service --noerrdialogs --user-data-dir=\"C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\webview\\EBWebView\" --webview-exe-name=biodownloader-lite.exe --webview-exe-version=0.2.3 --embedded-browser-webview=1 --embedded-browser-webview-dpi-awareness=2 --startup-read-main-dll --metrics-shmem-handle=2392,i,3541748570519446947,3926142996060087313,524288 --field-trial-handle=2076,i,4433063360177736355,14870280221059129388,262144 --disable-features=msPdfOOUI,msSmartScreenProtection,msWebOOUI --variations-seed-version --pseudonymization-salt-handle=2092,i,17798676803161326869,16642066721096612230,4 --trace-process-track-uuid=3190708990060038890 --mojo-platform-channel-handle=2704 /prefetch:13 /pfhostedapp:c7e5eca350aa6a14d7059b765d751fe49684415a"
+    },
+    {
+        "ProcessId":  54332,
+        "ParentProcessId":  54264,
+        "SessionId":  1,
+        "ExecutablePath":  "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe",
+        "CommandLine":  "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\157.0.4341.60\\msedgewebview2.exe\" --type=renderer --noerrdialogs --user-data-dir=\"C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f\\webview\\EBWebView\" --webview-exe-name=biodownloader-lite.exe --webview-exe-version=0.2.3 --embedded-browser-webview=1 --embedded-browser-webview-dpi-awareness=2 --autoplay-policy=no-user-gesture-required --remote-debugging-port=42958 --video-capture-use-gpu-memory-buffer --lang=zh-CN --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=5 --ssd-no-pressure-read-main-dll --launch-time-ticks=2107554792430 --metrics-shmem-handle=3972,i,571125991677714007,6188506138175936858,1048576 --field-trial-handle=2076,i,4433063360177736355,14870280221059129388,262144 --disable-features=msPdfOOUI,msSmartScreenProtection,msWebOOUI --variations-seed-version --pseudonymization-salt-handle=2092,i,17798676803161326869,16642066721096612230,4 --trace-process-track-uuid=3190708990997080739 --mojo-platform-channel-handle=3992 /pfhostedapp:c7e5eca350aa6a14d7059b765d751fe49684415a /prefetch:1"
+    }
+]
+[
+    {
+        "Name":  "build-exit.txt",
+        "Length":  3
+    },
+    {
+        "Name":  "build.log",
+        "Length":  3354
+    },
+    {
+        "Name":  "build.ps1",
+        "Length":  2278
+    },
+    {
+        "Name":  "build2.log",
+        "Length":  23142
+    },
+    {
+        "Name":  "candidate.pid",
+        "Length":  7
+    },
+    {
+        "Name":  "interactive.ps1",
+        "Length":  3315
+    },
+    {
+        "Name":  "launch-record.json",
+        "Length":  352
+    },
+    {
+        "Name":  "launch.ps1",
+        "Length":  618
+    },
+    {
+        "Name":  "manifest.json",
+        "Length":  26791
+    },
+    {
+        "Name":  "resource-verification.json",
+        "Length":  231
+    },
+    {
+        "Name":  "settings-save.json",
+        "Length":  1322
+    },
+    {
+        "Name":  "settings-save.png",
+        "Length":  101273
+    },
+    {
+        "Name":  "settings.cjs",
+        "Length":  3028
+    },
+    {
+        "Name":  "source.zip",
+        "Length":  6148600
+    },
+    {
+        "Name":  "verify.cjs",
+        "Length":  1348
+    }
+]
+[
+    {
+        "State":  11,
+        "OwningProcess":  0
+    },
+    {
+        "State":  11,
+        "OwningProcess":  0
+    },
+    {
+        "State":  2,
+        "OwningProcess":  54264
+    }
+]
+
+[exit code: 0]

@@ -1,33 +1,98 @@
 'use strict';
 const fs = require('fs/promises');
+const { constants } = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-async function hash(filename) {
-  const h = crypto.createHash('sha256');
-  const input = require('fs').createReadStream(filename);
-  for await (const chunk of input) h.update(chunk);
-  return h.digest('hex');
+const keys = ['dev', 'ino', 'size', 'mtimeMs', 'ctimeMs'];
+function changed(message, code = 'STAGING_SOURCE_CHANGED') { return Object.assign(Error(message), { code }); }
+function same(a, b, fields = keys) { return fields.every(key => a[key] === b[key]); }
+function safeFlags(strict) {
+  if (!constants.O_NONBLOCK || !constants.O_NOFOLLOW) {
+    if (strict) throw changed('本平台不支持严格安全交付打开', 'STAGING_SAFE_OPEN_UNSUPPORTED');
+    // Compatibility only on platforms without POSIX flags: fstat/path fences below
+    // still apply, but this is NOT a FIFO/symlink-resistant open guarantee.
+    return 0;
+  }
+  return constants.O_NONBLOCK | constants.O_NOFOLLOW;
 }
 async function available(dir) { const s = await fs.statfs(dir); return Number(s.bavail) * Number(s.bsize); }
-async function deliver(source, destination, check = async () => {}) {
-  const before = await fs.stat(source);
-  if (!before.isFile()) throw new Error('中转源不是普通文件');
-  await fs.mkdir(path.dirname(destination), { recursive: true });
-  if (await available(path.dirname(destination)) < before.size) throw new Error('最终目录空间不足，中转文件已保留');
-  // Exclusive creation never overwrites an unrelated file. Interrupted copies
-  // are removed only by this invocation; the verified staging original remains.
-  const input = await fs.open(source, 'r');
-  const temporary = destination + '.biodl-delivery-' + crypto.randomUUID();
-  let release;
-  let output, created = false;
+async function parentAnchor(filename) {
+  const directory = path.dirname(path.resolve(filename));
+  const stat = await fs.lstat(directory);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) throw changed('交付父目录不是普通目录', 'STAGING_DIRECTORY_CHANGED');
+  return { directory, stat, canonical: await fs.realpath(directory) };
+}
+async function parentFence(anchor) {
+  const stat = await fs.lstat(anchor.directory);
+  if (!stat.isDirectory() || stat.isSymbolicLink() || !same(stat, anchor.stat, ['dev', 'ino']) || await fs.realpath(anchor.directory) !== anchor.canonical)
+    throw changed('交付父目录已改变', 'STAGING_DIRECTORY_CHANGED');
+}
+async function syncDirectory(anchor, flags) {
+  await parentFence(anchor);
+  const handle = await fs.open(anchor.directory, constants.O_RDONLY | flags);
+  let primary;
   try {
-    release = await require('proper-lockfile').lock(destination, { realpath: false, retries: 0 });
-    try { await fs.lstat(destination); throw new Error('最终文件已存在，已保留中转文件，请核对后重试'); }
+    const stat = await handle.stat();
+    if (!stat.isDirectory() || !same(stat, anchor.stat, ['dev', 'ino'])) throw changed('交付目录打开时已改变', 'STAGING_DIRECTORY_CHANGED');
+    await handle.sync(); await parentFence(anchor);
+  } catch (error) { primary = error; throw error; }
+  finally { try { await handle.close(); } catch (error) { if (primary) primary.cleanupErrors = [...(primary.cleanupErrors || []), error]; else throw error; } }
+}
+async function hash(handle, size, check) {
+  const h = crypto.createHash('sha256'), buffer = Buffer.alloc(1024 * 1024);
+  for (let offset = 0; offset < size;) {
+    await check();
+    const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, size - offset), offset);
+    if (!bytesRead) throw changed('交付摘要读取提前结束');
+    h.update(buffer.subarray(0, bytesRead)); offset += bytesRead;
+  }
+  await check(); return h.digest('hex');
+}
+// opts.expectedSourceIdentity is a fresh trusted-host observation, never sidecar
+// authorization. strictSafeOpen requires POSIX NONBLOCK/NOFOLLOW or fails closed.
+// Parent/path fences are best effort, NOT dirfd anchoring or hostile-writer
+// isolation: a post-stat pathname race remains, including before link/unlink.
+async function deliver(source, destination, check = async () => {}, opts = {}) {
+  const flags = safeFlags(opts.strictSafeOpen === true);
+  const before = await fs.lstat(source);
+  if (before.isSymbolicLink() || !before.isFile()) throw changed('中转源不是普通文件');
+  if (opts.expectedSourceIdentity && !same(before, opts.expectedSourceIdentity)) throw changed('中转源与可信主机身份不一致');
+  const sourceParent = await parentAnchor(source);
+  await fs.mkdir(path.dirname(destination), { recursive: true });
+  const destinationParent = await parentAnchor(destination);
+  if (await available(path.dirname(destination)) < before.size) throw new Error('最终目录空间不足，中转文件已保留');
+  let input, output, release, temporaryIdentity;
+  const temporary = destination + '.biodl-delivery-' + crypto.randomUUID();
+  let created = false, published = false, primaryError;
+  async function parents() { await parentFence(sourceParent); await parentFence(destinationParent); }
+  async function sourceIdentity() {
+    const [opened, named] = await Promise.all([input.stat(), fs.lstat(source)]);
+    if (named.isSymbolicLink() || !named.isFile() || !opened.isFile() || !same(opened, before) || !same(named, before))
+      throw changed('中转源文件已被替换或修改，已停止交付并保留文件');
+  }
+  async function temporaryFence(full = true) {
+    const [opened, named] = await Promise.all([output.stat(), fs.lstat(temporary)]);
+    if (!opened.isFile() || !named.isFile() || named.isSymbolicLink() || !same(opened, named) || !same(opened, temporaryIdentity, full ? keys : ['dev', 'ino']))
+      throw changed('交付临时文件已被替换或修改', 'STAGING_TEMPORARY_CHANGED');
+    return opened;
+  }
+  async function controlledCheck() { await check(); await parents(); await sourceIdentity(); }
+  async function absence() {
+    try { await fs.lstat(destination); throw new Error('最终文件已存在或已出现，已保留中转文件，请核对后重试'); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
-    output = await fs.open(temporary, 'wx');created = true;
-    const buf = Buffer.alloc(1024 * 1024);let offset = 0;
+  }
+  try {
+    await parents();
+    input = await fs.open(source, constants.O_RDONLY | flags);
+    await sourceIdentity();
+    release = await require('proper-lockfile').lock(destination, { realpath: false, retries: 0 });
+    await absence(); await parents();
+    output = await fs.open(temporary, constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | flags, 0o600);
+    created = true; temporaryIdentity = await output.stat();
+    await temporaryFence(false);
+    const buf = Buffer.alloc(1024 * 1024); let offset = 0;
     while (offset < before.size) {
-      await check();
+      await controlledCheck(); await temporaryFence(false);
       const { bytesRead } = await input.read(buf, 0, Math.min(buf.length, before.size - offset), offset);
       if (!bytesRead) throw new Error('中转源提前结束');
       for (let written = 0; written < bytesRead;) {
@@ -37,21 +102,52 @@ async function deliver(source, destination, check = async () => {}) {
       }
       offset += bytesRead;
     }
-    await output.sync();await output.close();output = null;
-    await check();
-    if ((await fs.stat(temporary)).size !== before.size || await hash(source) !== await hash(temporary)) throw new Error('跨盘复制校验失败，中转文件保留');
-    await check();
-    try { await fs.lstat(destination); throw new Error('最终文件已出现，已保留中转文件'); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; }
-    await fs.rename(temporary, destination);
-    created = false; // Destination is verified; later cleanup failures never remove it.
+    await output.sync(); temporaryIdentity = await output.stat();
+    if (temporaryIdentity.size !== before.size) throw changed('交付临时文件大小不一致', 'STAGING_TEMPORARY_CHANGED');
+    await temporaryFence();
+    const hashCheck = async () => { await controlledCheck(); await temporaryFence(); };
+    if (await hash(input, before.size, hashCheck) !== await hash(output, before.size, hashCheck)) throw new Error('跨盘复制校验失败，中转文件保留');
+    await controlledCheck(); await temporaryFence(); await absence(); await parents();
+    // Same-filesystem no-overwrite publication. Never rename over destination.
+    await fs.link(temporary, destination); published = true;
+    await controlledCheck();
+    const named = await fs.lstat(destination), opened = await output.stat();
+    if (!named.isFile() || named.isSymbolicLink() || !same(named, opened)) throw changed('发布目标身份已改变', 'STAGING_DESTINATION_CHANGED');
+    await temporaryFence(false);
+    await syncDirectory(destinationParent, flags);
+    await parents(); await temporaryFence(false);
+    await fs.unlink(temporary); created = false;
+    await controlledCheck();
+    const final = await fs.lstat(destination);
+    if (!final.isFile() || final.isSymbolicLink() || !same(final, await output.stat())) throw changed('发布目标身份已改变', 'STAGING_DESTINATION_CHANGED');
+    await sourceIdentity();
     await fs.unlink(source);
-    for (const suffix of ['.biodl-journal','.biodl.json','.aria2','.st']) await fs.unlink(source + suffix).catch(() => {});
+    // Do not blindly unlink sidecars: their identities/ownership were never
+    // authorized by this API. They may belong to an external engine/writer.
     return destination;
   } catch (error) {
-    if (output) await output.close().catch(() => {});
-    if (created) await fs.unlink(temporary).catch(() => {});
+    primaryError = error;
+    if (published) error.publishedPath = destination;
     throw error;
-  } finally { await input.close();if (release) await release(); }
+  } finally {
+    const cleanupErrors = [];
+    if (created && output) {
+      try {
+        await parents(); await temporaryFence(false);
+        await fs.unlink(temporary);
+      } catch (error) { cleanupErrors.push(error); }
+    }
+    for (const handle of [output, input]) if (handle) try { await handle.close(); } catch (error) { cleanupErrors.push(error); }
+    if (release) try { await release(); } catch (error) { cleanupErrors.push(error); }
+    if (cleanupErrors.length) {
+      if (primaryError) primaryError.cleanupErrors = [...(primaryError.cleanupErrors || []), ...cleanupErrors];
+      else {
+        const error = cleanupErrors.shift();
+        if (cleanupErrors.length) error.cleanupErrors = cleanupErrors;
+        if (published) error.publishedPath = destination;
+        throw error;
+      }
+    }
+  }
 }
 module.exports = { deliver, available };

@@ -1,0 +1,157 @@
+TAP version 13
+# CURL_FIXTURE_BINARY C:\\WINDOWS\\System32\\curl.exe curl 8.19.0 (Windows) libcurl/8.19.0 Schannel zlib/1.3.1 WinIDN WinLDAP
+# Subtest: real curl full transfer, durable binding and exact bytes
+ok 1 - real curl full transfer, durable binding and exact bytes
+  ---
+  duration_ms: 354.1759
+  type: 'test'
+  ...
+# Subtest: short valid body resumes only missing suffix under If-Match
+ok 2 - short valid body resumes only missing suffix under If-Match
+  ---
+  duration_ms: 303.3445
+  type: 'test'
+  ...
+# Subtest: preheader transient no-headers-once retries same gap
+ok 3 - preheader transient no-headers-once retries same gap
+  ---
+  duration_ms: 234.5107
+  type: 'test'
+  ...
+# Subtest: preheader transient header-timeout retries same gap
+ok 4 - preheader transient header-timeout retries same gap
+  ---
+  duration_ms: 388.9211
+  type: 'test'
+  ...
+# Subtest: preheader connection resets stop after ten attempts
+ok 5 - preheader connection resets stop after ten attempts
+  ---
+  duration_ms: 461.5222
+  type: 'test'
+  ...
+# Subtest: curl timeout 28 preserves validated prefix and requests gap
+ok 6 - curl timeout 28 preserves validated prefix and requests gap
+  ---
+  duration_ms: 362.3059
+  type: 'test'
+  ...
+# Subtest: reject 200 without publication
+ok 7 - reject 200 without publication
+  ---
+  duration_ms: 56.4765
+  type: 'test'
+  ...
+# Subtest: reject range without publication
+ok 8 - reject range without publication
+  ---
+  duration_ms: 30.8897
+  type: 'test'
+  ...
+# Subtest: reject encoding without publication
+ok 9 - reject encoding without publication
+  ---
+  duration_ms: 30.7325
+  type: 'test'
+  ...
+# Subtest: reject version without publication
+ok 10 - reject version without publication
+  ---
+  duration_ms: 101.2373
+  type: 'test'
+  ...
+# Subtest: reject 403 without publication
+ok 11 - reject 403 without publication
+  ---
+  duration_ms: 33.3258
+  type: 'test'
+  ...
+# Subtest: reject 429 without publication
+ok 12 - reject 429 without publication
+  ---
+  duration_ms: 31.0753
+  type: 'test'
+  ...
+# Subtest: reject weak without publication
+ok 13 - reject weak without publication
+  ---
+  duration_ms: 30.2309
+  type: 'test'
+  ...
+# Subtest: reject length without publication
+ok 14 - reject length without publication
+  ---
+  duration_ms: 1039.285
+  type: 'test'
+  ...
+# Subtest: reject overrun without publication
+ok 15 - reject overrun without publication
+  ---
+  duration_ms: 61.9868
+  type: 'test'
+  ...
+# Subtest: reject total without publication
+ok 16 - reject total without publication
+  ---
+  duration_ms: 93.4647
+  type: 'test'
+  ...
+# Subtest: reject redirect-protocol without publication
+ok 17 - reject redirect-protocol without publication
+  ---
+  duration_ms: 45.8534
+  type: 'test'
+  ...
+# Subtest: reject redirect-missing without publication
+ok 18 - reject redirect-missing without publication
+  ---
+  duration_ms: 47.7969
+  type: 'test'
+  ...
+# Subtest: pause waits child close and releases lease; resume skips committed blocks
+ok 19 - pause waits child close and releases lease; resume skips committed blocks
+  ---
+  duration_ms: 1056.7981
+  type: 'test'
+  ...
+# Subtest: partial one-byte attacks exhaust bounded attempts without commit
+ok 20 - partial one-byte attacks exhaust bounded attempts without commit
+  ---
+  duration_ms: 746.3636
+  type: 'test'
+  ...
+# Subtest: worker pause actually kills open curl children before resolving, then resumes
+ok 21 - worker pause actually kills open curl children before resolving, then resumes
+  ---
+  duration_ms: 808.7415
+  type: 'test'
+  ...
+# Subtest: legacy journal binds axios, source mismatch and explicit migration fail closed
+ok 22 - legacy journal binds axios, source mismatch and explicit migration fail closed
+  ---
+  duration_ms: 131.0089
+  type: 'test'
+  ...
+# Subtest: absolute binary and explicit proxy policy are mandatory
+ok 23 - absolute binary and explicit proxy policy are mandatory
+  ---
+  duration_ms: 5.5753
+  type: 'test'
+  ...
+# Subtest: resume rehash repairs corruption and no-clobber protects unrelated output
+ok 24 - resume rehash repairs corruption and no-clobber protects unrelated output
+  ---
+  duration_ms: 309.2187
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7019.4351
+
+[exit code: 0]

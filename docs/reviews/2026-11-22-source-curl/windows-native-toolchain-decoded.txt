@@ -1,0 +1,106 @@
+node:internal/modules/cjs/loader:1433
+  throw err;
+  ^
+
+Error: Cannot find module 'playwright'
+Require stack:
+- C:\Users\we\[eval]
+    at Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+    at Function.resolve (node:internal/modules/helpers:157:19)
+    at [eval]:1:21
+    at runScriptInThisContext (node:internal/vm:209:10)
+    at node:internal/process/execution:446:12
+    at [eval]-wrapper:6:24
+    at runScriptInContext (node:internal/process/execution:444:60)
+    at evalFunction (node:internal/process/execution:279:30)
+    at evalTypeScript (node:internal/process/execution:291:3)
+    at node:internal/main/eval_string:74:3 {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [ 'C:\\Users\\we\\[eval]' ]
+}
+
+Node.js v22.23.1
+[
+  {
+    "instanceId": "af612b4c",
+    "installDate": "2026-09-01T02:36:02Z",
+    "installationName": "VisualStudio/17.14.39+37614.0.-august.2026-",
+    "installationPath": "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools",
+    "installationVersion": "17.14.37614.0",
+    "productId": "Microsoft.VisualStudio.Product.BuildTools",
+    "productPath": "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\Common7\\Tools\\LaunchDevCmd.bat",
+    "state": 4294967295,
+    "isComplete": true,
+    "isLaunchable": true,
+    "isPrerelease": false,
+    "isRebootRequired": false,
+    "displayName": "Visual Studio ���ɹ��� 2022",
+    "description": "Visual Studio ���ɹ����������ɱ����ͻ��� MSBuild ���й� .NET Ӧ�ó��򣬶�����Ҫ Visual Studio IDE��������ѡ��װ Visual C++ �������Ϳ⡢MFC��ALT �� C++/CLI ֧�֡�",
+    "channelId": "VisualStudio.17.Release",
+    "channelUri": "https://aka.ms/vs/17/release/channel",
+    "enginePath": "C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\resources\\app\\ServiceHub\\Services\\Microsoft.VisualStudio.Setup.Service",
+    "installedChannelId": "VisualStudio.17.Release",
+    "installedChannelUri": "https://aka.ms/vs/17/release/channel",
+    "releaseNotes": "https://docs.microsoft.com/en-us/visualstudio/releases/2022/release-notes-v17.14#17.14.39",
+    "resolvedInstallationPath": "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools",
+    "thirdPartyNotices": "https://go.microsoft.com/fwlink/?LinkId=661288",
+    "updateDate": "2026-09-01T02:36:02.071047Z",
+    "catalog": {
+      "buildBranch": "d17.14",
+      "buildVersion": "17.14.37614.0",
+      "id": "VisualStudio/17.14.39+37614.0.-august.2026-",
+      "localBuild": "build-lab",
+      "manifestName": "VisualStudio",
+      "manifestType": "installer",
+      "productDisplayVersion": "17.14.39 (August 2026)",
+      "productLine": "Dev17",
+      "productLineVersion": "2022",
+      "productMilestone": "RTW",
+      "productMilestoneIsPreRelease": "False",
+      "productName": "Visual Studio",
+      "productPatchVersion": "39",
+      "productPreReleaseMilestoneSuffix": "1.0",
+      "productReleaseNameSuffix": "(August 2026)",
+      "productSemanticVersion": "17.14.39+37614.0.-august.2026-",
+      "requiredEngineVersion": "3.14.2094.42856"
+    },
+    "properties": {
+      "campaignId": "",
+      "channelManifestId": "VisualStudio.17.Release/17.14.39+37614.0.-august.2026-",
+      "includeRecommended": "0",
+      "nickname": "",
+      "setupEngineFilePath": "C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\setup.exe"
+    }
+  }
+]
+Default host: x86_64-pc-windows-msvc
+rustup home:  C:\Users\we\.rustup
+
+installed toolchains
+--------------------
+stable-x86_64-pc-windows-msvc (active, default)
+
+active toolchain
+----------------
+name: stable-x86_64-pc-windows-msvc
+active because: it's the default toolchain
+installed targets:
+  x86_64-pc-windows-msvc
+C:\Users\we\BioLiteQA-Tauri\prepare022\desktop-tauri\scripts
+C:\Users\we\BioLiteQA-Tauri\prepare022\desktop-tauri\sidecar
+C:\Users\we\BioLiteQA-Tauri\prepare022\desktop-tauri\src-tauri
+C:\Users\we\BioLiteQA-Tauri\prepare022\desktop-tauri\ui
+C:\Users\we\BioLiteQA-Tauri\prepare022\desktop-tauri\updater
+C:\Users\we\BioLiteQA-Tauri\prepare022\desktop-tauri\windows
+C:\Users\we\BioLiteQA-Tauri\runtime020\bin\win32\axel.exe
+C:\Users\we\BioLiteQA-Tauri\runtime020\bin\win32\msys-2.0.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\bin\win32\msys-crypto-3.dll
+C:\Users\we\BioLiteQA-Tauri\runtime020\bin\win32\msys-ssl-3.dll
+C:\Users\we\AppData\Local\Programs\BioDownloader
+C:\Users\we\AppData\Local\Programs\CD Projekt Red
+C:\Users\we\AppData\Local\Programs\Common
+C:\Users\we\AppData\Local\Programs\Microsoft VS Code
+C:\Users\we\AppData\Local\Programs\Soda Music
+C:\Users\we\AppData\Local\Programs\xianyu-seller-im
+
+[exit code: 1]

@@ -1,0 +1,13 @@
+{
+  "wanted": {
+    "renderer": "ecde16d2c5183d07f2d32ee036153b65115c045cb08fd1e747696d0da5b44899",
+    "index": "3c65beb36614c867abb99ae6524a20c0830da8cf29b8aca81dae366a17a73f66"
+  },
+  "matches": [
+    {
+      "kind": "renderer",
+      "path": "/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/desktop-tauri/src-tauri/target/release/build/biodownloader-lite/d2ec1c159d6bf9bc/out/tauri-codegen-assets/5110c5351d9ad6aff28d73290eb8c06051619ed8bfcda7319420650a0095fb01.js",
+      "sha256": "ecde16d2c5183d07f2d32ee036153b65115c045cb08fd1e747696d0da5b44899"
+    }
+  ]
+}

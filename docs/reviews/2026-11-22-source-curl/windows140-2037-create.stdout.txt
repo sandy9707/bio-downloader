@@ -1,0 +1,8 @@
+
+FullName                                                                               
+--------                                                                               
+C:\Users\we\AppData\Local\Temp\biodl-curl-20261122-2037-8f5c2a\src\main\native-transfer
+C:\Users\we\AppData\Local\Temp\biodl-curl-20261122-2037-8f5c2a\tests                   
+C:\Users\we\AppData\Local\Temp\biodl-curl-20261122-2037-8f5c2a\tmp                     
+
+

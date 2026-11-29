@@ -1,0 +1,4 @@
+PASS_FAILED_RETRY_PAUSE_RESUME single terminal-token old failure retired; forged/replayed capabilities rejected
+PASS_FAILED_RETRY_PAUSE_RESUME single nested-old-proof old failure retired; forged/replayed capabilities rejected
+PASS_FAILED_RETRY_PAUSE_RESUME batch terminal-token old failure retired; forged/replayed capabilities rejected
+PASS_FAILED_RETRY_PAUSE_RESUME batch nested-old-proof old failure retired; forged/replayed capabilities rejected

@@ -1,0 +1,199 @@
+AXApplication|BioDownloader Lite||
+AXWindow|BioDownloader Lite||
+AXGroup|||
+AXGroup|||
+AXScrollArea|||
+AXWebArea||BioDownloader Lite - 生信数据直连下载器|
+AXImage||Logo|
+AXStaticText|||BioDownloader 
+AXStaticText|||Lite
+AXStaticText|||v0.2.3
+AXStaticText|||下载中心
+AXStaticText|||传输列表
+AXButton|会员商店||
+AXButton|我的||
+AXStaticText|||扩展插件
+AXStaticText|||设置
+AXStaticText|||实时总速度
+AXStaticText|||0 B/s
+AXButton|🌙 夜间模式||
+AXGroup|||
+AXStaticText|||下载中心
+AXButton|使用指引||
+AXButton|🚀 测速||
+AXButton|BioProject||
+AXButton|SRA||
+AXButton|EBI||
+AXButton|GEO||
+AXButton|直链下载||
+AXButton|其他数据源||
+AXStaticText|||请输入直接下载链接 (多项使用换行分隔)
+AXStaticText|||请输入直接下载链接 (多项使用换行分隔)
+AXTextArea|||
+AXGroup|||
+AXGroup|||
+AXStaticText|||每行一个完整 HTTP(S) 下载链接
+AXStaticText|||下载目标位置
+AXStaticText|||下载目标位置
+AXTextField|||/Volumes/lev/users/lev/Downloads
+AXGroup|||
+AXButton|选择文件夹||
+AXButton|检验下载大小||
+AXButton|开始下载所选 0 个文件 · 0 Bytes||
+AXStaticText|||文件队列
+AXStaticText|||已选 0 / 0 · 0 Bytes
+AXGroup||待下载文件队列|
+AXGroup|||
+AXStaticText|||📁
+AXGroup|||
+AXStaticText|||每行一个完整 HTTP(S) 下载链接，点击“检验下载大小”后生成下载队列
+AXButton|||
+AXButton|||
+AXGroup|||
+AXGroup|||
+AXButton|||
+AXStaticText|||BioDownloader Lite
+AXSheet||open|
+AXSplitGroup|||
+AXScrollArea|||
+AXOutline||sidebar|
+AXRow|||
+AXCell|||
+AXStaticText|||Favorites
+AXRow|||
+AXCell|||
+AXStaticText|||Applications
+AXImage|||
+AXRow|||
+AXCell|||
+AXStaticText|||待完成任务
+AXImage||move|
+AXRow|||
+AXCell|||
+AXStaticText|||personal_project
+AXImage||move|
+AXRow|||
+AXCell|||
+AXStaticText|||专项任务_vfxg
+AXImage||move|
+AXRow|||
+AXCell|||
+AXStaticText|||Documents
+AXImage|||
+AXRow|||
+AXCell|||
+AXStaticText|||Downloads
+AXImage||Arrow Down Circle|
+AXRow|||
+AXCell|||
+AXStaticText|||ResilioSync
+AXImage||move|
+AXRow|||
+AXCell|||
+AXStaticText|||32dav
+AXImage||move|
+AXRow|||
+AXCell|||
+AXStaticText|||Nutstore
+AXImage||move|
+AXRow|||
+AXCell|||
+AXStaticText|||iCloud
+AXRow|||
+AXCell|||
+AXStaticText|||iCloud Drive
+AXImage||iCloud|
+AXRow|||
+AXCell|||
+AXStaticText|||Locations
+AXRow|||
+AXCell|||
+AXStaticText|||lev
+AXImage|||
+AXRow|||
+AXCell|||
+AXStaticText|||Macintosh HD
+AXImage|||
+AXRow|||
+AXCell|||
+AXStaticText|||Google Drive
+AXImage|||
+AXRow|||
+AXCell|||
+AXStaticText|||DX4600-6022
+AXImage||Mac|
+AXRow|||
+AXCell|||
+AXStaticText|||Network
+AXImage|||
+AXRow|||
+AXCell|||
+AXStaticText|||Tags
+AXRow|||
+AXCell|||
+AXStaticText|||Purple
+AXImage|||
+AXRow|||
+AXCell|||
+AXStaticText|||Blue
+AXImage|||
+AXRow|||
+AXCell|||
+AXStaticText|||工作
+AXImage|||
+AXRow|||
+AXCell|||
+AXStaticText|||个人
+AXImage|||
+AXRow|||
+AXCell|||
+AXStaticText|||重要
+AXImage|||
+AXRow|||
+AXCell|||
+AXStaticText|||Red
+AXImage|||
+AXRow|||
+AXCell|||
+AXStaticText|||All Tags…
+AXImage|||
+AXColumn|||
+AXScrollBar|||
+AXValueIndicator|||
+AXButton|||
+AXButton|||
+AXButton|||
+AXButton|||
+AXSplitter|||
+AXSplitGroup|||
+AXBrowser||column view|
+AXScrollArea|||
+AXScrollArea|||
+AXScrollArea|||
+AXScrollArea|||
+AXScrollArea|||
+AXScrollArea|||
+AXScrollBar|||
+AXValueIndicator|||
+AXButton|||
+AXButton|||
+AXButton|||
+AXButton|||
+AXGroup|||
+AXButton||back|
+AXButton||forward|
+AXMenuButton||column view|
+AXMenuButton|||
+AXPopUpButton|Where:||WPS
+AXTextField|||
+AXButton||search|
+AXButton|New Folder||
+AXButton|Cancel||
+AXButton|Open||
+AXSheet|||
+AXStaticText|||
+AXButton||Close|
+AXTextField|||http://127.0.0.1:52109/qa-transfer.bin
+AXScrollArea|||
+AXTable|||
+AXColumn|||

@@ -1,0 +1,5 @@
+DELIVERY_CLEANUP_RETRY_BLOCKED_OK
+ReferenceError: currentQueue is not defined
+    at allocateTransferId (evalmachine.<anonymous>:112:52)
+    at Object.retryFailedDownload (evalmachine.<anonymous>:171:19)
+    at /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-transfer-resume.js:40:19

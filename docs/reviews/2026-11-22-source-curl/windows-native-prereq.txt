@@ -1,0 +1,25 @@
+C:\inetpub
+C:\leidian
+C:\PerfLogs
+C:\Program Files
+C:\Program Files (x86)
+C:\Users
+C:\wechat-ci
+C:\Windows
+C:\XboxGames
+C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207
+.bin
+@tauri-apps
+C:\Users\we\AppData\Local\Microsoft\WindowsApps\PythonSoftwareFoundation.PythonManager_qbz5n2kfra8p0
+C:\Users\we\AppData\Local\Microsoft\WindowsApps\python.exe
+C:\Users\we\AppData\Local\Microsoft\WindowsApps\python3.exe
+C:\Users\we\AppData\Local\Microsoft\WindowsApps\pythonw.exe
+C:\Users\we\.cargo\registry\cache
+C:\Users\we\.cargo\registry\index
+C:\Users\we\.cargo\registry\src
+C:\Users\we\.cargo\registry\CACHEDIR.TAG
+NODE 10228 C:\Users\we\nodejs\node.exe C:\Users\we\nodejs\node_modules\pm2\lib\Daemon.js
+NODE 7752 C:\Users\we\nodejs\node.exe C:\Users\we\nodejs\node_modules\pm2\lib\Daemon.js
+NODE 10544 C:\Users\we\nodejs\node.exe C:\Users\we\nodejs\node_modules\@cloudcli-ai\cloudcli\dist-server\server\index.js
+
+[exit code: 0]

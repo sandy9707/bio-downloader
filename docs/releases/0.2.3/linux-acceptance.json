@@ -1,0 +1,410 @@
+{
+  "schema": 1,
+  "version": "0.2.3",
+  "platform": "linux-amd64",
+  "checkedAt": "2026-11-21T00:57:32.262309+00:00",
+  "result": "PASS_WITH_KNOWN_PROVIDER_STOP_GAP",
+  "publicReleaseOwner": "parent release session",
+  "artifact": {
+    "filename": "biodownloader-lite_0.2.3_amd64.deb",
+    "bytes": 40468524,
+    "sha256": "93cc13949eb8feb123bde59b5979c40c3abb2efb9a4fb86eb64227bdf0321241",
+    "stagingMarkerFormat": "lowercase SHA-256 followed by one LF"
+  },
+  "source": {
+    "frozenRuntimeSha256": "f4cc7c2340d96bf7c0c82e1ca2169c7457d2d352266fbacbcc41e8fb6da535a7",
+    "manifestSha256": "3d06e8876a9f87f71737ac6f9719c7bdc6e656b5b16a6b4591bc352d313e4450",
+    "verifiedLinuxFilesBeforeBuild": 125,
+    "verifiedInDeb": 125,
+    "verifiedInDpkgInstall": 125,
+    "frozenAt": "2026-11-21T00:10:47.236318+00:00"
+  },
+  "build": {
+    "host": "Debian GNU/Linux 13 (trixie) amd64, kernel 6.18.15",
+    "builderUid": 1100,
+    "python": "3.10.20",
+    "dpkg": "1.22.22",
+    "mode": "user-owned native build, root-owned DEB payload",
+    "packageFileEntries": 2192,
+    "identicalPreviewEntries": 2139,
+    "verifiedPreviewSha256": "24ec85d7c80041782b7c4dbbdd61f279988f5c08e88789e6150c46c0edfe8f53",
+    "reusedProductionDependencyEntries": 2019,
+    "node": {
+      "version": "v20.18.3",
+      "sha256": "a4ef99faf92fc9bab14b212dbb18cb6f25bbc1892768bf1eee6ef9c7742a338c"
+    },
+    "axel": {
+      "version": "2.17.11",
+      "sha256": "38ac4041c4f5f6b033d601251bdef39bee6a92926a54304ce9645ffacfd79df0"
+    },
+    "aria2": {
+      "version": "1.37.0",
+      "upstream": "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0.tar.gz",
+      "upstreamSourceSha256": "8e7021c6d5e8f8240c9cc19482e0c8589540836747744724d86bf8af5a21f0e8",
+      "bootstrapMinirootfsSha256": "56e2810205c17a5dff78cdd7b2c2af4ccdef16f18d765d5bb0f527438b136676",
+      "configure": "./configure --disable-dependency-tracking --with-libssh2 --with-gnutls --without-openssl --without-libxml2 --with-libexpat --disable-nls --without-libgmp --without-libnettle CXXFLAGS=-O2",
+      "compile": "make -j4 CXXFLAGS=\"-O2 -save-temps=obj\" && strip src/aria2c",
+      "privateMuslElfCount": 22,
+      "alpinePackageOrigins": 20,
+      "filesVerified": 40,
+      "portableManifestSha256": "a619b3b996daf46e4eea2d21db7945edae30de93f1c53044735a21abfdabf646",
+      "strippedBinarySha256": "db49f3498a71ae25cfea9787de34da0497ca24b9068244af9c188be33360f95f",
+      "featuresVerified": [
+        "HTTPS",
+        "SFTP"
+      ],
+      "sftpTest": "feature probe (libssh2); no live SFTP endpoint"
+    },
+    "control": "Package: biodownloader-lite\nVersion: 0.2.3\nArchitecture: amd64\nMaintainer: BioDownloader Lite\nDepends: bash, libc6 (>= 2.34), libstdc++6, libgcc-s1, ca-certificates, curl, libssl3, zlib1g\nDescription: BioDownloader Lite standalone Web and CLI client\n",
+    "builderScriptSha256": "3dfd1cadd667d21e070c7d81f4311aab753345f6949b6a12be96897f77ead336"
+  },
+  "withdrawnArtifact": {
+    "sha256": "fd35fb59b51235556638e6292b8b9532819952f0f53b3efd9a0fd3e19cd312f7",
+    "bytes": 32818112,
+    "reason": "Cached libxml2 needed missing libicuuc.so.74 on Debian 13. Cached libaria2 also required GLIBC_2.38 and GLIBCXX_3.4.32. The app could select a host binary, masking the defect.",
+    "replacement": "Packaged upstream aria2 with private musl loader and libraries under its own directory."
+  },
+  "upgrades": {
+    "registeredPreviewToStable": {
+      "baselinePackageSha256": "24ec85d7c80041782b7c4dbbdd61f279988f5c08e88789e6150c46c0edfe8f53",
+      "baselineVersion": "0.2.3-preview.1",
+      "fromRegistrationOrPackageVersion": "install ok installed 0.2.3~preview.1",
+      "toRegistrationOrPackageVersion": "install ok installed 0.2.3",
+      "webAndCliVersionAfter": "0.2.3",
+      "historyRevisionRetained": true,
+      "tasksBefore": 1,
+      "tasksAfter": 1,
+      "originalIndex": 230023,
+      "name": "linux-023-upgrade-fixture.bin",
+      "status": "completed",
+      "bytes": 1048576,
+      "localFileSha256": "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83",
+      "baselineAria2Source": "system",
+      "finalAria2Source": "bundled"
+    },
+    "extractionOverlayOriginalStableToStable": {
+      "baselinePackageSha256": "40afc0f3bc5a9eb2edec638feb27c16baed119523d5b43e7796ad7e4ce98db0a",
+      "baselineVersion": "0.2.2",
+      "fromRegistrationOrPackageVersion": "0.2.2",
+      "toRegistrationOrPackageVersion": "0.2.3",
+      "webAndCliVersionAfter": "0.2.3",
+      "historyRevisionRetained": true,
+      "tasksBefore": 1,
+      "tasksAfter": 1,
+      "originalIndex": 230023,
+      "name": "linux-023-upgrade-fixture.bin",
+      "status": "completed",
+      "bytes": 1048576,
+      "localFileSha256": "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83",
+      "baselineAria2Source": "system",
+      "finalAria2Source": "bundled"
+    },
+    "originalPackageDpkgError": "corrupted filesystem tarfile in package archive: unsupported PAX tar header type 'x'"
+  },
+  "compatibility": {
+    "execution": "Native amd64, PRoot 5.5.0, official Ubuntu and Debian image userlands on shared Debian 13 kernel 6.18.15. Each image received the exact final DEB via dpkg-deb -x.",
+    "prootRunnerSha256": "db185300a9daabbce86aca7632d8c7fdc4249f6f153171954013b70c5f491ec0",
+    "bookwormAddedRuntimeDependency": {
+      "filename": "libssl3_3.0.22-1~deb12u2_amd64.deb",
+      "sha256": "cb4784740daa9b3b0eaea2b444bbefa686794afbbf3d678d238c1fd9875f2efd",
+      "method": "Debian signed repository, privately extracted"
+    },
+    "results": [
+      {
+        "image": {
+          "manifest": "b682e31336cc8e0a73ed91ab32b7a95e32591c5ff09994490a20accf9b3600f9",
+          "layer": "ba082564e6605eeb2e1abc91a762985d2e8afea393433de08e798c1eee36d028",
+          "bytes": 30069815
+        },
+        "distribution": "Ubuntu 22.04.5 LTS",
+        "glibc": "2.35",
+        "kernel": "6.18.15",
+        "cliVersion": "0.2.3",
+        "webVersion": "0.2.3",
+        "node": "v20.18.3",
+        "systemAria2": false,
+        "systemAxel": false,
+        "plugins": {
+          "axel": {
+            "source": "bundled",
+            "version": "2.17.11",
+            "path": "/tmp/biodl-distro-cSDqOE/bin/axel",
+            "usable": true
+          },
+          "aria2": {
+            "source": "bundled",
+            "version": "1.37.0",
+            "path": "/opt/bio-downloader-lite/bin/linux/aria2/aria2c",
+            "usable": true
+          }
+        },
+        "transfers": {
+          "aria2": {
+            "bytes": 1048576,
+            "sha256": "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83"
+          },
+          "axel": {
+            "bytes": 1048576,
+            "sha256": "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83"
+          }
+        },
+        "completedTasks": 2,
+        "loopbackRequests": 6,
+        "aria2LoopbackHttps": {
+          "privateTestCaRequired": true,
+          "defaultUntrustedExitCode": 1,
+          "protocol": "TLSv1.3",
+          "bytes": 1048576,
+          "sha256": "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83"
+        }
+      },
+      {
+        "image": {
+          "manifest": "c67e92c8099ba22853ab4cfda7cfb494d253d6012ca82dee98ba8976772af018",
+          "layer": "dd051e1b8c92ff101fa3071ab97ea4924885942f15644e01c3dc095764e863e3",
+          "bytes": 28247982
+        },
+        "distribution": "Debian GNU/Linux 12 (bookworm)",
+        "glibc": "2.36",
+        "kernel": "6.18.15",
+        "cliVersion": "0.2.3",
+        "webVersion": "0.2.3",
+        "node": "v20.18.3",
+        "systemAria2": false,
+        "systemAxel": false,
+        "plugins": {
+          "axel": {
+            "source": "bundled",
+            "version": "2.17.11",
+            "path": "/tmp/biodl-distro-ZNshTH/bin/axel",
+            "usable": true
+          },
+          "aria2": {
+            "source": "bundled",
+            "version": "1.37.0",
+            "path": "/opt/bio-downloader-lite/bin/linux/aria2/aria2c",
+            "usable": true
+          }
+        },
+        "transfers": {
+          "aria2": {
+            "bytes": 1048576,
+            "sha256": "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83"
+          },
+          "axel": {
+            "bytes": 1048576,
+            "sha256": "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83"
+          }
+        },
+        "completedTasks": 2,
+        "loopbackRequests": 6,
+        "aria2LoopbackHttps": {
+          "privateTestCaRequired": true,
+          "defaultUntrustedExitCode": 1,
+          "protocol": "TLSv1.3",
+          "bytes": 1048576,
+          "sha256": "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83"
+        }
+      }
+    ]
+  },
+  "installedProjectReplay": {
+    "method": "Local installed Web IPC and served bridge/renderer button handlers with a small DOM in Node VM. HTTP metadata adapter serves recorded or synthetic fixtures.",
+    "network": "loopback only",
+    "results": {
+      "hra": {
+        "access": "open",
+        "runs": 22,
+        "files": 44,
+        "pages": 6,
+        "publicRowsWithChecksums": 44,
+        "exactBytes": 1096952434885,
+        "queueCounts": {
+          "auto": 44,
+          "https": 44,
+          "ftp": 23
+        },
+        "partial": true
+      },
+      "controlled": {
+        "access": "controlled",
+        "files": 0,
+        "queued": 0,
+        "requestCount": 1,
+        "applicationUrl": "https://ngdc.cncb.ac.cn/gsa-human/request/HRA014809"
+      },
+      "crr": {
+        "run": "CRR077958",
+        "project": "CRA002032",
+        "files": 1,
+        "file": {
+          "name": "CRR077958.fastq.gz",
+          "size": 123301059,
+          "md5": "bba9ba189c3846fb0aa93e99b863a97b",
+          "source": "cncb",
+          "url": "https://download.cncb.ac.cn/gsa/CRA002032/CRR077958/CRR077958.fastq.gz"
+        }
+      },
+      "study": {
+        "study": "SRP318499",
+        "projects": [
+          "PRJNA727404"
+        ],
+        "runs": [
+          "SRR14424777",
+          "SRR14424778",
+          "SRR14424779",
+          "SRR14424780",
+          "SRR14424781",
+          "SRR14424782",
+          "SRR14424783",
+          "SRR14424784"
+        ],
+        "queued": 8,
+        "queueSource": "aws",
+        "sizes": "4096-byte synthetic HEADs; metadata test only"
+      },
+      "qtrans": {
+        "clientAbsent": "no-client",
+        "executableWithWrongSha256": "no-client",
+        "eligibleExactCRR": true,
+        "clientBundled": false
+      },
+      "requestTotals": {
+        "providerFixture": 73,
+        "loopbackIpc": 17,
+        "externalSocketAttempts": 0
+      }
+    },
+    "hraMissingFtpEvidence": "21 additional second-read FTP URLs lack matching file evidence in this recorded input. The first Run has a real detail page.",
+    "crrWorkbook": "Recorded public byte count and MD5 applied to the synthetic one-run workbook for the renderer test. Shared fixture unchanged."
+  },
+  "qtrans": {
+    "clientShipped": false,
+    "verifiedExternalLinuxX64_0_3_0_Sha256": "a5c3da0c790c7bf23da792be18b36b3bc6c20d6ca60c418df4f19758933f3f1f",
+    "officialClientRunInThisAcceptance": false,
+    "eligibility": "Default automatic route, exact official path, matching official MD5, positive listing size agreeing with known metadata, open access when applicable.",
+    "manualChoicePrecedence": [
+      "https",
+      "ftp",
+      "engine"
+    ],
+    "absentOrWrongHash": {
+      "clientAbsent": "no-client",
+      "executableWithWrongSha256": "no-client",
+      "eligibleExactCRR": true,
+      "clientBundled": false
+    },
+    "unitTestsPassed": 5,
+    "actualInstalledQueueSyntheticClient": "PASS real Lite queue with synthetic CLI and loopback: success and persisted engine, listing miss, corrupt data recovery, pause/resume, cancel, explicit choice, missing client, existing file, HRA HTTPS/FTP, HRA access revocation."
+  },
+  "installedSharedReplays": {
+    "project": "PASS lite: R2 FTP mismatch, controlled access, exact Study, foreign Study, missing Run",
+    "crrPassed": 8,
+    "route": "PASS lite | CRR077958.fastq.gz | exact object, missing/mismatched object, manual protocol and engine",
+    "transfer": {
+      "outcome": "PASS",
+      "testedAt": "2026-11-21T00:48:29.265Z",
+      "checks": [
+        "fileProtection",
+        "repairRange",
+        "finalVerification",
+        "sourcePolicy",
+        "projectAdoption",
+        "hraAccess",
+        "pendingQueue",
+        "restore",
+        "resume",
+        "engine"
+      ],
+      "sourcePolicy": {
+        "status": "module-absent",
+        "path": "shared/project-source-policy.js"
+      },
+      "fixtureSha256": "16fda40061adc5130861f0be564968608eacf4ad4a8fbf7f407dfd9100f1cea1",
+      "loadedModuleAndRendererHashes": 17
+    },
+    "providerStopExtra": {
+      "outcome": "REGRESSION",
+      "passed": 0,
+      "scenarios": 7,
+      "issues": {
+        "project-challenge": [
+          "requested-after-denial",
+          "missing-terminal-status",
+          "missing-official-page"
+        ],
+        "project-http-403": [
+          "missing-official-page",
+          "missing-retry-guidance"
+        ],
+        "project-http-429": [
+          "missing-official-page"
+        ],
+        "run-table-denial": [
+          "missing-terminal-status",
+          "access-still-granted",
+          "missing-retry-guidance"
+        ],
+        "run-detail-challenge": [
+          "requested-after-denial",
+          "missing-terminal-status",
+          "access-still-granted",
+          "missing-retry-guidance"
+        ],
+        "archive-challenge-after-published-file": [
+          "missing-terminal-status",
+          "access-still-granted",
+          "files-retained",
+          "missing-retry-guidance"
+        ],
+        "archive-http-403-after-published-file": [
+          "missing-terminal-status",
+          "access-still-granted",
+          "files-retained",
+          "missing-retry-guidance"
+        ]
+      }
+    }
+  },
+  "limitations": [
+    "Metadata-only replay for public accessions, no production dataset download.",
+    "Installed renderer handlers exercised in a VM and real loopback Web IPC; no graphical browser session.",
+    "Minimum distributions run on the shared host kernel. HTTPS uses a private test CA.",
+    "External official QTrans and live SFTP transfer were not exercised."
+  ],
+  "rawEvidenceRoot": "../../../.evidence/release-0.2.3/linux-qa",
+  "rawEvidenceSha256": {
+    "aria-configure.log": "087ea5f81c1534b01200ce055782654a6eedccb0958b74e8bcd2e60cc3eda0d8",
+    "aria2-manifest.json": "a619b3b996daf46e4eea2d21db7945edae30de93f1c53044735a21abfdabf646",
+    "crr.log": "a96bf1e57cf01e9f3e7966cdec3a7519f48f879ee50ebfe1a6ccf36ee7ccca14",
+    "debian.json": "bc92c6fe9244806d94866964eed25eeff1602228508cc786bd447b29d8c72a8e",
+    "distro-https.json": "970b07377807356d0ea11b982f58c829ce2f11e110690375035f058c803c9d8d",
+    "distro-roots.json": "c71315b9c8c640136e94cf1bb9e4a75c82d9752c93bcf1c1503322cf4c5d6a4e",
+    "dpkg-qa.json": "45f7eb247ab216668383204fbe53dc6f96bc06abe255dc21100a933700e8a003",
+    "extract-qa.json": "7811ff9dda239cb6761e9a2f052e8f74eb4209cd1b7429c7ecf15f1868488667",
+    "final-build.json": "ee61ce514447163acebd4c3075275eb94932c889728c0561f65f711191e41904",
+    "final-package-qa.json": "3c081ef9e97690e14b22532733f4dd3143e08b51157a84e2c487980b10b0685e",
+    "harness/build-final.sh": "5e5eceff1966fadfdd6fa412391aa2ee0a38af6a71837cf5433dc2e54271d000",
+    "harness/check-distro.cjs": "70e3f0dab9e077aca3af23fb1657c219181e1f87aa630534925f78c85b355eb3",
+    "harness/check-https.py": "2706f8c33958117e9e84dc50cdea80d365fce7fbdc50ca30315ff8b757fcd849",
+    "harness/check-install.py": "2dd405724a92945e821e37a57b13590b437747a282380adb3861d320a43d193b",
+    "harness/check-package.py": "ea5b78d3aae3c0e2f7ba047038463e3408d93c98579e0a2d2178f911f4c3c53d",
+    "harness/check-project.cjs": "b3c5827a99ce3121a2fbe402dab0f090647191e3332747ab1b3583c9d66f7fa2",
+    "harness/final-replays.sh": "eb2f6547b197fae85af1366536738fee13897dbdf18244127cd7f34aecd14e30",
+    "harness/pack-aria2.py": "2a1c136ed1a98cdc4c7553f39c80e14b868db9c454b9d745f1890d438551180a",
+    "original-dpkg-error.txt": "6af0fb071b2c4c64466ac2e68da005e9201eaeb8fbab2ef6aff576af4e7d3f22",
+    "project-bridge.log": "4ba8a6e1f8faf6ad0c7e71eb0f4e76b28ee382c2c1adc05725316f059b35bcf7",
+    "project-qa.json": "d56f12ea873a091d568cc3e94dd9858986d4aa250fa3d482bafefc781ee17104",
+    "project.log": "58f42d6ed1a0bfa849f484e19bdcced2180fa341b32c86b9f719d0b44c4a4558",
+    "provider-stop.json": "d8a1d84f2d93c9b70f277b9493e7cfcaff96118e6aaeb5865f025d75c44393e9",
+    "qa-project-metadata.tar.gz": "fc771798cc73b6028b71d5aa4770d1e94ae87f91b6778e48c477890af6b03907",
+    "qtrans-main.log": "e3861cd5a2665dd07fa3442649acf550d76f2b8842b9f567a38d8707b3a66661",
+    "qtrans-test.log": "35a38c040cd1b49abe503cdfc817610c785e3935f82d3c1f3b36fe25aeb059e1",
+    "route.log": "aaa76faf8aec43d3ed41da2b9606faa60d848c6921f824de796e958b5f94f773",
+    "sources.json": "b1d9c3ad5333e20dabe38a588404f769be070ab0ab6189f67d3869829af3fc70",
+    "summary.json": "0eb26891f27a58da2e4296840efc2d1117113a023b2812dbdd86dc6e7f33ce35",
+    "transfer.json": "ca9da5147bbf88f06f5c89269a6551f4d29ee5be51132d33d81503ad133ecca0",
+    "ubuntu.json": "22888c55f3898bd597237bf064bb43216437224aa4eeac25832bc3b8685134ce"
+  }
+}

@@ -1,0 +1,15 @@
+[Downloader] native, attempt 1: same.txt
+PASS same-size expected MD5 cannot accept WRONG; preserves original
+PASS same-size without evidence conflicts, no request or overwrite
+PASS matching expected MD5 skips without network even with deep check disabled
+[Downloader] native, attempt 1: slow.bin
+[Downloader] native, attempt 1: fast.bin
+[Downloader] native, attempt 1: queued.bin
+[Downloader] native, attempt 1: slow-replacement.bin
+Attempt 1 for slow.bin failed: Cancelled
+Attempt 1 for slow-replacement.bin failed: Cancelled
+[Downloader] native, attempt 1: after-cancel.bin
+PASS queued pause releases ID while sibling remains; old batch cannot cancel or clean replacement
+PASS verbatim scheduler old cancel/finish and late sender cannot affect replacement
+EXTERNAL_NETWORK_ATTEMPTS 0
+TEMP_CLEANED

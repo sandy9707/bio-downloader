@@ -1,0 +1,127 @@
+AXApplication|BioDownloader Lite||
+AXWindow|BioDownloader Lite||
+AXGroup|||
+AXGroup|||
+AXScrollArea|||
+AXWebArea||BioDownloader Lite - 生信数据直连下载器|
+AXImage||Logo|
+AXStaticText|||BioDownloader 
+AXStaticText|||Lite
+AXStaticText|||v0.2.3
+AXStaticText|||下载中心
+AXStaticText|||传输列表
+AXButton|会员商店||
+AXButton|我的||
+AXStaticText|||扩展插件
+AXStaticText|||设置
+AXStaticText|||实时总速度
+AXStaticText|||0 B/s
+AXButton|🌙 夜间模式||
+AXGroup|||
+AXStaticText|||扩展插件
+AXButton|使用指引||
+AXButton|🚀 测速||
+AXHeading|🧩 扩展插件生态||
+AXStaticText|||🧩 扩展插件生态
+AXGroup|||
+AXStaticText|||管理下载引擎与远程连接扩展组件，支持一键安装启用或指定本地程序路径。
+AXButton|🔄 重新检测||
+AXGroup|||
+AXStaticText|||选择主力下载器用于新任务。已有断点继续使用原内核；源站或磁盘不支持专属内核时，仅在尚未创建断点的情况下使用 aria2c 兼容下载。
+AXButton|按下载类型配置||
+AXStaticText|||Aria2c
+AXStaticText|||✅ 已就绪 (v1.37.0)
+AXGroup|||
+AXStaticText|||线上版本 1.37.0
+AXGroup|||
+AXStaticText|||用于 HTTP/HTTPS、EBI/NCBI、FTP/SFTP，支持多连接与断点续传。可在设置中按协议切换。
+AXGroup|||
+AXStaticText|||平台: darwin arm64
+AXStaticText|||来源: 软件内置
+AXStaticText|||路径: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-assessment-a-zx2jgrrv/profile/bin/aria2c
+AXTextField|||
+AXGroup|||
+AXButton|使用此路径||
+AXButton|当前主力下载器||
+AXButton|🔄 重新检测||
+AXStaticText|||BioDownloader 专属内核（可选）
+AXStaticText|||✅ 已就绪 (v0.2.3)
+AXGroup|||
+AXStaticText|||线上版本 0.2.3
+AXGroup|||
+AXStaticText|||分块下载、持久断点和相邻分块重叠核对。适用于支持 Range 与强 ETag 的 HTTP/HTTPS 文件。
+AXGroup|||
+AXStaticText|||平台: darwin arm64
+AXStaticText|||来源: 软件内置
+AXButton|设为主力下载器||
+AXStaticText|||Axel（可选引擎）
+AXStaticText|||✅ 已就绪 (v2.17.14)
+AXGroup|||
+AXStaticText|||线上版本 2.17.14
+AXGroup|||
+AXStaticText|||用于 HTTP/HTTPS 及旧 .st 断点续传。优先使用用户指定路径。
+AXGroup|||
+AXStaticText|||平台: darwin arm64
+AXStaticText|||来源: 软件内置
+AXStaticText|||路径: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-assessment-a-zx2jgrrv/profile/bin/axel
+AXTextField|||
+AXGroup|||
+AXButton|使用此路径||
+AXButton|设为主力下载器||
+AXButton|🔄 重新检测||
+AXStaticText|||curl（FTPS / 可选 FTP、SFTP）
+AXStaticText|||✅ 已就绪 (v8.7.1)
+AXGroup|||
+AXStaticText|||有更新 · 线上版本 8.23.0
+AXGroup|||
+AXStaticText|||使用系统安装的 curl，或指定支持相应协议的版本。
+AXGroup|||
+AXStaticText|||平台: darwin arm64
+AXStaticText|||来源: 系统 PATH
+AXStaticText|||路径: /usr/bin/curl
+AXTextField|||
+AXGroup|||
+AXButton|使用此路径||
+AXButton|🔄 重新检测||
+AXStaticText|||SSH 远程连接（连接 Linux Web）
+AXStaticText|||⭕ 未安装启用
+AXGroup|||
+AXStaticText|||线上版本 1.17.0
+AXGroup|||
+AXStaticText|||在本机安全打开服务器上的 BioDownloader 网页端，无需开放 43280 公网端口；使用普通 SSH 账号即可连接。
+AXGroup|||
+AXStaticText|||平台: darwin arm64
+AXButton|➕ 安装并启用扩展||
+AXGroup|||
+AXStaticText|||自行安装教程
+AXStaticText|||Windows / macOS / Linux 均可先尝试 Conda：
+AXGroup|||
+AXStaticText|||conda install -c conda-forge axel aria2
+AXStaticText|||macOS：
+AXGroup|||
+AXStaticText|||brew install axel aria2
+AXStaticText|||Debian / Ubuntu：
+AXGroup|||
+AXStaticText|||sudo apt install axel aria2
+AXStaticText|||CentOS / Rocky / AlmaLinux：
+AXGroup|||
+AXStaticText|||sudo yum install epel-release && sudo yum install axel aria2
+AXStaticText|||安装后点击“重新检测”。Windows 可执行 
+AXGroup|||
+AXStaticText|||where axel
+AXStaticText||| / 
+AXGroup|||
+AXStaticText|||where aria2c
+AXStaticText|||，macOS/Linux 可执行 
+AXGroup|||
+AXStaticText|||which axel
+AXStaticText||| / 
+AXGroup|||
+AXStaticText|||which aria2c
+AXStaticText|||，然后把输出的绝对路径填入对应插件。
+AXButton|||
+AXButton|||
+AXGroup|||
+AXGroup|||
+AXButton|||
+AXStaticText|||BioDownloader Lite

@@ -1,0 +1,95 @@
+{
+  "platform": "macOS arm64",
+  "installMethod": "two read-only DMGs, same isolated install directory",
+  "before": {
+    "version": "0.2.2",
+    "packagedRuntime": "v20.19.5",
+    "versionSource": "packaged sidecar RPC",
+    "historyApi": "desktop sidecar RPC",
+    "profile": "/private/tmp/biodl-release-023p1.HMkhpM/qa/mac/qa-profile",
+    "install": "/private/tmp/biodl-release-023p1.HMkhpM/qa/mac/installed/BioDownloader Lite.app/Contents/Resources/resources",
+    "revision": "7adcb928-a195-4297-93e9-101db5af93e5",
+    "task": {
+      "originalIndex": 23001,
+      "name": "QA023-preview-transfer.bin",
+      "status": "completed",
+      "bytes": 1048576,
+      "sha256": "b1659184ef98892a481d922a23de53fb7cab14ae99fd1b4fe83f61be2ae6a4fa"
+    },
+    "engine": "packaged aria2c / loopback",
+    "completed": 1,
+    "bundleVersion": "0.2.2",
+    "nativeWindow": {
+      "dashboard": true,
+      "historyVisible": true,
+      "process": 62461,
+      "window": "69884"
+    }
+  },
+  "after": {
+    "version": "0.2.3-preview.1",
+    "packagedRuntime": "v20.19.5",
+    "versionSource": "packaged sidecar RPC",
+    "historyApi": "desktop sidecar RPC",
+    "profile": "/private/tmp/biodl-release-023p1.HMkhpM/qa/mac/qa-profile",
+    "install": "/private/tmp/biodl-release-023p1.HMkhpM/qa/mac/installed/BioDownloader Lite.app/Contents/Resources/resources",
+    "revision": "7e124be6-6838-48f6-8823-8d5a3cd4b56b",
+    "task": {
+      "originalIndex": 23001,
+      "name": "QA023-preview-transfer.bin",
+      "status": "completed",
+      "bytes": 1048576,
+      "sha256": "b1659184ef98892a481d922a23de53fb7cab14ae99fd1b4fe83f61be2ae6a4fa"
+    },
+    "engine": "packaged aria2c / loopback",
+    "completed": 1,
+    "bundleVersion": "0.2.3-preview.1",
+    "nativeWindow": {
+      "dashboard": true,
+      "historyVisible": true,
+      "process": 62742,
+      "window": "69891",
+      "guide": {
+        "firstShown": true,
+        "skipped": true,
+        "reopened": true,
+        "stepTwo": true,
+        "stepThree": true
+      },
+      "publicQuery": {
+        "accession": "PRJNA175766",
+        "fieldSet": true,
+        "typedFieldExit": 0,
+        "observedField": "PRJNA175766",
+        "fieldAfter": [
+          "AXTextField|BioProject 查询||PRJNA175766"
+        ],
+        "firstTableMs": 1742,
+        "visibleRun": "SRR576096",
+        "visibleRows": 16,
+        "firstCheckedMs": 3285,
+        "finalStatus": [
+          "AXStaticText|||PRJNA175766 · CNCB / GSA 已校验 4 个 Run，可将选中项加入队列。",
+          "AXStaticText|||核验 2576 ms",
+          "AXStaticText|||核验 1579 ms",
+          "AXStaticText|||核验 1414 ms",
+          "AXStaticText|||核验 2563 ms",
+          "AXStaticText|||核验 3652 ms",
+          "AXStaticText|||已核 4 / 4 · 待核 0 可用 4 · 未获文件 0",
+          "AXStaticText|||已核 1 / 4 · 待核 3 可用 1 · 未获文件 0",
+          "AXStaticText|||已核 0 / 4 · 待核 4 可用 0 · 未获文件 0",
+          "AXStaticText|||核验 2576 ms",
+          "AXStaticText|||核验 1414 ms",
+          "AXStaticText|||核验 2563 ms",
+          "AXStaticText|||核验 3652 ms",
+          "AXStaticText|||已核 4 / 4 · 待核 0 可用 4 · 未获文件 0",
+          "AXStaticText|||核验 1579 ms",
+          "AXStaticText|||已核 1 / 4 · 待核 3 可用 1 · 未获文件 0"
+        ]
+      }
+    }
+  },
+  "updaterArchiveMatchesDmg": true,
+  "dailyBundleVersion": "0.2.2",
+  "codeSignature": "verified --deep --strict (ad-hoc)"
+}

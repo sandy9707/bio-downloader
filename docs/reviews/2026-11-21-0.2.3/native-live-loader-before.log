@@ -1,0 +1,15 @@
+保存传输记录失败: 传输记录已更新，请重新读取后再保存
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ 1795240877255
+- 99
+
+    at run (/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-native-history-recovery.js:30:76) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 1795240877255,
+  expected: 99,
+  operator: 'strictEqual',
+  diff: 'simple'
+}

@@ -1,0 +1,4 @@
+[Downloader] native, attempt 1: renamed.bin
+Binary is already executable: /usr/bin/curl
+SOURCE_CURL_LOOPBACK_OK {"bytes":5244503,"requests":4,"engine":"native","rangeTransport":"curl-range","md5":"6f3a8bf011a7019fbf83870b17b321ee","gzip":true}
+Cancelling all active downloads...

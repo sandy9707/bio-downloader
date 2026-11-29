@@ -1,43 +1,73 @@
 const fs = require('fs');
 const redact = text => text.replace(/(\w+:\/\/)[^\s/]*@/g, '$1[redacted]@').replace(/([?&](?:token|password|key|signature)=)[^&\s]+/gi, '$1[redacted]');
 const { spawn } = require('child_process');
-const { bioSource } = require('./bio-transfer-guard');
-const defaults = { http: 'aria2', bio: 'inherit', ftp: 'aria2', sftp: 'aria2', ftps: 'curl' };
-function migrateEngineSettings(settings = {}) {
-  return { ...settings, downloadEngineSchema: 2,
-    downloadEngines: { ...defaults, ...(settings.nativeDownloadEngines || settings.downloadEngines) } };
+const policy = require('../../shared/download-engine-policy');
+const { defaults, migrateEngineSettings, storeEngineSettings } = policy;
+// Bounded, no-follow regular-file inspection. Never read a FIFO/device or an
+// unbounded control file while selecting an engine; the worker validates bytes.
+function readLegacyBinding(filename) {
+  const record = filename + '.biodl.json';
+  let fd;
+  try {
+    const before = fs.lstatSync(record);
+    if (!before.isFile() || before.isSymbolicLink() || before.size > 1024 * 1024 || !fs.existsSync(filename)) return null;
+    fd = fs.openSync(record, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+    const opened = fs.fstatSync(fd);
+    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino || opened.size > 1024 * 1024) return null;
+    const buffer = Buffer.alloc(opened.size + 1);
+    let length = 0, count;
+    while (length < buffer.length && (count = fs.readSync(fd, buffer, length, buffer.length - length, length))) length += count;
+    if (length !== opened.size) return null;
+    const state = JSON.parse(buffer.subarray(0, length).toString('utf8'));
+    return ['aria2', 'axel'].includes(state?.engine) ? state.engine : null;
+  } catch (_) { return null; } finally { if (fd !== undefined) fs.closeSync(fd); }
 }
-// Keep old clients' settings readable if the user rolls back from the preview.
-function storeEngineSettings(settings) {
-  const engines = { ...defaults, ...settings.downloadEngines };
-  return { ...settings, nativeDownloadEngines: engines,
-    downloadEngines: { ...engines, http: engines.http === 'native' ? 'aria2' : engines.http,
-      bio: engines.bio === 'native' ? 'inherit' : engines.bio } };
+function checkpointEngine(filename) {
+  if (!filename) return null;
+  // lstat also detects dangling symlinks: an unsafe artifact must not silently
+  // disappear and permit a different engine to overwrite its target.
+  const exists = suffix => { try { fs.lstatSync(filename + suffix); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
+  const native = exists('.biodl-part') || exists('.biodl-journal');
+  if (native && ['.st', '.aria2', '.biodl.json'].some(exists)) throw new Error('同时存在不同内核的断点，已保留文件，请先核对来源');
+  if (exists('.st') && exists('.aria2')) throw new Error('同时存在两种下载器断点，已保留文件，请先核对断点来源');
+  if (native) return 'native';
+  if (exists('.st')) return 'axel';
+  if (exists('.aria2')) return 'aria2';
+  return readLegacyBinding(filename);
+}
+function resolveDownloadPlan(file, settings = {}, filename, options = {}) {
+  const diskEngine = checkpointEngine(filename);
+  // Trusted host-only argument, obtained from readJournalBinding (hash chain +
+  // URL identity), including a recovery journal stored in the isolated profile.
+  // Never accept this object directly from renderer/file/task metadata.
+  const binding = options.nativeBinding;
+  if (binding != null) {
+    const keys = ['engine', 'rangeTransport', 'sourceKey', 'size', 'etag', 'blockSize', 'transferId', 'recovery'];
+    if (typeof binding !== 'object' || Array.isArray(binding) || ![Object.prototype, null].includes(Object.getPrototypeOf(binding)) ||
+        Object.keys(binding).some(key => !keys.includes(key)) || binding.engine !== 'native' || !['axios', 'curl-range'].includes(binding.rangeTransport)) throw new Error('无效 native journal 绑定');
+    // Shape only: manifest provenance and matching recovery options remain the
+    // host/worker's responsibility. This is exactly the journal header contract.
+    const recovery = binding.recovery;
+    if (recovery != null && (typeof recovery !== 'object' || Array.isArray(recovery) || ![Object.prototype, null].includes(Object.getPrototypeOf(recovery)) ||
+        Object.keys(recovery).some(key => !['strategy', 'binding'].includes(key)) || recovery.strategy !== 'cncb-strong-etag-v1' || !/^[a-f0-9]{64}$/.test(recovery.binding || ''))) throw new Error('无效 native recovery 绑定');
+    if (diskEngine && diskEngine !== 'native') throw new Error('同时存在不同内核的断点，已保留文件，请先核对来源');
+  }
+  const engine = binding ? 'native' : diskEngine;
+  if (!engine) return policy.resolveDownloadPlan(file, settings);
+  let rangeTransport = null;
+  if (engine === 'native') {
+    let hasJournal;
+    if (filename) try { fs.lstatSync(filename + '.biodl-journal'); hasJournal = true; } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    if (hasJournal && !binding) { const e = new Error('native journal 需要已验证的绑定 (nativeBinding)'); e.code = 'NATIVE_BINDING_REQUIRED'; throw e; }
+    rangeTransport = binding?.rangeTransport || 'axios';
+  }
+  return { engine, rangeTransport, source: policy.classifySource(file.url), protocol: new URL(file.url).protocol.slice(0,-1), group: policy.protocolGroup(file.url),
+    selectedBy: 'checkpoint', reason: 'checkpoint', explicit: true, allowAutomaticRoute: false, connections: rangeTransport === 'curl-range' ? 4 : null };
 }
 function selectEngine(file, settings = {}, filename) {
-  const nativeState = filename && ['.biodl-part', '.biodl-journal'].some(suffix => fs.existsSync(filename + suffix));
-  if (nativeState) {
-    if (['.st', '.aria2', '.biodl.json'].some(suffix => fs.existsSync(filename + suffix))) throw new Error('同时存在不同内核的断点，已保留文件，请先核对来源');
-    return 'native';
-  }
-  if (filename && fs.existsSync(filename + '.st') && fs.existsSync(filename + '.aria2')) throw new Error('同时存在两种下载器断点，已保留文件，请先核对断点来源');
-  // Never interpret another engine's sparse file/control file as sequential data.
-  if (filename && fs.existsSync(filename + '.st')) return 'axel';
-  if (filename && fs.existsSync(filename + '.aria2')) return 'aria2';
-  if (filename) try {
-    const record = filename + '.biodl.json';
-    if (fs.existsSync(filename) && fs.statSync(record).size < 1024 * 1024) {
-      const state = JSON.parse(fs.readFileSync(record, 'utf8'));
-      if (state.engine === 'aria2' || state.engine === 'axel') return state.engine;
-    }
-  } catch (_) {}
-  const config = { ...defaults, ...settings.downloadEngines };
-  const protocol = new URL(file.url).protocol;
-  const group = ({ 'ftp:': 'ftp', 'sftp:': 'sftp', 'ftps:': 'ftps' }[protocol]) || (bioSource(file.url) ? 'bio' : 'http');
-  const engine = config[group] === 'inherit' ? config.http : config[group];
-  const choices = ['ftp', 'sftp'].includes(group) ? ['aria2', 'curl'] : group === 'ftps' ? ['curl'] : ['native', 'aria2', 'axel'];
-  if (!choices.includes(engine)) throw new Error('该协议不支持所选下载器，请在设置中调整下载引擎');
-  return engine;
+  // Legacy synchronous callers only need the engine. Full transport selection
+  // requires the async hash-chain reader's validated nativeBinding above.
+  return checkpointEngine(filename) || policy.resolveDownloadPlan(file, settings).engine;
 }
 // OpenSSL's provider is loaded dynamically and is not listed in PE imports.
 // Keep this runtime setting private to the aria2 child process.
@@ -85,7 +115,8 @@ function runAria({ binary, url, filename, threads, env, proxy = '', onProcess = 
           const match = /\[#\w+\s+(\d+)B\/(\d+)B\((?:\d+%|--%)\).*?DL:(\d+)B/.exec(line);
           if (match) {
             const receivedBytes = +match[1], totalBytes = +match[2], speedBps = +match[3];
-            progress = { receivedBytes, totalBytes, speedBps,
+            const cn = /\bCN:(\d+)\b/.exec(line);
+            progress = { receivedBytes, totalBytes, speedBps, activeConnections: cn ? Number(cn[1]) : null,
               percentage: totalBytes > 0 ? Math.min(100, Math.floor(receivedBytes * 1000 / totalBytes) / 10) : 0,
               speed: (speedBps / 1024).toFixed(1) + ' KB/s' };
           } else if (/error|failed|exception/i.test(line)) log(line + '\n');
@@ -98,4 +129,4 @@ function runAria({ binary, url, filename, threads, env, proxy = '', onProcess = 
     proc.once('close', code => code === 0 ? resolve() : reject(new Error('aria2c 退出码 ' + code + ': ' + tail.trim().slice(-400))));
   });
 }
-module.exports = { defaults, migrateEngineSettings, storeEngineSettings, selectEngine, ariaArgs, ariaEnvironment, ariaWorkingDirectory, runAria };
+module.exports = { ...policy, defaults, migrateEngineSettings, storeEngineSettings, resolveDownloadPlan, selectEngine, ariaArgs, ariaEnvironment, ariaWorkingDirectory, runAria };

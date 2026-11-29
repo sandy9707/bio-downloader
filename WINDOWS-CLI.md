@@ -1,5 +1,7 @@
 # Windows SSH 命令行（首次发布）
 
+> **Lite 重建说明（未发布）**：下文保留 Pro 历史证据，不是 Lite 安装教程，请勿据此登录或操作生产程序。Lite 只接受 `BIODL_LITE_DATA_DIR`；旧 `BIODL_DATA_DIR`／`BIODL_DESKTOP_DATA_DIR` 不生效，不迁移 Pro 数据。Windows 桌面默认 `%APPDATA%\bio-downloader-lite`，无头默认当前用户 `~/.bio-downloader-lite`。当前尚无通过 Windows 实机验收的 Lite 安装包。
+
 安装后，SSH 登录 Windows，在安装目录执行 `biodl.cmd`。无需额外安装 Node.js。
 PowerShell 可使用：
 

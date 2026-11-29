@@ -1,0 +1,46 @@
+AXApplication|BioDownloader Lite||
+AXWindow|BioDownloader Lite||
+AXGroup|||
+AXGroup|||
+AXScrollArea|||
+AXWebArea||BioDownloader Lite - 生信数据直连下载器|
+AXImage||Logo|
+AXStaticText|||BioDownloader 
+AXStaticText|||Lite
+AXStaticText|||v0.2.3
+AXStaticText|||下载中心
+AXStaticText|||传输列表
+AXButton|会员商店||
+AXButton|我的||
+AXStaticText|||扩展插件
+AXStaticText|||设置
+AXStaticText|||实时总速度
+AXStaticText|||0 B/s
+AXButton|🌙 夜间模式||
+AXGroup|||
+AXStaticText|||我的
+AXButton|使用指引||
+AXButton|🚀 测速||
+AXGroup||账户登录|
+AXHeading|账户登录||
+AXStaticText|||账户登录
+AXStaticText|||用户名 / UID
+AXStaticText|||用户名 / UID
+AXTextField|用户名 / UID||
+AXStaticText|||密码
+AXStaticText|||密码
+AXTextField|密码||
+AXButton|登录||
+AXGroup|||
+AXStaticText|||已有 BioDownloader Pro 账号可直接登录。两版共用账号，Lite 会员与 Pro 流量权益分别计算。
+AXButton|前往官网注册||
+AXGroup|||
+AXStaticText|||将在浏览器打开 biodown.ye.aimeals.cn 官方用户中心，请选择“注册”；注册后返回此处登录。
+AXGroup|||
+AXStaticText|||已退出账号。
+AXButton|||
+AXButton|||
+AXGroup|||
+AXGroup|||
+AXButton|||
+AXStaticText|||BioDownloader Lite

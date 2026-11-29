@@ -1,0 +1,14 @@
+{
+  "baseline": "0.2.0",
+  "upgraded": "0.2.1",
+  "officialTauriPlugin": "2.14.1",
+  "deepStrictSignature": "passed",
+  "sameVersion": "skipped",
+  "files": {
+    "latest.json": "06a28468e420dabacc75f029a1166de23e98119c9fadfd29a298349e8291c948",
+    "BioDownloader-Lite-Setup-0.2.1-x64.exe.sig": "5e8d05abac7eab0063464d72b33ba0ae765c21fa2ab213f5959a68c97e55ae48",
+    "BioDownloader-Lite-0.2.1-arm64.app.tar.gz": "e520d331a7832c6da22f4d4608c933fc76d50ec5fe6fd8da846fd8f4a66c4efb",
+    "BioDownloader-Lite-0.2.1-arm64.app.tar.gz.sig": "60964fcbd21cc3eab74a6de2ef505e45621faacd0bdb4fed1a682a07051a2a25",
+    "BioDownloader-Lite-Setup-0.2.1-x64.exe": "71315c5d3f69836779a58e0168cf3ac1e72320f95e07ba9ed695fa7b6e138686"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "version": "0.2.3-preview.1",
+  "date": "2026-11-20T04:05:48.346752+00:00",
+  "artifacts": {
+    "BioDownloader-Lite-0.2.3-preview.1-arm64.dmg": {
+      "official": "https://biodown.ye.aimeals.cn/downloads/lite/previews/0.2.3-preview.1/BioDownloader-Lite-0.2.3-preview.1-arm64.dmg",
+      "github": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3-preview.1/BioDownloader-Lite-0.2.3-preview.1-arm64.dmg",
+      "mirror": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3-preview.1/BioDownloader-Lite-0.2.3-preview.1-arm64.dmg",
+      "baidu": "https://pan.baidu.com/s/1UB9h_J8xT0lFwKGVbFgWyw?pwd=e161",
+      "bytes": 36695053,
+      "sha256": "656ee3b7685133d9ac52f5a908c961777de8fd853ab42d441ce89ea72f330de8",
+      "netdiskReadbackSha256": "656ee3b7685133d9ac52f5a908c961777de8fd853ab42d441ce89ea72f330de8",
+      "netdiskAnonymousFileListed": true
+    },
+    "BioDownloader-Lite-Setup-0.2.3-preview.1-x64.exe": {
+      "official": "https://biodown.ye.aimeals.cn/downloads/lite/previews/0.2.3-preview.1/BioDownloader-Lite-Setup-0.2.3-preview.1-x64.exe",
+      "github": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3-preview.1/BioDownloader-Lite-Setup-0.2.3-preview.1-x64.exe",
+      "mirror": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3-preview.1/BioDownloader-Lite-Setup-0.2.3-preview.1-x64.exe",
+      "baidu": "https://pan.baidu.com/s/17mmsY7jnn-kRfLOp7IyqAg?pwd=e161",
+      "bytes": 37797891,
+      "sha256": "5ce2a1f9929ac065ff8ba3d838bb7a5c18bbccc64db63c18e075a793d2e90861",
+      "netdiskReadbackSha256": "5ce2a1f9929ac065ff8ba3d838bb7a5c18bbccc64db63c18e075a793d2e90861",
+      "netdiskAnonymousFileListed": true
+    },
+    "biodownloader-lite_0.2.3-preview.1_amd64.deb": {
+      "official": "https://biodown.ye.aimeals.cn/downloads/lite/previews/0.2.3-preview.1/biodownloader-lite_0.2.3-preview.1_amd64.deb",
+      "github": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3-preview.1/biodownloader-lite_0.2.3-preview.1_amd64.deb",
+      "mirror": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3-preview.1/biodownloader-lite_0.2.3-preview.1_amd64.deb",
+      "baidu": "https://pan.baidu.com/s/13W3SCTWbFpK1FiyvfWsEKg?pwd=e161",
+      "bytes": 34412588,
+      "sha256": "24ec85d7c80041782b7c4dbbdd61f279988f5c08e88789e6150c46c0edfe8f53",
+      "netdiskReadbackSha256": "24ec85d7c80041782b7c4dbbdd61f279988f5c08e88789e6150c46c0edfe8f53",
+      "netdiskAnonymousFileListed": true
+    }
+  },
+  "github": "https://github.com/sandy9707/bio-downloader/releases/tag/lite-v0.2.3-preview.1",
+  "stable": {
+    "/downloads/lite/tauri/stable/latest.json": "f44b75f954a7d78cc82f0d4fc7c7d029d86ede1f45fbedac3602d884b974cfff",
+    "/download": "4c26fd12ee855edf06a9dd8761299f0ceeeb14edea30fef60c94ae57a47db294",
+    "/downloads/lite/download.html": "4c26fd12ee855edf06a9dd8761299f0ceeeb14edea30fef60c94ae57a47db294"
+  },
+  "checks": [
+    "官网、GitHub、镜像三端安装包完整 SHA-256",
+    "百度网盘回读安装包整件 SHA-256 和 MD5；未登录时通过公开提取码进入，页内文件名一致",
+    "正式下载页及正式更新清单与发布前摘要一致",
+    "预览通道清单与本地已验签清单一致"
+  ]
+}

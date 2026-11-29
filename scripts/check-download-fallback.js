@@ -2,13 +2,18 @@ const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const crypto = require('crypto');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'biodl-fallback-test-'));
-process.env.BIODL_DATA_DIR = path.join(temp, 'profile');
+process.env.BIODL_LITE_DATA_DIR = path.join(temp, 'profile');
+process.env.BIODL_HEADLESS = '1';
+process.env.BIODL_TEST_NETWORK_AUDIT = path.join(temp, 'forbidden-network.log');
+fs.writeFileSync(process.env.BIODL_TEST_NETWORK_AUDIT, '');
+require('./check-native-app'); // Guard only: rejects non-loopback DNS/HTTP/socket calls.
+const assertOffline = () => assert.equal(fs.readFileSync(process.env.BIODL_TEST_NETWORK_AUDIT, 'utf8'), '', 'Lite must not attempt production/account network access');
+
 // Shorten only the retry backoff; the actual bundled Axel and HTTP streams run normally.
 const originalTimeout = global.setTimeout;
 global.setTimeout = (fn, ms, ...args) => originalTimeout(fn, [4000, 8000, 16000].includes(ms) ? 10 : ms, ...args);
 const engine = require('../main');
-const axios = require('axios'), charges = [], events = [], requests = [];
-axios.post = async (_url, body) => { charges.push(body.bytes); return { data: { success: true } }; };
+const charges = [], events = [], requests = []; // Socket guard also catches account calls.
 engine.eventBus.on('download-status', event => events.push(event));
 const bytes = crypto.randomBytes(128 * 1024);
 let mode = 'fallback';
@@ -46,16 +51,16 @@ async function download(name) {
   assert.deepEqual(fs.readFileSync(path.join(dest, 'fresh.bin')), bytes);
   assert(requests.filter(r => !r.node).length >= 4, 'four attempts must reach source (Axel may also probe metadata)');
   assert.equal(requests.filter(r => r.node).length, 1, 'fallback must run after retry loop');
-  assert.deepEqual(charges, [bytes.length]);
+  assert.deepEqual(charges, []);
   mode = 'failure';
   const failed = await download('failed.bin');
   assert.equal(failed.status, 'failed');
   assert.doesNotMatch(failed.speed, /is not defined/);
   assert.match(failed.speed, /503/);
-  assert.equal(charges.length, 1);
+  assert.equal(charges.length, 0);
   mode = 'short';
   assert.equal((await download('short.bin')).status, 'failed');
-  assert.equal(charges.length, 1, 'truncated fallback must never complete or charge');
+  assert.equal(charges.length, 0, 'truncated fallback must never complete or charge');
   // Retrying an Axel partial must not delete .st or truncate already downloaded bytes.
   const partial = path.join(dest, 'partial.bin'), state = Buffer.alloc(26);
   state.writeUInt16LE(1); state.writeBigInt64LE(1000n, 2);
@@ -85,7 +90,7 @@ async function download(name) {
   assert.equal((await engine.callIpcHandler('resume-download', pausedIndex)).resumed, true);
   assert.equal((await paused).status, 'completed');
   assert.deepEqual(fs.readFileSync(path.join(dest, 'paused.bin')), bytes);
-  assert.equal(charges.length, 2);
+  assert.equal(charges.length, 0);
   for (const all of [false, true]) {
     const name = `cancel-${all}.bin`, cancelled = download(name), id = index;
     await waitForBytes(name);
@@ -94,12 +99,13 @@ async function download(name) {
     const retained = fs.readFileSync(path.join(dest, name));
     await sleep(100);
     assert.deepEqual(fs.readFileSync(path.join(dest, name)), retained, 'cancel must close the writer');
-    assert.equal(charges.length, 2);
+    assert.equal(charges.length, 0);
   }
-  console.log('下载失败回退通过：实际 Axel 三次失败后 Node 完整下载、503、截断、保留断点、暂停恢复、单个/全部取消与计费');
+  assertOffline();
+  console.log('下载失败回退通过：实际 Axel 三次失败后 Node 完整下载、503、截断、保留断点、暂停恢复、单个/全部取消与Lite零计费');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   await engine.callIpcHandler('cancel-download');
   server.close(); for (const socket of sockets) socket.destroy();
   global.setTimeout = originalTimeout;
-  fs.rmSync(temp, { recursive: true, force: true });
+  assert.equal(path.dirname(fs.realpathSync(temp)),fs.realpathSync(os.tmpdir()));assert(path.basename(temp).startsWith('biodl-fallback-test-'));fs.rmSync(temp, { recursive: true, force: true });
 });

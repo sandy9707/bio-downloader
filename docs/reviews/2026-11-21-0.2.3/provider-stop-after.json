@@ -1,0 +1,216 @@
+{
+  "schema": 1,
+  "target": "lite",
+  "testedAt": "2026-11-21T03:43:22.573Z",
+  "node": "v26.8.1",
+  "platform": "darwin",
+  "arch": "arm64",
+  "evidenceKind": "source-functions",
+  "fixtureSHA256": "16fda40061adc5130861f0be564968608eacf4ad4a8fbf7f407dfd9100f1cea1",
+  "scriptSHA256": "105dd2cd3f00096ac947d1aae4e5f2cc904149d68ea0fe04c0157cc5f0217daf",
+  "gitHead": "0d4fd439c10eb25b34a7b2f20c3d1ffa4a319c98",
+  "packageVersion": "0.2.3",
+  "packageJsonSHA256": "59a3b344e490822b84a8289d74251f9a82233af650ac7b8823f681ac9b626018",
+  "checks": [
+    {
+      "name": "project-challenge",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [],
+      "terminal": true,
+      "access": "unknown",
+      "runs": 0,
+      "files": 0,
+      "officialUrl": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991",
+      "retry": true,
+      "code": "HRA_VERIFICATION_REQUIRED",
+      "reason": "官网要求浏览器验证，本次自动查询已停止；请打开官方项目页核对，稍后重试",
+      "issues": []
+    },
+    {
+      "name": "project-http-403",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [],
+      "terminal": true,
+      "access": "unknown",
+      "runs": 0,
+      "files": 0,
+      "officialUrl": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991",
+      "retry": true,
+      "code": "HRA_DENIED",
+      "reason": "官网拒绝访问，本次自动查询已停止；请打开官方项目页核对，稍后重试",
+      "issues": []
+    },
+    {
+      "name": "project-http-429",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [],
+      "terminal": true,
+      "access": "unknown",
+      "runs": 0,
+      "files": 0,
+      "officialUrl": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991",
+      "retry": true,
+      "code": "HRA_RATE_LIMITED",
+      "reason": "官网限制查询或暂时不可用，本次自动查询已停止；请打开官方项目页核对，稍后重试",
+      "issues": []
+    },
+    {
+      "name": "run-table-denial",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        },
+        {
+          "step": "table",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/ajaxb/runinstudy?accession=HRA999991&pageNo=1&pageSize=20"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [],
+      "terminal": true,
+      "access": "unknown",
+      "runs": 0,
+      "files": 0,
+      "officialUrl": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991",
+      "retry": true,
+      "code": "HRA_DENIED",
+      "reason": "官网拒绝访问，本次自动查询已停止；请打开官方项目页核对，稍后重试",
+      "issues": []
+    },
+    {
+      "name": "run-detail-challenge",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        },
+        {
+          "step": "table",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/ajaxb/runinstudy?accession=HRA999991&pageNo=1&pageSize=20"
+        },
+        {
+          "step": "detail",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/runDetail/HRR999991"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [],
+      "terminal": true,
+      "access": "unknown",
+      "runs": 0,
+      "files": 0,
+      "officialUrl": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991",
+      "retry": true,
+      "code": "HRA_VERIFICATION_REQUIRED",
+      "reason": "官网要求浏览器验证，本次自动查询已停止；请打开官方项目页核对，稍后重试",
+      "issues": []
+    },
+    {
+      "name": "archive-challenge-after-published-file",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        },
+        {
+          "step": "table",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/ajaxb/runinstudy?accession=HRA999991&pageNo=1&pageSize=20"
+        },
+        {
+          "step": "detail",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/runDetail/HRR999991"
+        },
+        {
+          "step": "archive",
+          "method": "GET",
+          "url": "https://download.cncb.ac.cn/gsa-human/HRA999991/"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [],
+      "terminal": true,
+      "access": "unknown",
+      "runs": 0,
+      "files": 0,
+      "officialUrl": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991",
+      "retry": true,
+      "code": "HRA_VERIFICATION_REQUIRED",
+      "reason": "官网要求浏览器验证，本次自动查询已停止；请打开官方项目页核对，稍后重试",
+      "issues": []
+    },
+    {
+      "name": "archive-http-403-after-published-file",
+      "calls": [
+        {
+          "step": "project",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991"
+        },
+        {
+          "step": "table",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/ajaxb/runinstudy?accession=HRA999991&pageNo=1&pageSize=20"
+        },
+        {
+          "step": "detail",
+          "method": "GET",
+          "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/runDetail/HRR999991"
+        },
+        {
+          "step": "archive",
+          "method": "GET",
+          "url": "https://download.cncb.ac.cn/gsa-human/HRA999991/"
+        }
+      ],
+      "denialReached": true,
+      "afterDenial": [],
+      "terminal": true,
+      "access": "unknown",
+      "runs": 0,
+      "files": 0,
+      "officialUrl": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA999991",
+      "retry": true,
+      "code": "HRA_DENIED",
+      "reason": "官网拒绝访问，本次自动查询已停止；请打开官方项目页核对，稍后重试",
+      "issues": []
+    }
+  ],
+  "sourceSHA256": {
+    "src/main/cncb-source.js": "661c1ae8766f624a707aa6518585476724667cc13d12c7b1a52cfe45f2a6a6c2",
+    "src/main/cncb-xlsx.js": "2359808c124ff0982914d353ef0065372fb0247fd184bf107eb05461d36c0e7d",
+    "src/main/hra-project.js": "17ebfaf62b61b59c9e2bad0ddff9ca3ab6bacb9943bd6155e75ee0ed9dbfdd8b",
+    "src/main/http-size.js": "3f2452b9903c87bbc96178da8491e64110d88369fec97c3a0cf70cbcb457dfcc"
+  },
+  "passed": 7,
+  "outcome": "PASS"
+}

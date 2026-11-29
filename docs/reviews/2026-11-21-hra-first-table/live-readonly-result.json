@@ -1,0 +1,157 @@
+{
+  "startedAt": "2026-11-21T09:00:09.896Z",
+  "accession": "HRA006275",
+  "measurement": "Actual source API network timing, NOT native first-screen pixel/render timing",
+  "policy": {
+    "queryInvocations": 1,
+    "resolveFiles": "omitted (default false)",
+    "queryTotalTimeoutMs": 60000,
+    "probeTimeoutMs": 8000,
+    "enrichMetadata": "omitted (default false)",
+    "fileBodyDownloads": 0,
+    "authenticatedLogin": false,
+    "ftp": "Unmodified default ftpSize: anonymous control handshake and SIZE only, no RETR/data connection",
+    "retryByHarness": false
+  },
+  "requests": [
+    {
+      "sequence": 1,
+      "phase": "query",
+      "method": "GET",
+      "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA006275",
+      "startedOffsetMs": 5.2,
+      "status": 200,
+      "durationMs": 1626.06
+    },
+    {
+      "sequence": 2,
+      "phase": "query",
+      "method": "GET",
+      "url": "https://ngdc.cncb.ac.cn/gsa-human/ajaxb/runinstudy?accession=HRA006275&pageNo=1&pageSize=20",
+      "startedOffsetMs": 1667.01,
+      "status": 200,
+      "durationMs": 203.54
+    },
+    {
+      "sequence": 3,
+      "phase": "query",
+      "method": "GET",
+      "url": "https://ngdc.cncb.ac.cn/gsa-human/ajaxb/runinstudy?accession=HRA006275&pageNo=2&pageSize=20",
+      "startedOffsetMs": 1872.71,
+      "status": 200,
+      "durationMs": 152.2
+    },
+    {
+      "sequence": 4,
+      "phase": "query",
+      "method": "GET",
+      "url": "https://ngdc.cncb.ac.cn/gsa-human/ajaxb/runinstudy?accession=HRA006275&pageNo=3&pageSize=20",
+      "startedOffsetMs": 2065.41,
+      "status": 200,
+      "durationMs": 155.92
+    },
+    {
+      "sequence": 5,
+      "phase": "probe-https",
+      "method": "GET",
+      "url": "https://ngdc.cncb.ac.cn/gsa-human/browse/runDetail/HRR1476867",
+      "startedOffsetMs": 2225.44,
+      "status": 200,
+      "durationMs": 173.15
+    },
+    {
+      "sequence": 6,
+      "phase": "probe-https",
+      "method": "HEAD",
+      "url": "https://download.cncb.ac.cn/gsa-human/HRA006275/HRR1476867/HRR1476867_f1.fq.gz",
+      "startedOffsetMs": 2422.14,
+      "status": 200,
+      "durationMs": 1025.65
+    }
+  ],
+  "probeChecks": [
+    {
+      "protocol": "https",
+      "fileKey": "HRR1476867/HRR1476867_f1.fq.gz",
+      "timeoutMs": 8000,
+      "startedOffsetMs": 2223.83,
+      "results": [
+        {
+          "fileKey": "HRR1476867/HRR1476867_f1.fq.gz",
+          "protocol": "https",
+          "state": "available",
+          "availability": "available",
+          "responseMs": 1224,
+          "url": "https://download.cncb.ac.cn/gsa-human/HRA006275/HRR1476867/HRR1476867_f1.fq.gz",
+          "size": 16276644395
+        }
+      ],
+      "durationMs": 1226.94
+    },
+    {
+      "protocol": "ftp",
+      "fileKey": "HRR1476867/HRR1476867_f1.fq.gz",
+      "timeoutMs": 8000,
+      "startedOffsetMs": 3452.07,
+      "results": [
+        {
+          "fileKey": "HRR1476867/HRR1476867_f1.fq.gz",
+          "protocol": "ftp",
+          "state": "failed",
+          "availability": "failed",
+          "code": "HRA_PROBE_TIMEOUT",
+          "error": "来源核验超时",
+          "responseMs": 8005
+        }
+      ],
+      "durationMs": 8004.88
+    }
+  ],
+  "query": {
+    "state": "returned",
+    "durationMs": 2217.9,
+    "access": "open",
+    "files": 44,
+    "expectedFileCount": 44,
+    "metadataComplete": true,
+    "partial": false,
+    "warnings": [],
+    "firstFile": {
+      "run": "HRR1476867",
+      "name": "HRR1476867_f1.fq.gz",
+      "httpsUrl": null,
+      "ftpUrl": null,
+      "fileKey": "HRR1476867/HRR1476867_f1.fq.gz",
+      "candidateState": "unresolved",
+      "needsSourceResolution": true,
+      "candidateSources": {
+        "https": null,
+        "ftp": null
+      }
+    },
+    "requestCount": 4
+  },
+  "firstTableDataReadyMs": 2217.9,
+  "firstTablePixelMs": null,
+  "firstRunPublishedSources": [
+    {
+      "fileKey": "HRR1476867/HRR1476867_f1.fq.gz",
+      "httpsUrl": "https://download.cncb.ac.cn/gsa-human/HRA006275/HRR1476867/HRR1476867_f1.fq.gz",
+      "ftpUrl": "ftp://download.big.ac.cn/gsa-human/HRA006275/HRR1476867/HRR1476867_f1.fq.gz"
+    },
+    {
+      "fileKey": "HRR1476867/HRR1476867_r2.fq.gz",
+      "httpsUrl": "https://download.cncb.ac.cn/gsa-human/HRA006275/HRR1476867/HRR1476867_r2.fq.gz",
+      "ftpUrl": "ftp://download.big.ac.cn/gsa-human/HRA006275/HRR1476867/HRR1476867_r2.fq.gz"
+    }
+  ],
+  "finishedAt": "2026-11-21T09:00:21.394Z",
+  "totalDurationMs": 11498.05,
+  "counts": {
+    "axiosTransportCalls": 6,
+    "metadataTransportCalls": 5,
+    "httpsHeadCalls": 1,
+    "ftpCheckInvocations": 1
+  },
+  "ftpInstrumentation": "Default FTP implementation untouched; check invocation/result measured, individual control commands not independently counted. Do not equate FTP check invocation with SIZE sent."
+}

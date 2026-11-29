@@ -1,0 +1,20 @@
+[Downloader] aria2, attempt 1: slow.bin
+Successfully copied binary axel to user space
+Successfully copied binary aria2c to user space
+Binary is already executable: /private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-progress-history-GC5afZ/profile/bin/aria2c
+PAUSE_BYTES 32768 TOTAL 1048576 ENGINE aria2
+PASS pause preserves authoritative observed bytes on disk and readback
+[Downloader] aria2, attempt 1: unknown.bin
+Binary is already executable: /private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-progress-history-GC5afZ/profile/bin/aria2c
+Attempt 1 for unknown.bin failed: aria2c 退出码 3: 11/21 14:39:48 [ERROR] CUID#7 - Download aborted. URI=http://127.0.0.1:56687/unknown
+Exception: [AbstractCommand.cc:351] errorCode=3 URI=http://127.0.0.1:56687/unknown
+  -> [HttpSkipResponseCommand.cc:219] errorCode=3 Resource not found
+
+aria2 will resume download if the transfer is restarted.
+If there are any errors, then see the log file. See '-l' option in help/man page for details.
+[Downloader] aria2, attempt 1: unknown.bin
+Binary is already executable: /private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-progress-history-GC5afZ/profile/bin/aria2c
+COMPLETED_BYTES 1048576 SHA256 0d8e8aaf6691eb643a9f9348b7a9bfcafe6595d5965e2cee1fa71acf01cbce44 ENGINE aria2
+PASS unknown size failure retry publishes actual completed size
+EXTERNAL_NETWORK_ATTEMPTS 0
+TEMP_CLEANED

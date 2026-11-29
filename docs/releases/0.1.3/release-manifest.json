@@ -1,0 +1,25 @@
+{
+  "version": "0.1.3",
+  "publishedAt": "2026-11-19T14:33:30.100096+00:00",
+  "sourceManifest": "source-manifest.json",
+  "artifacts": {
+    "BioDownloader-Lite-0.1.3-arm64.dmg": {
+      "sha256": "a1ddc9d7ea9780a2f9d0bbb72b84be2679a728ef281e5d2846bb31a805cb0397",
+      "bytes": 110428053,
+      "https": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.1.3/BioDownloader-Lite-0.1.3-arm64.dmg",
+      "baidu": "https://pan.baidu.com/s/1ZDe_qIoSOTYOsihQVVtIDQ"
+    },
+    "BioDownloader-Lite-Setup-0.1.3-x64.exe": {
+      "sha256": "5cfe151cedbb7ae88da1867a03714b449cad6cfb401db4ef5049806a5fb31f91",
+      "bytes": 92472591,
+      "https": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.1.3/BioDownloader-Lite-Setup-0.1.3-x64.exe",
+      "baidu": "https://pan.baidu.com/s/1KA1y2b_Xh2S4RFHQYeR4Cw"
+    },
+    "biodownloader-lite_0.1.3_amd64.deb": {
+      "sha256": "3f3a41487115aa3f2521fe4ef9570276b02aa5b9cf8561e419023f67b57af596",
+      "bytes": 31915704,
+      "https": "https://biodown.ye.aimeals.cn/downloads/lite/releases/0.1.3/biodownloader-lite_0.1.3_amd64.deb",
+      "baidu": "https://pan.baidu.com/s/1Ohf3gvOJjh23TO69e9GMjA"
+    }
+  }
+}

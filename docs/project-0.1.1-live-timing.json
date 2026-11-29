@@ -1,0 +1,87 @@
+{
+  "timing": {
+    "origin": 1513,
+    "runs": 1426.5,
+    "firstRow": 5790.699999809265
+  },
+  "sourceRows": [
+    {
+      "id": "cncb",
+      "results": [
+        {
+          "run": "SRR14424777",
+          "state": "available",
+          "latencyMs": 348
+        }
+      ]
+    },
+    {
+      "id": "aws",
+      "results": [
+        {
+          "run": "SRR14424777",
+          "state": "available",
+          "latencyMs": 308
+        },
+        {
+          "run": "SRR14424781",
+          "state": "available",
+          "latencyMs": 319
+        },
+        {
+          "run": "SRR14424782",
+          "state": "available",
+          "latencyMs": 311
+        },
+        {
+          "run": "SRR14424780",
+          "state": "available",
+          "latencyMs": 1164
+        },
+        {
+          "run": "SRR14424783",
+          "state": "available",
+          "latencyMs": 304
+        },
+        {
+          "run": "SRR14424784",
+          "state": "available",
+          "latencyMs": 294
+        },
+        {
+          "run": "SRR14424778",
+          "state": "available",
+          "latencyMs": 1485
+        },
+        {
+          "run": "SRR14424779",
+          "state": "available",
+          "latencyMs": 1493
+        }
+      ]
+    },
+    {
+      "id": "ena",
+      "results": [
+        {
+          "run": "SRR14424777",
+          "state": "available",
+          "latencyMs": 2896
+        }
+      ]
+    }
+  ],
+  "ui": "Run 编号\tCNCB / GSA\tAWS / SRA推荐\tEBI / ENA\nSRR14424777\t21.45 GB · SRA\n核验 348 ms\n\t21.45 GB · SRA\n核验 308 ms\n\t25.41 GB · FASTQ\n核验 2896 ms\n\nSRR14424778\t—\t12.1 GB · SRA\n核验 1485 ms\n\t—\nSRR14424779\t—\t9.41 GB · SRA\n核验 1493 ms\n\t—\nSRR14424780\t—\t15.43 GB · SRA\n核验 1164 ms\n\t—\nSRR14424781\t—\t18.83 GB · SRA\n核验 319 ms\n\t—\nSRR14424782\t—\t9.68 GB · SRA\n核验 311 ms\n\t—\nSRR14424783\t—\t9.81 GB · SRA\n核验 304 ms\n\t—\nSRR14424784\t—\t21.32 GB · SRA\n核验 294 ms\n\t—\n\t\n已核 1 / 8 · 待核 7\n可用 1 · 未获文件 0\n核验此来源\n加入队列 (1)\n\t\n已核 8 / 8 · 待核 0\n可用 8 · 未获文件 0\n核验此来源\n加入队列 (8)\n\t\n已核 1 / 8 · 待核 7\n可用 1 · 未获文件 0\n核验此来源\n加入队列 (1)",
+  "cells": [],
+  "stats": [
+    "已核 1 / 8 · 待核 7\n可用 1 · 未获文件 0",
+    "已核 8 / 8 · 待核 0\n可用 8 · 未获文件 0",
+    "已核 1 / 8 · 待核 7\n可用 1 · 未获文件 0"
+  ],
+  "aws_column_ms": 1563,
+  "captured_sources": {
+    "renderer.js": "9bc7f4aba12bb94b550635e8c8a02b1ffbde80b8e360f447ed005f76dacb2c4b",
+    "index.html": "60cc3be4ce4d563512565dc0b596d63d0b9c3a66d1fa1ae651a76799624ba70e",
+    "src/main/project-sources.js": "a5f7f6effb91600c6f28f0b2e09e62a17c43267cf3656e63085c2f8e454a391c"
+  }
+}

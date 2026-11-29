@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+    if (location.hostname === 'biodown.yeyeziblog.eu.org') {
+      location.replace(`https://biodown.ye.aimeals.cn${location.pathname}${location.search}${location.hash}`);
+    }
+  </script>
+  <link rel="icon" href="/downloads/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="/downloads/favicon-32.png" sizes="32x32">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('adminTheme') === 'dark' ? 'dark' : 'light'; } catch (_) { document.documentElement.dataset.theme = 'light'; }
+  </script>
+  <title>BioDownloader | 后台控制面板</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --bg-card: #1e293b;
+      --bg-input: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --accent: #eab308;
+      --success: #10b981;
+      --danger: #ef4444;
+      --border-color: rgba(255, 255, 255, 0.08);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', 'Outfit', sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--bg-card);
+      padding: 1.25rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border-color);
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    header h1 { font-family: 'Outfit'; font-size: 1.5rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 0.5rem; }
+    header h1 span { color: var(--text-main); font-size: 1.1rem; font-weight: 300; }
+    
+    .header-actions {
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3rem;
+    }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary { background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border-color); }
+    .btn-secondary:hover { background: #475569; }
+    .btn-danger { background: var(--danger); color: white; }
+    .btn-danger:hover { opacity: 0.9; }
+    
+    .container {
+      flex-grow: 1;
+      padding: 2rem;
+      max-width: 1200px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* 登录容器 */
+    .login-container {
+      max-width: 400px;
+      margin: 8vh auto 0 auto;
+      background: var(--bg-card);
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      padding: 2rem;
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+    }
+    .login-container h2 { font-family: 'Outfit'; font-weight: 700; text-align: center; margin-bottom: 1.5rem; font-size: 1.6rem; }
+    .form-group { margin-bottom: 1.25rem; display: flex; flex-direction: column; gap: 0.5rem; }
+    .form-group label { font-size: 0.85rem; color: var(--text-muted); font-weight: 600; }
+    .form-group input, .form-group select {
+      background: var(--bg-input);
+      color: white;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 0.65rem 0.75rem;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .form-group input:focus { border-color: var(--primary); }
+    
+    /* 仪表盘 */
+    .dashboard-layout { display: none; flex-direction: column; gap: 1.5rem; }
+    .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.25rem; }
+    .stat-card { background: var(--bg-card); border-radius: 10px; border: 1px solid var(--border-color); padding: 1.25rem 1.5rem; position: relative; overflow: hidden; }
+    .stat-card::before { content:''; position:absolute; top:0; left:0; width:4px; height:100%; background: var(--primary); }
+    .stat-card.accent::before { background: var(--accent); }
+    .stat-card.success::before { background: var(--success); }
+    .stat-card-title { font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 0.4rem; }
+    .stat-card-value { font-family: 'Outfit'; font-size: 1.6rem; font-weight: 700; }
+
+    .control-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    .search-input {
+      background: var(--bg-card);
+      color: white;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 0.65rem 1rem;
+      font-size: 0.9rem;
+      outline: none;
+      width: 320px;
+    }
+    .search-input:focus { border-color: var(--primary); }
+    
+    /* 表格与平滑横滑卡片容器 */
+    .table-card {
+      background: var(--bg-card);
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    
+    .mobile-scroll-tip {
+      display: none;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 0.4rem;
+      background: rgba(255, 255, 255, 0.02);
+      border-bottom: 1px dashed var(--border-color);
+    }
+
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem; min-width: 850px; table-layout: auto !important; }
+    th, td { padding: 0.9rem 1.1rem; border-bottom: 1px solid var(--border-color); }
+    th { background: rgba(255, 255, 255, 0.02); font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+    tr:hover td { background: rgba(255, 255, 255, 0.015); }
+
+    th:nth-child(8),
+    td:nth-child(8) {
+      width: 110px !important;
+      min-width: 110px !important;
+      max-width: none !important;
+      white-space: nowrap !important;
+      word-break: keep-all !important;
+      overflow-wrap: normal !important;
+    }
+    th:last-child,
+    td:last-child {
+      width: 220px !important;
+      min-width: 220px !important;
+      max-width: none !important;
+      white-space: nowrap !important;
+      word-break: keep-all !important;
+      overflow-wrap: normal !important;
+      text-align: center;
+    }
+    .action-buttons {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .action-buttons .btn,
+    .action-buttons button,
+    td:last-child .btn,
+    td:last-child button {
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto !important;
+      width: auto !important;
+      min-width: max-content !important;
+      max-width: none !important;
+      white-space: nowrap !important;
+      word-break: keep-all !important;
+      overflow-wrap: normal !important;
+      writing-mode: horizontal-tb !important;
+      padding: 0.5rem 0.75rem;
+      margin: 0;
+    }
+
+    .uid-badge { background: rgba(234, 179, 8, 0.1); color: var(--accent); font-weight: 700; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.8rem; }
+    .active-badge { background: rgba(16, 185, 129, 0.1); color: var(--success); font-weight: 600; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.8rem; }
+    .expired-badge { background: rgba(239, 68, 68, 0.1); color: var(--danger); font-weight: 600; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.8rem; }
+    
+    /* 模态弹框 */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 100;
+      padding: 1rem;
+    }
+    .modal {
+      background: var(--bg-card);
+      border-radius: 14px;
+      border: 1px solid var(--border-color);
+      max-width: 450px;
+      width: 100%;
+      padding: 1.75rem;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+    }
+    .modal-title { font-family: 'Outfit'; font-size: 1.25rem; font-weight: 700; margin-bottom: 1.25rem; color: var(--accent); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem; }
+
+    .toast {
+      position: fixed;
+      bottom: 2rem; right: 2rem;
+      background: #334155;
+      color: white;
+      padding: 0.75rem 1.5rem;
+      border-radius: 8px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+      font-size: 0.9rem;
+      display: none;
+      z-index: 1000;
+      border-left: 4px solid var(--primary);
+    }
+
+    /* 📱 移动端自适应响应式样式 */
+    @media (max-width: 768px) {
+      header {
+        padding: 1rem 1.25rem;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
+      }
+      header h1 {
+        font-size: 1.3rem;
+      }
+      header h1 span {
+        font-size: 0.95rem;
+      }
+      .header-actions {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .header-actions span {
+        font-size: 0.75rem !important;
+        padding: 0.2rem 0.4rem !important;
+      }
+      .container {
+        padding: 1rem 0.85rem;
+      }
+      .login-container {
+        margin: 4vh auto 0 auto;
+        padding: 1.5rem 1.25rem;
+        border-radius: 12px;
+      }
+      .stats-row {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.5rem;
+      }
+      .stat-card {
+        padding: 0.85rem 0.65rem;
+        border-radius: 8px;
+      }
+      .stat-card-title {
+        font-size: 0.7rem;
+        margin-bottom: 0.25rem;
+      }
+      .stat-card-value {
+        font-size: 1.15rem;
+      }
+      .control-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.65rem;
+      }
+      .search-input {
+        width: 100%;
+        font-size: 0.85rem;
+      }
+      .mobile-scroll-tip {
+        display: block;
+      }
+      #mobileUsersToggleBtn {
+        display: block !important;
+      }
+      .table-card {
+        border-radius: 8px;
+      }
+      table {
+        min-width: 680px;
+        font-size: 0.82rem;
+      }
+      th, td {
+        padding: 0.65rem 0.55rem;
+      }
+      .col-mobile-hide {
+        display: none;
+      }
+      table.mobile-expanded {
+        min-width: 680px;
+      }
+      table.mobile-expanded .col-mobile-hide {
+        display: table-cell;
+      }
+      table.mobile-expanded ~ .mobile-scroll-tip {
+        display: none !important;
+      }
+    }
+  
+    :root { --bg:var(--bg-input); --text:var(--text-main); color-scheme:dark; }
+    :root[data-theme="light"] { color-scheme:light; --bg-dark:#f4f6fa; --bg-card:#fff; --bg-input:#f5f7fb; --text-main:#182339; --text-muted:#506078; --primary:#4545b7; --primary-hover:#32328e; --accent:#875500; --success:#08734d; --danger:#b82644; --border-color:#d4dbe6; }
+    [data-theme="light"] :is(.form-group input,.form-group select,.search-input) { color:var(--text-main); }
+    [data-theme="light"] .btn-secondary:hover { background:#e3e8f3; }
+    [data-theme="light"] th { background:#f1f4fa; }
+    [data-theme="light"] tr:hover td { background:#f6f8fc; }
+    [data-theme="light"] .login-container,[data-theme="light"] .modal { box-shadow:0 12px 32px #293a5c20; }
+    [data-theme="light"] [style*="#0b0f19"] { background:var(--bg-input) !important; }
+    [data-theme="light"] :is([style*="color:#818cf8"],[style*="color: #a5b4fc"]) { color:var(--primary) !important; }
+    .account-pager { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin:.75rem 0; }
+    .account-pager .current { background:var(--primary); color:white; }
+    .account-pager button:disabled { opacity:.55; cursor:default; }
+    #liteDetail:not([hidden]) { background:var(--bg-card); padding:1rem; border:1px solid var(--border-color); border-radius:8px; }
+    #liteDays { background:var(--bg-input); color:var(--text-main); border:1px solid var(--border-color); padding:.4rem; border-radius:4px; }
+    #liteSteps .btn { background:var(--bg-input); color:var(--text-main); border:1px solid var(--border-color); }
+    .table-scroll { overflow:auto; }
+    #liteRows td { white-space:nowrap; }
+    :focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>BioDownloader <span>后台控制面板</span></h1>
+    <div class="header-actions"><button id="themeToggle" type="button" class="btn btn-secondary" onclick="toggleTheme()">切换主题</button>
+      <span style="font-size:0.85rem; background:rgba(99,102,241,0.15); color:#818cf8; border:1px solid rgba(99,102,241,0.3); padding:0.25rem 0.6rem; border-radius:4px; font-weight:600;">
+        🔌 客户端内置代理端口: 43289
+      </span>
+      <button class="btn btn-secondary" id="logoutBtn" style="display:none;" onclick="handleLogout()">注销退出</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- 登录模块 -->
+    <div class="login-container" id="loginView">
+      <h2>管理员登录</h2>
+      <div class="form-group">
+        <label>管理员账号</label>
+        <input type="text" id="adminUser" placeholder="请输入管理员用户名...">
+      </div>
+      <div class="form-group">
+        <label>登录密码</label>
+        <input type="password" id="adminPass" placeholder="请输入密码...">
+      </div>
+      <button class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;" onclick="handleLogin()">验证登录</button>
+    </div>
+
+    <!-- 仪表盘模块 -->
+    <div class="dashboard-layout" id="dashboardView">
+      <div class="stats-row">
+        <div class="stat-card">
+          <div class="stat-card-title">总注册用户</div>
+          <div class="stat-card-value" id="statTotalUsers">—</div>
+        </div>
+        <div class="stat-card accent">
+          <div class="stat-card-title">活跃订阅用户</div>
+          <div class="stat-card-value" id="statActiveUsers">—</div>
+        </div>
+        <div class="stat-card success">
+          <div class="stat-card-title">已用流量总和</div>
+          <div class="stat-card-value" id="statTotalConsumed">—</div>
+        </div>
+      </div>
+
+      <!-- Tab Switcher -->
+      <div style="display: flex; gap: 1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem; margin-bottom: 1rem; margin-top: 1rem; flex-wrap: wrap;">
+        <span id="tab-btn-users" style="font-weight: bold; cursor: pointer; color: var(--primary); border-bottom: 2px solid var(--primary); padding: 0.25rem 0.5rem;" onclick="switchDashboardTab('users')">👥 Pro 用户</span>
+        <button type="button" id="tab-btn-lite" onclick="switchDashboardTab('lite')" style="font:inherit;background:transparent;border:0;cursor:pointer">Lite 会员</button>
+        <span id="tab-btn-redeem" style="cursor: pointer; color: var(--text-muted); padding: 0.25rem 0.5rem;" onclick="switchDashboardTab('redeem')">🎁 兑换码管理</span>
+        <span id="tab-btn-logs" style="cursor: pointer; color: var(--text-muted); padding: 0.25rem 0.5rem;" onclick="switchDashboardTab('logs')">📋 诊断日志 <span id="logBadge" style="background: var(--danger); color: white; border-radius: 10px; padding: 0.1rem 0.4rem; font-size: 0.7rem; font-weight: bold; display: none;">0</span></span>
+      </div>
+
+      <section id="liteSubView" style="display:none;flex-direction:column;gap:1rem">
+        <h2>Lite 用户</h2>
+<input id="liteSearch" class="search-input" type="search" placeholder="搜索 UID、用户名或邮箱" aria-label="查找 Lite 用户" oninput="queueSearch('lite')"><div class="table-card table-scroll"><table><thead><tr><th>UID</th><th>用户名</th><th>邮箱</th><th>注册时间 ↓</th><th>状态</th><th>到期时间</th><th>操作</th></tr></thead><tbody id="liteRows"></tbody></table></div><nav class="account-pager" id="litePager" aria-label="Lite 用户分页"></nav>
+        <form id="liteLookup" hidden><label for="liteUid">用户 UID</label><input id="liteUid" class="search-input" inputmode="numeric" pattern="[0-9]+" maxlength="24" placeholder="输入 UID" required><button class="btn btn-primary">查询会员</button></form>
+        <div id="liteDetail" tabindex="-1" hidden><p id="liteAccount"></p><p>当前到期时间（北京时间） <strong id="liteExpiry"></strong></p>
+        <fieldset id="liteAdjust" style="margin:1rem 0;padding:1rem;border:1px solid var(--border-color);border-radius:8px;min-width:0"><legend>调整有效期</legend><div id="liteSteps" style="display:flex;flex-wrap:wrap;gap:.4rem"></div><p><label>调整天数 <input id="liteDays" type="number" min="-36500" max="36500" step="1" style="width:7rem" placeholder="如 -3"></label></p><p id="litePreview" aria-live="polite"></p><button type="button" id="liteSave" class="btn btn-primary" disabled>保存调整</button></fieldset></div>
+        <p id="liteFeedback" role="status"></p>
+      </section>
+      <!-- Users SubView -->
+      <div id="usersSubView" style="display: flex; flex-direction: column; gap: 1.25rem;">
+        <div class="control-row">
+          <input type="text" class="search-input" id="searchInput" placeholder="搜索用户名、Email 或 UID..." oninput="queueSearch('users')">
+          <button class="btn btn-primary" onclick="loadUsersData()">🔄 刷新列表</button>
+        </div>
+
+      <div class="table-card">
+        <div class="mobile-scroll-tip" id="mobileUsersScrollTip">👈 左右滑动表格查看完整账户明细 👉</div>
+        <button class="btn btn-secondary" id="mobileUsersToggleBtn" style="display:none; margin-bottom:0.5rem; width:100%;" onclick="toggleMobileColumns('users')">显示更多字段</button>
+        <table id="usersTable">
+          <thead>
+            <tr>
+              <th class="col-mobile-hide">UID</th>
+              <th>用户名</th>
+              <th class="col-mobile-hide">邮箱</th>
+              <th class="col-mobile-hide">注册时间 ↓</th><th class="col-mobile-hide">版本号</th>
+              <th class="col-mobile-hide">返利余额</th>
+              <th class="col-mobile-hide">到期时间</th>
+              <th>已用/总流量</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="usersTableBody">
+            <!-- 动态渲染 -->
+          </tbody>
+        </table>
+      </div><nav class="account-pager" id="usersPager" aria-label="Pro 用户分页"></nav>
+      </div>
+
+      <!-- Redeem SubView -->
+      <div id="redeemSubView" style="display: none; flex-direction: column; gap: 1.25rem;">
+        <!-- 生成兑换码 -->
+        <div class="table-card">
+          <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color);">
+            <strong>🎁 生成兑换码</strong>
+          </div>
+          <div style="padding: 1.25rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+            <div class="form-group">
+              <label>类型</label>
+              <select id="redeemType" style="width:100%; padding:0.45rem 0.6rem; border:1px solid var(--border-color); border-radius:6px; background:var(--bg); color:var(--text);">
+                <option value="package">套餐流量（限时）</option>
+                <option value="permanent">永久流量</option>
+                <option value="balance">余额</option>
+              </select>
+            </div>
+            <div class="form-group" id="redeemValueWrap">
+              <label id="redeemValueLabel">流量 (GB)</label>
+              <input type="number" id="redeemValue" value="100" min="0" style="width:100%; padding:0.45rem 0.6rem; border:1px solid var(--border-color); border-radius:6px; background:var(--bg); color:var(--text);">
+            </div>
+            <div class="form-group" id="redeemDaysWrap">
+              <label>套餐天数 (天)</label>
+              <input type="number" id="redeemDays" value="30" min="0" style="width:100%; padding:0.45rem 0.6rem; border:1px solid var(--border-color); border-radius:6px; background:var(--bg); color:var(--text);">
+            </div>
+            <div class="form-group">
+              <label>有效期限</label>
+              <input type="datetime-local" id="redeemExpiresAt" style="width:100%; padding:0.45rem 0.6rem; border:1px solid var(--border-color); border-radius:6px; background:var(--bg); color:var(--text);">
+            </div>
+            <div class="form-group">
+              <label>数量</label>
+              <input type="number" id="redeemCount" value="1" min="1" style="width:100%; padding:0.45rem 0.6rem; border:1px solid var(--border-color); border-radius:6px; background:var(--bg); color:var(--text);">
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+              <button class="btn btn-primary" onclick="generateRedeem()" style="width:100%;">生成兑换码</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 兑换码列表 -->
+        <div class="table-card">
+          <div style="padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+            <strong>兑换码列表</strong>
+            <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+              <select id="redeemFilterStatus" onchange="loadRedeemData()" style="padding:0.35rem 0.5rem; border:1px solid var(--border-color); border-radius:6px; background:var(--bg); color:var(--text);">
+                <option value="">全部状态</option>
+                <option value="active">未使用</option>
+                <option value="used">已使用</option>
+                <option value="revoked">已作废</option>
+              </select>
+              <button class="btn btn-primary" onclick="loadRedeemData()">🔄 刷新</button>
+            </div>
+          </div>
+          <div class="mobile-scroll-tip">👈 左右滑动表格查看完整兑换码列表 👉</div>
+          <table>
+            <thead>
+              <tr>
+                <th>兑换码</th>
+                <th>类型</th>
+                <th>面值</th>
+                <th>过期时间</th>
+                <th>状态</th>
+                <th>使用人</th>
+                <th>使用时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="redeemTableBody">
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Logs SubView -->
+      <div id="logsSubView" style="display: none; flex-direction: column; gap: 1.25rem;">
+        <div class="control-row">
+          <input type="text" class="search-input" id="searchLogInput" placeholder="搜索用户名或日志内容..." oninput="filterLogsTable()">
+          <button class="btn btn-primary" onclick="loadLogsData()">🔄 刷新日志</button>
+        </div>
+
+        <div class="table-card">
+          <div class="mobile-scroll-tip">👈 左右滑动表格查看完整诊断日志 👉</div>
+          <table>
+            <thead>
+              <tr>
+                <th>上传时间</th>
+                <th>用户名</th>
+                <th>日志名称</th>
+                <th>日志大小</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="logsTableBody">
+              <!-- 动态渲染 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 充值弹窗 -->
+  <div class="modal-overlay" id="topupModal">
+    <div class="modal">
+      <div class="modal-title">账户手动加流量/延期</div>
+      <input type="hidden" id="topupUsername">
+      <div class="form-group">
+        <label>用户账号</label>
+        <input type="text" id="topupDisplayUser" readonly>
+      </div>
+      <div class="form-group">
+        <label>充值高速流量 (GB)</label>
+        <input type="number" id="topupTraffic" value="50" min="0">
+      </div>
+      <div class="form-group">
+        <label>延长到期天数 (天)</label>
+        <input type="number" id="topupDays" value="30" min="0">
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeTopupModal()">取消</button>
+        <button class="btn btn-primary" onclick="submitTopup()">确认充值</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 查看日志弹窗 -->
+  <div class="modal-overlay" id="logDetailModal">
+    <div class="modal" style="max-width: 750px; width: 92%;">
+      <div class="modal-title" id="logModalTitle">诊断日志详情</div>
+      <div style="background: #0b0f19; border: 1px solid var(--border-color); border-radius: 6px; padding: 0.85rem; max-height: 380px; overflow-y: auto; text-align: left;">
+        <pre id="logModalContent" style="font-family: monospace; font-size: 0.78rem; white-space: pre-wrap; word-break: break-all; color: #10b981; margin: 0;"></pre>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeLogModal()">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">提示信息</div>
+
+  <script>
+    let adminToken = localStorage.getItem('admin_token') || '';
+    let usersList = [];
+
+    // 初始化检查
+    window.addEventListener('DOMContentLoaded', () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const queryToken = urlParams.get('token');
+      if (queryToken) {
+        adminToken = queryToken;
+        localStorage.setItem('admin_token', adminToken);
+      }
+      if (adminToken) {
+        showDashboard();
+      }
+    });
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.innerText = msg;
+      toast.style.display = 'block';
+      setTimeout(() => {
+        toast.style.display = 'none';
+      }, 3000);
+    }
+
+    async function handleLogin() {
+      const username = document.getElementById('adminUser').value.trim();
+      const password = document.getElementById('adminPass').value.trim();
+      
+      if (!username || !password) {
+        showToast('账号和密码不能为空');
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await response.json();
+        if (response.ok && data.success) {
+          adminToken = data.token;
+          localStorage.setItem('admin_token', adminToken);
+          showToast('管理员登录成功！');
+          showDashboard();
+        } else {
+          showToast(data.error || '登录失败');
+        }
+      } catch (err) {
+        showToast('服务器连接出错');
+      }
+    }
+
+    function handleLogout() {
+      adminToken = '';
+      localStorage.removeItem('admin_token');
+      document.getElementById('logoutBtn').style.display = 'none';
+      document.getElementById('dashboardView').style.display = 'none';
+      document.getElementById('loginView').style.display = 'block';
+      showToast('已安全注销退出');
+    }
+
+    function showDashboard() {
+      document.getElementById('loginView').style.display = 'none';
+      document.getElementById('logoutBtn').style.display = 'inline-flex';
+      document.getElementById('dashboardView').style.display = 'flex';
+      switchDashboardTab(location.hash === '#lite' ? 'lite' : 'users');
+      if (location.hash === '#lite') loadUsersData();
+    }
+
+    function switchDashboardTab(tab) {
+      const tabs = ['users', 'lite', 'redeem', 'logs'];
+      const btnMap = { lite:'tab-btn-lite', users: 'tab-btn-users', redeem: 'tab-btn-redeem', logs: 'tab-btn-logs' };
+      const viewMap = { lite:'liteSubView', users: 'usersSubView', redeem: 'redeemSubView', logs: 'logsSubView' };
+
+      tabs.forEach(t => {
+        document.getElementById(btnMap[t]).style.color = t === tab ? 'var(--primary)' : 'var(--text-muted)';
+        document.getElementById(btnMap[t]).style.borderBottom = t === tab ? '2px solid var(--primary)' : 'none';
+        document.getElementById(btnMap[t]).style.fontWeight = t === tab ? 'bold' : 'normal';
+        document.getElementById(viewMap[t]).style.display = t === tab ? 'flex' : 'none';
+      });
+
+      if (tab === 'users') loadUsersData();
+      else if (tab === 'lite') loadPage('lite');
+      else if (tab === 'redeem') loadRedeemData();
+      else if (tab === 'logs') loadLogsData();
+    }
+
+    (() => {
+      const el = id => document.getElementById('lite' + id);
+      const time = value => new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+      let account, generation=0, pending=false, retryKey;
+      async function request(path, body) {
+        const response = await fetch('/api/admin/lite/users/' + path,{method:body?'POST':'GET',cache:'no-store', headers:{'Authorization':'Bearer '+adminToken,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.error || '请求失败，请重新查询');
+        return data.user;
+      }
+      function preview() {
+        const days=el('Days').valueAsNumber, now=Date.now(), end=Date.parse(account?.expiresAt)||0;
+        const valid=account && account.state!=='permanent' && Number.isInteger(days) && days!==0 && Math.abs(days)<=36500 && (days>0 || (end>now && account.state!=='expired'));
+        el('Save').disabled=!valid || pending;
+        el('Preview').textContent=valid?'预计到期时间（北京时间） '+time(Math.max(now,Math.max(now,end)+days*86400000)):'';
+      }
+      function render(user) {
+        account=user; el('Detail').hidden=!user; retryKey=null; el('Days').value='';
+        if(user){el('Account').textContent='UID '+user.uid+' · '+user.username;el('Expiry').textContent=user.state==='permanent'?'永久有效':user.expiresAt?time(user.expiresAt):'尚无有效期';el('Adjust').hidden=user.state==='permanent';} preview();
+      }
+      el('Uid').oninput=()=>{generation++;render(null);el('Feedback').textContent='';};
+      el('Lookup').onsubmit=async e=>{e.preventDefault();const stamp=++generation;render(null);el('Feedback').textContent='查询中…';try{const user=await request(encodeURIComponent(el('Uid').value.trim()));if(stamp===generation){render(user);el('Feedback').textContent='';el('Detail').focus();}}catch(err){if(stamp===generation)el('Feedback').textContent=err.message;}};
+      for(const days of [-30,-7,-1,1,7,30]){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=(days>0?'+':'')+days+' 天';b.onclick=()=>{el('Days').value=days;retryKey=null;preview();};el('Steps').append(b);}
+      el('Days').oninput=()=>{retryKey=null;preview();};
+      el('Save').onclick=async()=>{if(el('Save').disabled || !account)return;const stamp=generation;pending=true;el('Adjust').disabled=true;el('Feedback').textContent='正在保存…';retryKey ||= crypto.randomUUID();try{const user=await request(encodeURIComponent(account.uid)+'/expiry',{deltaDays:el('Days').valueAsNumber,requestId:retryKey,expectedExpiresAt:account.expiresAt});if(stamp===generation){render(user);loadPage('lite');el('Feedback').textContent='已保存，实际到期时间为 '+time(user.expiresAt)+'（北京时间）';}}catch(err){if(stamp===generation)el('Feedback').textContent=err.message;}finally{pending=false;el('Adjust').disabled=false;preview();}};
+    })();
+    let logsList = [];
+    async function loadLogsData() {
+      try {
+        const response = await fetch('/api/admin/logs', {
+          headers: { 'Authorization': 'Bearer ' + adminToken }
+        });
+        if (response.status === 401) {
+          showToast('会话已过期，请重新登录');
+          handleLogout();
+          return;
+        }
+        const data = await response.json();
+        if (data.success) {
+          logsList = data.logs;
+          
+          // 更新未读日志红点数量
+          const logBadge = document.getElementById('logBadge');
+          if (logsList.length > 0) {
+            logBadge.innerText = logsList.length;
+            logBadge.style.display = 'inline-block';
+          } else {
+            logBadge.style.display = 'none';
+          }
+          
+          renderLogsTable(logsList);
+        } else {
+          showToast(data.error || '获取日志列表失败');
+        }
+      } catch (e) {
+        showToast('获取日志数据出错');
+      }
+    }
+
+    function renderLogsTable(list) {
+      const tbody = document.getElementById('logsTableBody');
+      tbody.innerHTML = '';
+
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">暂无上报的诊断日志</td></tr>';
+        return;
+      }
+
+      list.forEach(log => {
+        const tr = document.createElement('tr');
+        const uploadTime = new Date(log.createdAt).toLocaleString();
+        const sizeKB = (log.content.length / 1024).toFixed(2) + ' KB';
+
+        tr.innerHTML = `
+          <td style="font-size:0.82rem; color:var(--text-muted);">${uploadTime}</td>
+          <td style="font-weight:600; color:var(--accent);">${log.username}</td>
+          <td style="font-size:0.82rem; font-family:monospace;">${log.filename}</td>
+          <td>${sizeKB}</td>
+          <td>
+            <button class="btn btn-primary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem;" onclick="viewLogDetail('${log.logId}')">查看</button>
+            <button class="btn btn-danger" style="font-size: 0.75rem; padding: 0.25rem 0.5rem;" onclick="deleteUserLog('${log.logId}')">删除</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function filterLogsTable() {
+      const query = document.getElementById('searchLogInput').value.trim().toLowerCase();
+      if (!query) {
+        renderLogsTable(logsList);
+        return;
+      }
+      const filtered = logsList.filter(log => 
+        log.username.toLowerCase().includes(query) || 
+        log.filename.toLowerCase().includes(query) || 
+        log.content.toLowerCase().includes(query)
+      );
+      renderLogsTable(filtered);
+    }
+
+    async function deleteUserLog(logId) {
+      if (!confirm('确认删除此条用户诊断日志吗？')) return;
+      try {
+        const response = await fetch('/api/admin/delete-log', {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + adminToken
+          },
+          body: JSON.stringify({ logId })
+        });
+        const data = await response.json();
+        if (response.ok && data.success) {
+          showToast('日志已删除');
+          loadLogsData();
+        } else {
+          showToast(data.error || '删除失败');
+        }
+      } catch (e) {
+        showToast('网络连接出错');
+      }
+    }
+
+    function viewLogDetail(logId) {
+      const log = logsList.find(l => l.logId === logId);
+      if (!log) return;
+      document.getElementById('logModalTitle').innerText = `[${log.username}] 诊断日志`;
+      document.getElementById('logModalContent').innerText = log.content;
+      document.getElementById('logDetailModal').style.display = 'flex';
+    }
+
+    function closeLogModal() {
+      document.getElementById('logDetailModal').style.display = 'none';
+    }
+
+    function updateThemeLabel() {
+      const dark = document.documentElement.dataset.theme === 'dark';
+      const button = document.getElementById('themeToggle');
+      button.textContent = dark ? '切换到亮色' : '切换到暗色';
+      button.setAttribute('aria-pressed', String(dark));
+    }
+    function toggleTheme() {
+      const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = theme;
+      try { localStorage.setItem('adminTheme', theme); } catch (_) {}
+      updateThemeLabel();
+    }
+    updateThemeLabel();
+    function displayDate(value) {
+      if (!value || !Number.isFinite(Date.parse(value))) return '—';
+      return new Date(value).toLocaleString('zh-CN', {timeZone:'Asia/Shanghai', hour12:false});
+    }
+    function safe(value) { const span=document.createElement('span'); span.textContent=value ?? ''; return span.innerHTML; }
+    const listState = {users:{page:1,seq:0}, lite:{page:1,seq:0}};
+    function queueSearch(type) {
+      const state=listState[type];
+      state.seq++; clearTimeout(state.timer);
+      state.timer=setTimeout(()=>loadPage(type,1),220);
+    }
+    function loadUsersData() { return loadPage('users'); }
+    function renderPager(type, data) {
+      const nav=document.getElementById(type+'Pager');
+      nav.replaceChildren();
+      const totalPages=Math.max(1,data.totalPages);
+      const page=data.page;
+      const caption=document.createElement('span');
+      caption.textContent=`共 ${data.total} 人 · 每页 50 人 · 第 ${page} / ${totalPages} 页`;
+      nav.append(caption);
+      function add(label,target,disabled=false) {
+        const btn=document.createElement('button'); btn.type='button'; btn.textContent=label;
+        btn.className='btn btn-secondary'; btn.disabled=disabled;
+        if (label === String(page)) { btn.classList.add('current'); btn.setAttribute('aria-current','page'); }
+        btn.onclick=()=>loadPage(type,target); nav.append(btn);
+      }
+      add('上一页',page-1,page<=1);
+      const shown=[...new Set([1,page-1,page,page+1,totalPages])].filter(n=>n>=1 && n<=totalPages).sort((a,b)=>a-b);
+      shown.forEach((n,i)=>{if(i && n>shown[i-1]+1) nav.append('…'); add(String(n),n,n===page);});
+      add('下一页',page+1,page>=totalPages);
+    }
+    function renderLiteList(users) {
+      const tbody=document.getElementById('liteRows'); tbody.replaceChildren();
+      const labels={active:'会员有效',trial:'试用中',none:'未开通',permanent:'永久会员',expired:'已到期'};
+      for(const user of users) {
+        const tr=tbody.insertRow();
+        const expiry=user.state==='permanent'?'永久有效':displayDate(user.expiresAt);
+        for(const value of [user.uid,user.username,user.email,(user.registeredAt ? displayDate(user.registeredAt) : '未记录'),labels[user.state],expiry]) tr.insertCell().textContent=value || '—';
+        const btn=document.createElement('button');btn.className='btn btn-secondary';btn.type='button';btn.textContent='管理有效期';
+        btn.onclick=()=>{document.getElementById('liteUid').value=user.uid;document.getElementById('liteLookup').requestSubmit();};
+        tr.insertCell().append(btn);
+      }
+      if(!users.length) { const td=tbody.insertRow().insertCell();td.colSpan=7;td.textContent='没有匹配的用户'; }
+    }
+    async function loadPage(type, page=listState[type].page) {
+      const state=listState[type], seq=++state.seq;
+      const pro=type==='users';
+      const input=document.getElementById(pro?'searchInput':'liteSearch');
+      const params=new URLSearchParams({page:String(page),pageSize:'50',q:input.value.trim()});
+      try {
+        const response=await fetch((pro?'/api/admin/users':'/api/admin/lite/users')+'?'+params,{headers:{Authorization:'Bearer '+adminToken},cache:'no-store'});
+        if(seq!==state.seq) return;
+        if(response.status===401) {handleLogout();return;}
+        if(!response.ok) throw Error();
+        const data=await response.json();
+        if(seq!==state.seq || !adminToken) return;
+        if(!data.success || !Array.isArray(data.users) || !Number.isInteger(data.totalPages)) throw Error();
+        state.page=data.page;
+        if(pro) {
+          usersList=data.users; renderTable(usersList);
+          const stats=data.stats || {};
+          document.getElementById('statTotalUsers').textContent=stats.totalUsers ?? (input.value?'—':data.total);
+          document.getElementById('statActiveUsers').textContent=stats.activeUsers ?? '—';
+          document.getElementById('statTotalConsumed').textContent=stats.totalConsumedBytes==null?'—':formatBytes(stats.totalConsumedBytes);
+        } else renderLiteList(data.users);
+        renderPager(type,data);
+      } catch (_) { if(seq===state.seq) showToast('用户列表加载失败，请刷新重试'); }
+    }
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    function renderTable(list) {
+      const tbody = document.getElementById('usersTableBody');
+      tbody.innerHTML = '';
+
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; color:var(--text-muted);">暂无匹配的用户账户</td></tr>';
+        return;
+      }
+
+      const now = new Date();
+      list.forEach(u => {
+        const tr = document.createElement('tr');
+        
+        let statusBadge = '<span class="expired-badge">已过期</span>';
+        if (u.expireAt !== '未激活') {
+          const exp = new Date(u.expireAt);
+          if (exp > now && u.trafficConsumed < u.trafficLimit) {
+            statusBadge = '<span class="active-badge">使用中</span>';
+          }
+        } else {
+          statusBadge = '<span class="expired-badge" style="background:rgba(255,255,255,0.05); color:var(--text-muted);">未激活</span>';
+        }
+
+        const expireText = u.expireAt !== '未激活' ? new Date(u.expireAt).toLocaleDateString() : '未激活';
+        const limitStr = formatBytes(u.trafficLimit);
+        const consumedStr = formatBytes(u.trafficConsumed);
+
+        tr.innerHTML = `
+          <td class="col-mobile-hide"><span class="uid-badge">${safe(u.uid || '-')}</span></td>
+          <td style="font-weight:600;">${safe(u.username)}</td>
+          <td class="col-mobile-hide" style="color:var(--text-muted); font-size:0.82rem;">${safe(u.email || '—')}</td>
+          <td class="col-mobile-hide">${u.registeredAt ? displayDate(u.registeredAt) : '未记录'}</td><td class="col-mobile-hide"><span style="font-family: monospace; font-size: 0.82rem; color: #a5b4fc; font-weight: 600;">${safe(u.clientVersion || '未知')}</span></td>
+          <td class="col-mobile-hide" style="font-size:0.82rem; color:#10b981; font-weight:bold;">¥${(u.balance || 0).toFixed(2)}</td>
+          <td class="col-mobile-hide" style="font-size:0.82rem;">${expireText}</td>
+          <td style="font-size:0.82rem;">${consumedStr} / <strong>${limitStr}</strong></td>
+          <td>${statusBadge}</td>
+          <td class="action-cell">
+            <div class="action-buttons">
+              <button class="btn btn-primary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem;" data-action="topup">加流量/延期</button>
+              <button class="btn btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem;" data-action="copy">复制订阅链接</button>
+            </div>
+          </td>
+        `;
+        tr.querySelector('[data-action="topup"]').onclick = () => openTopupModal(u.username);
+        const copy = tr.querySelector('[data-action="copy"]');
+        copy.onclick = async () => {
+          copy.disabled = true;
+          try {
+            const response = await fetch('/api/admin/users/' + encodeURIComponent(u.uid) + '/subscription', {headers:{Authorization:'Bearer ' + adminToken}, cache:'no-store'});
+            if (!response.ok) throw Error();
+            const data = await response.json();
+            if (!data.success || !data.token) throw Error();
+            await copySubLink(data.token, copy);
+          } catch (_) { showToast('无法获取订阅链接，请重试'); }
+          finally { copy.disabled = false; }
+        };
+        tbody.appendChild(tr);
+      });
+    }
+
+    function toggleMobileColumns(type) {
+      const isUsers = type === 'users';
+      const table = document.getElementById(isUsers ? 'usersTable' : 'logsTable');
+      const btn = document.getElementById(isUsers ? 'mobileUsersToggleBtn' : 'mobileLogsToggleBtn');
+      const tip = document.getElementById(isUsers ? 'mobileUsersScrollTip' : 'mobileLogsScrollTip');
+      if (!table || !btn) return;
+
+      if (table.classList.contains('mobile-expanded')) {
+        table.classList.remove('mobile-expanded');
+        btn.innerText = '显示更多字段';
+        if (tip) tip.style.display = '';
+      } else {
+        table.classList.add('mobile-expanded');
+        btn.innerText = '收起字段';
+        if (tip) tip.style.display = 'none';
+      }
+    }
+
+    async function copySubLink(token, btn) {
+      const url = `${window.location.origin}/speedup?token=${token}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('订阅链接已复制到剪贴板');
+        const oldText = btn.innerText;
+        btn.innerText = '已复制';
+        setTimeout(() => { btn.innerText = oldText; }, 1500);
+      } catch (e) {
+        showToast('复制失败，请手动复制');
+      }
+    }
+
+    function openTopupModal(username) {
+      document.getElementById('topupUsername').value = username;
+      document.getElementById('topupDisplayUser').value = username;
+      document.getElementById('topupTraffic').value = '100';
+      document.getElementById('topupDays').value = '30';
+      document.getElementById('topupModal').style.display = 'flex';
+    }
+
+    function closeTopupModal() {
+      document.getElementById('topupModal').style.display = 'none';
+    }
+
+    async function submitTopup() {
+      const username = document.getElementById('topupUsername').value;
+      const trafficGB = parseFloat(document.getElementById('topupTraffic').value) || 0;
+      const days = parseInt(document.getElementById('topupDays').value, 10) || 0;
+
+      try {
+        const response = await fetch('/api/admin/topup', {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + adminToken
+          },
+          body: JSON.stringify({ username, trafficGB, days })
+        });
+        const data = await response.json();
+        if (response.ok && data.success) {
+          showToast(data.message || '充值成功');
+          closeTopupModal();
+          loadUsersData();
+        } else {
+          showToast(data.error || '充值操作失败');
+        }
+      } catch (e) {
+        showToast('充值连接出错');
+      }
+    }
+
+    // ===== 兑换码管理 =====
+    let redeemList = [];
+
+    document.getElementById('redeemType')?.addEventListener('change', onRedeemTypeChange);
+    function onRedeemTypeChange() {
+      const type = document.getElementById('redeemType').value;
+      const daysWrap = document.getElementById('redeemDaysWrap');
+      const valLabel = document.getElementById('redeemValueLabel');
+      if (type === 'balance') {
+        daysWrap.style.display = 'none';
+        valLabel.innerText = '金额 (元)';
+        document.getElementById('redeemValue').value = '10';
+      } else if (type === 'permanent') {
+        daysWrap.style.display = 'none';
+        valLabel.innerText = '永久流量 (GB)';
+        document.getElementById('redeemValue').value = '100';
+      } else {
+        daysWrap.style.display = '';
+        valLabel.innerText = '流量 (GB)';
+        document.getElementById('redeemValue').value = '100';
+      }
+    }
+
+    async function generateRedeem() {
+      const type = document.getElementById('redeemType').value;
+      const value = parseFloat(document.getElementById('redeemValue').value) || 0;
+      const days = parseInt(document.getElementById('redeemDays').value, 10) || 0;
+      const count = parseInt(document.getElementById('redeemCount').value, 10) || 1;
+      const expStr = document.getElementById('redeemExpiresAt').value;
+      const expiresAt = expStr ? new Date(expStr).toISOString() : '';
+
+      if (value <= 0) { showToast('请填写有效的面值'); return; }
+
+      try {
+        const response = await fetch('/api/admin/redeem/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
+          body: JSON.stringify({ type, value, days, expiresAt, count })
+        });
+        const data = await response.json();
+        if (response.ok && data.success) {
+          const codes = (data.codes || []).join('\n');
+          showToast(`✅ 已生成 ${data.codes.length} 个兑换码`);
+          alert('生成成功！兑换码如下（请复制保存）：\n\n' + codes);
+          loadRedeemData();
+        } else {
+          showToast(data.error || '生成失败');
+        }
+      } catch (e) {
+        showToast('生成连接出错');
+      }
+    }
+
+    async function loadRedeemData() {
+      try {
+        const status = document.getElementById('redeemFilterStatus').value;
+        const qs = status ? '?status=' + encodeURIComponent(status) : '';
+        const response = await fetch('/api/admin/redeem/list' + qs, {
+          headers: { 'Authorization': 'Bearer ' + adminToken }
+        });
+        if (response.status === 401) { showToast('会话已过期，请重新登录'); handleLogout(); return; }
+        const data = await response.json();
+        if (data.success) {
+          redeemList = data.items || [];
+          renderRedeemTable(redeemList);
+        } else {
+          showToast(data.error || '获取兑换码列表失败');
+        }
+      } catch (e) {
+        showToast('获取兑换码数据出错');
+      }
+    }
+
+    function fmtRedeemValue(item) {
+      if (item.type === 'balance') return '¥' + Number(item.value).toFixed(2);
+      const gb = (Number(item.value) / (1024 * 1024 * 1024)).toFixed(item.value < 1024 * 1024 * 1024 ? 2 : 0);
+      const d = item.days ? ` +${item.days}天` : '';
+      return gb + ' GB' + d;
+    }
+
+    function renderRedeemTable(list) {
+      const tbody = document.getElementById('redeemTableBody');
+      tbody.innerHTML = '';
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--text-muted);">暂无兑换码</td></tr>';
+        return;
+      }
+      const typeLabel = { package: '套餐流量', permanent: '永久流量', balance: '余额' };
+      const statusLabel = { active: '未使用', used: '已使用', revoked: '已作废' };
+      list.forEach(item => {
+        const tr = document.createElement('tr');
+        const expStr = item.expiresAt ? new Date(item.expiresAt).toLocaleString() : '永久有效';
+        const stColor = item.status === 'active' ? 'var(--success, #47c363)' : (item.status === 'used' ? '#6777ef' : 'var(--danger, #fc544b)');
+        tr.innerHTML = `
+          <td style="font-family:monospace; font-weight:600;">${item.code}</td>
+          <td>${typeLabel[item.type] || item.type}</td>
+          <td>${fmtRedeemValue(item)}</td>
+          <td style="font-size:0.8rem; color:var(--text-muted);">${expStr}</td>
+          <td><span style="color:${stColor}; font-weight:600;">${statusLabel[item.status] || item.status}</span></td>
+          <td>${item.usedBy ? escapeHtml(item.usedBy) : '—'}</td>
+          <td style="font-size:0.8rem; color:var(--text-muted);">${item.usedAt ? new Date(item.usedAt).toLocaleString() : '—'}</td>
+          <td>
+            ${item.status === 'active' ? `<button class="btn btn-danger" style="font-size:0.75rem; padding:0.25rem 0.5rem;" onclick="revokeRedeem('${item.code}')">作废</button>` : '—'}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function revokeRedeem(code) {
+      if (!confirm(`确认作废兑换码 ${code} 吗？`)) return;
+      try {
+        const response = await fetch('/api/admin/redeem/revoke', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
+          body: JSON.stringify({ codes: [code] })
+        });
+        const data = await response.json();
+        if (response.ok && data.success) {
+          showToast(`兑换码 ${code} 已作废`);
+          loadRedeemData();
+        } else {
+          showToast(data.error || '作废失败');
+        }
+      } catch (e) {
+        showToast('作废连接出错');
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+  </script>
+</body>
+</html>

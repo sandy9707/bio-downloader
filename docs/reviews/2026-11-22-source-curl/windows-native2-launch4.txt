@@ -1,0 +1,7 @@
+使用“2”个参数调用“Start”时发生异常:“客户端没有所需的特权。”
+所在位置 C:\Users\we\AppData\Local\Temp\biodl-native-20261123-0738-a41d8f\interactive.ps1:24 字符: 1
++ $id=[QALaunch]::Start([uint32]$explorers[0].ProcessId,$r)
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], ParentContainsErrorRecordException
+    + FullyQualifiedErrorId : Win32Exception
+ 

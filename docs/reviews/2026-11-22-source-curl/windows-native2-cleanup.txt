@@ -1,0 +1,11 @@
+Verified exact path C:\Users\we\AppData\Local\Temp\biodl-native-20261123-0738-a41d8f; QA processes=0; reparse=0
+RemainingPath=False
+PRESERVED 7472 BioDownloader C:\Users\we\AppData\Local\Programs\BioDownloader\BioDownloader.exe
+PRESERVED 24968 BioDownloader C:\Users\we\AppData\Local\Programs\BioDownloader\BioDownloader.exe
+PRESERVED 25104 BioDownloader C:\Users\we\AppData\Local\Programs\BioDownloader\BioDownloader.exe
+PRESERVED 27512 BioDownloader C:\Users\we\AppData\Local\Programs\BioDownloader\BioDownloader.exe
+PRESERVED 7752 node C:\Users\we\nodejs\node.exe
+PRESERVED 10228 node C:\Users\we\nodejs\node.exe
+PRESERVED 10544 node C:\Users\we\nodejs\node.exe
+
+[exit code: 0]

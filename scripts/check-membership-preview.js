@@ -1,0 +1,21 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {previewMembershipMigration}=require('../src/main/membership-preview');
+const accounts=[{accountId:'a',historyComplete:true},{accountId:'b',historyComplete:false},{accountId:'c',historyComplete:true}];
+const payments=[{orderId:'o1',accountId:'a',paidCents:5000,status:'paid'},{orderId:'o2',accountId:'c',paidCents:1000,status:'paid'},{orderId:'pending',accountId:'a',paidCents:9900,status:'pending'}];
+const refunds=[{refundId:'r1',orderId:'o1',refundedCents:1000,status:'succeeded'}];
+const input={accounts,payments,refunds};
+const frozen=JSON.stringify(input),result=previewMembershipMigration(input);
+assert.equal(result.mode,'preview-only');assert.equal(result.rows.find(r=>r.accountId==='a').kind,'permanent');assert.equal(result.rows.find(r=>r.accountId==='a').netCents,4000);
+assert.equal(result.rows.find(r=>r.accountId==='b').kind,'review-required');assert.equal(result.rows.find(r=>r.accountId==='c').kind,'month-coupon');
+assert.equal(JSON.stringify(input),frozen,'preview never mutates source records');
+assert.deepEqual(previewMembershipMigration({...input,payments:[...payments,payments[0]],refunds:[...refunds,refunds[0]]}).rows,result.rows,'duplicate identical events count once');
+const conflict=previewMembershipMigration({...input,payments:[...payments,{...payments[0],paidCents:10000}]});assert.equal(conflict.rows.find(r=>r.accountId==='a').kind,'review-required');
+const excessive=previewMembershipMigration({...input,refunds:[{...refunds[0],refundedCents:5001}]});assert.equal(excessive.rows.find(r=>r.accountId==='a').kind,'review-required');
+assert.throws(()=>previewMembershipMigration({...input,refunds:[{...refunds[0],orderId:'unattributed'}]}),{code:'MIGRATION_PREVIEW_INVALID'});
+assert.throws(()=>previewMembershipMigration({...input,payments:[...payments,{...payments[0],orderId:'unknown',accountId:'missing'}]}),{code:'MIGRATION_PREVIEW_INVALID'});
+assert.throws(()=>previewMembershipMigration({...input,payments:[{...payments[0],paidCents:'5000'}]}),{code:'MIGRATION_PREVIEW_INVALID'});
+const pendingRefund=previewMembershipMigration({...input,refunds:[{...refunds[0],status:'pending'}]});assert.equal(pendingRefund.rows.find(row=>row.accountId==='a').kind,'review-required');assert.equal(pendingRefund.rows.find(row=>row.accountId==='a').refundedCents,0);assert.equal(pendingRefund.rows.find(row=>row.accountId==='c').kind,'month-coupon');
+const sharedOrder=[{orderId:'shared',accountId:'a',paidCents:5000,status:'paid'},{orderId:'shared',accountId:'c',paidCents:5000,status:'paid'}];
+for(const list of [sharedOrder,[...sharedOrder].reverse()]){const rows=previewMembershipMigration({accounts,payments:list,refunds:[{refundId:'pending-shared',orderId:'shared',refundedCents:1,status:'pending'}]}).rows;for(const accountId of ['a','c']){const row=rows.find(row=>row.accountId===accountId);assert.equal(row.kind,'review-required');assert(row.issues.includes('refund-pending:pending-shared'),'all ambiguous owners must see pending refund');}}
+console.log('MEMBERSHIP_PREVIEW_OK: normalized paid/refund facts, duplicate idempotence, conflicting/incomplete histories review, inclusive >=40, no database or grant writes');

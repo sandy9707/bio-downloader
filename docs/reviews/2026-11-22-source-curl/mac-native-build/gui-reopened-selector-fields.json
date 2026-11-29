@@ -1,0 +1,62 @@
+{
+  "downloadEngineSchema": 3,
+  "downloadEngines": {
+    "http": "aria2",
+    "bio": "inherit",
+    "ftp": "aria2",
+    "sftp": "aria2",
+    "ftps": "curl"
+  },
+  "downloadEngineModes": {
+    "http": "default",
+    "bio": "default",
+    "ftp": "default",
+    "sftp": "default",
+    "ftps": "default"
+  },
+  "sourceDownloadPolicies": {
+    "gsahuman": {
+      "mode": "default"
+    },
+    "gsa": {
+      "mode": "custom",
+      "engine": "native",
+      "rangeTransport": "curl-range"
+    },
+    "cncbmirror": {
+      "mode": "default"
+    },
+    "ena": {
+      "mode": "default"
+    },
+    "ncbi": {
+      "mode": "default"
+    },
+    "aws": {
+      "mode": "default"
+    },
+    "ddbj": {
+      "mode": "default"
+    },
+    "geo": {
+      "mode": "default"
+    },
+    "cngb": {
+      "mode": "default"
+    },
+    "broad": {
+      "mode": "default"
+    },
+    "zenodo": {
+      "mode": "default"
+    },
+    "huggingface": {
+      "mode": "default"
+    },
+    "unknown": {
+      "mode": "default"
+    }
+  },
+  "cncbRecoveryEnabled": true,
+  "cncbRecoveryConnections": 2
+}

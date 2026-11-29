@@ -1,0 +1,56 @@
+{
+  "release": "https://github.com/sandy9707/bio-downloader/releases/tag/lite-v0.2.2",
+  "published_at": "2026-11-20T01:13:26Z",
+  "checked_at": "2026-11-20T01:13:55.377096+00:00",
+  "repository_latest": "v2.3.0",
+  "checks": [
+    {
+      "url": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/BioDownloader-Lite-0.2.2-arm64.dmg",
+      "status": 206,
+      "bytes_verified": 4096,
+      "asset_sha256": "sha256:8ed4f4040c45fd8f15c5f537e0986fb4e8146b52380ae95ccba64a5148b54146"
+    },
+    {
+      "url": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/BioDownloader-Lite-0.2.2-arm64.dmg",
+      "status": 206,
+      "bytes_verified": 4096,
+      "asset_sha256": "sha256:8ed4f4040c45fd8f15c5f537e0986fb4e8146b52380ae95ccba64a5148b54146"
+    },
+    {
+      "url": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/BioDownloader-Lite-Setup-0.2.2-x64.exe",
+      "status": 206,
+      "bytes_verified": 4096,
+      "asset_sha256": "sha256:5bdedc7bc8b5dee5ac34b96f33f7108648d5a08c59a20b559c3d22c30f2ef9b4"
+    },
+    {
+      "url": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/BioDownloader-Lite-Setup-0.2.2-x64.exe",
+      "status": 206,
+      "bytes_verified": 4096,
+      "asset_sha256": "sha256:5bdedc7bc8b5dee5ac34b96f33f7108648d5a08c59a20b559c3d22c30f2ef9b4"
+    },
+    {
+      "url": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/biodownloader-lite_0.2.2_amd64.deb",
+      "status": 206,
+      "bytes_verified": 4096,
+      "asset_sha256": "sha256:40afc0f3bc5a9eb2edec638feb27c16baed119523d5b43e7796ad7e4ce98db0a"
+    },
+    {
+      "url": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/biodownloader-lite_0.2.2_amd64.deb",
+      "status": 206,
+      "bytes_verified": 4096,
+      "asset_sha256": "sha256:40afc0f3bc5a9eb2edec638feb27c16baed119523d5b43e7796ad7e4ce98db0a"
+    },
+    {
+      "url": "https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/SHA256SUMS",
+      "status": 200,
+      "bytes_verified": 307,
+      "asset_sha256": "sha256:bdcc8e2098923c6684d2ff6cdfff68c882ac314bb3aa58361dae4af18cb3b4ff"
+    },
+    {
+      "url": "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.2/SHA256SUMS",
+      "status": 200,
+      "bytes_verified": 307,
+      "asset_sha256": "sha256:bdcc8e2098923c6684d2ff6cdfff68c882ac314bb3aa58361dae4af18cb3b4ff"
+    }
+  ]
+}

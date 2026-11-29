@@ -1,0 +1,15 @@
+{
+  "version": "0.2.3",
+  "notes": "正式版。桌面设置可检查签名更新。项目查询支持 HRA 公开与受控访问、SRP 精确 Run、原生 GSA 和 QTrans 选源。包含首次使用指引、测速与符合条件的 CNCB FASTQ 分段恢复。",
+  "pub_date": "2026-11-21T00:19:11.500476Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "url": "https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/0.2.3/BioDownloader-Lite-0.2.3-arm64.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0J2OGQ2OWtoZnhidWFiTVk4K25lY0xQMTNLWWE3VG4reVZpcjRLSkdJQVZTVXNaa1VRRFprNkNyMk5MUG5TeWluT1g1WnE5UDBLSGh2YWQwKzZFdGN6OUN0NG1pRGdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1MjIwMTU4CWZpbGU6QmlvRG93bmxvYWRlci1MaXRlLTAuMi4zLWFybTY0LmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMwpFdWRtK0dNSzBYZEdIMXRjd1RsM2ErR1lURktyenl2NjBLR25kQThvSEFESDl3RUNRR3BPeUIycUdyNmx0Zndvd3htWmdiZEFxdHJmcXc4RCs3SFpBdz09Cg=="
+    },
+    "windows-x86_64": {
+      "url": "https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/0.2.3/BioDownloader-Lite-Setup-0.2.3-x64.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0J2OGQ2OWtoZi9oVkYxYy9CTDZ1enZYNURHNmxvdkVOaVc4VFhITWNaSDBsUEFBbm5ZcldxWk9TYWtDZk02Um5MZDh6QXExZFYzMFNFaXB5TUNlMjBhTDBpcXByNHc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1MjIwMzUwCWZpbGU6QmlvRG93bmxvYWRlci1MaXRlLVNldHVwLTAuMi4zLXg2NC5leGUJdmVyc2lvbjowLjIuMwozRG9FVU9TcGZtSUlNZHlHRHYvSnlYVnlXakR6aDBBUk1vNmM4Z1BFWVZFclVmb2pWUUtZNzBQSE1CR2RrT2hWazRLcnlTWGR0VVFJc2xWMFNvYS9BUT09Cg=="
+    }
+  }
+}

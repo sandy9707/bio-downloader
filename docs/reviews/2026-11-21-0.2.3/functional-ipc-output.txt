@@ -1,0 +1,13 @@
+F1_ACTUAL_IPC {"result":{"success":true,"completed":1,"outcomes":[{"index":100,"fileName":"same.txt","status":"completed","percentage":100,"savePath":"/private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-review-ipc-2Ho1IL/out/same.txt","speed":"快速检查通过(跳过)","verification":{"status":"quick-checked","expectedSize":5,"actualSize":5,"expectedMd5":"21507b40c80068eda19865706fdc2403","actualMd5":null,"reason":null,"method":"quick","sampledBytes":0},"md5":"21507b40c80068eda19865706fdc2403","size":5,"engine":"native","backupPath":null,"liveToken":"a6fef885-df84-4d29-a7d9-bdd3a67ff9b7"}]},"content":"WRONG","requests":0}
+[Downloader] native, attempt 1: slow.bin
+[Downloader] native, attempt 1: fast.bin
+F3_PAUSE {"success":true,"suspended":false}
+F3_BEFORE_RESUME {"settled":false,"fastCompleted":true}
+F3_RESUME {"success":true,"resumed":false}
+F3_RESUBMIT_ERROR "任务编号已被活动批次占用，请等待原任务结束后重试"
+F4_PAUSE_LIVE {"success":true,"suspended":true}
+F4_START_PROMISE_AFTER_PAUSE {"settled":false,"last":{"c":"download-status","d":{"index":101,"status":"paused","speed":"","liveToken":"98c3f99a-cd6f-42cb-8e7f-1f5927049099","targetDir":"/private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-review-ipc-2Ho1IL/out","originalIndex":101}}}
+Attempt 1 for slow.bin failed: Cancelled
+BATCH_FINAL {"success":true,"completed":1,"outcomes":[{"index":102,"fileName":"fast.bin","status":"completed","percentage":100,"speed":"已保存（快速检查通过）","savePath":"/private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-review-ipc-2Ho1IL/out/fast.bin","verification":{"status":"quick-checked","expectedSize":2097152,"actualSize":2097152,"expectedMd5":null,"actualMd5":null,"reason":null,"method":"quick","sampledBytes":0,"transport":{"status":"range-verified","engine":"native","boundaries":"overlap-checked","remoteChecksumVerified":false}},"md5":null,"size":2097152,"engine":"native","backupPath":null,"liveToken":"85aa5f26-abdf-431f-afdf-4c9a8bd8091a"},{"index":103,"status":"paused","fileName":"queued.bin","liveToken":"1f448508-a537-4d14-994d-e53ea2ad0c98"},{"index":101,"fileName":"slow.bin","status":"cancelled","percentage":0,"speed":"已取消","savePath":"/private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-review-ipc-2Ho1IL/out/slow.bin","verification":null,"md5":null,"size":2097152,"engine":"native","backupPath":null,"liveToken":"98c3f99a-cd6f-42cb-8e7f-1f5927049099"}]}
+EXTERNAL_AUDIT ""
+TEMP_CLEANED

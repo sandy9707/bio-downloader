@@ -1,0 +1,21 @@
+{
+  "platform": "Windows 11 x64",
+  "testDate": "2026-11-20",
+  "before": "0.2.1",
+  "stable": "0.2.2",
+  "action": "设置 → 检查更新 → 下载更新并重启",
+  "relaunchWindowVersion": "0.2.2",
+  "installedExecutableVersion": "0.2.2",
+  "sameInstallDirectory": true,
+  "history": {
+    "priorCompletedTaskFound": true,
+    "state": "completed",
+    "bytes": 20971520
+  },
+  "matrix": {
+    "columnActions": 3,
+    "allSourceButtonPresent": false,
+    "allSourceSchedulerPresent": false,
+    "rowClickRoundTrip": true
+  }
+}

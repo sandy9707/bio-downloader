@@ -1,0 +1,39 @@
+
+### check-hra-project
+HRA focused checks passed: official file rows, permission gates, pagination, wrong R2, archive manifest/index, partial results, cancellation.
+exit=0
+
+### check-project-study-hra
+✔ Study returns only exact study rows even when its BioProject contains other studies (1.673958ms)
+✔ query IPC keeps access evidence host-side and ignores a cancelled reply (9.284208ms)
+✔ HRA table exposes both URLs per file, keeps mates distinct and queues one protocol across pages (17.636ms)
+✔ partial HRA leaves an unpublished protocol blank, controlled results and stale replies expose no files (1.456333ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 34.135166
+exit=0
+
+### check-cncb-source
+CNCB official discovery passed: actual Referer, double slash, source identity, challenge/rate limit/ambiguity (offline).
+exit=0
+
+### check-cncb-native
+PASS CNCB native official-schema XLSX bytes/md5, ZIP CRC/duplicates, CRA/PRJCA, pairs/challenge, no inferred mappings/AWS, source/format preserved, size conflict
+exit=0
+
+### check-cncb-shared-page
+CNCB_SHARED_PAGE_OK: project/run callers serialize and share exact cooldown deadline (offline).
+exit=0
+
+### check-cncb-persistent-lane
+CNCB_PERSISTENT_LANE_OK: new lane restores disk deadline; cancellation and other sources survive store failure.
+exit=0
+17ebfaf62b61b59c9e2bad0ddff9ca3ab6bacb9943bd6155e75ee0ed9dbfdd8b  src/main/hra-project.js
+661c1ae8766f624a707aa6518585476724667cc13d12c7b1a52cfe45f2a6a6c2  src/main/cncb-source.js
+58c4001a2e832aa8398cadfbc23f26aee05c71e28a94b3139d19def354b82e98  scripts/check-hra-provider-stop.js
+cac9ab3dd95d7f7e2424e43cf20c1f8e8c991bb77ad657d4d6fedcb9d803feab  scripts/check-hra-project.js

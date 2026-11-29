@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <title>BioDownloader Pro - 生信数据多线程加速下载器</title>
+  <title>BioDownloader Lite - 生信数据直连下载器</title>
   <style>
     /* ==========================================
        【全局变量 & 主题设计 (Impeccable Operate Craft)】
@@ -48,6 +48,11 @@
       --accent-grad: #0369a1;
       --success-grad: #047857;
       --danger-grad: #b91c1c;
+      --warning-fill: #92400e;
+      --status-error: #991b1b;
+      --status-success: #065f46;
+      --status-info: #075985;
+      --status-warning: #92400e;
       
       --font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       --font-mono: "SF Mono", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace;
@@ -55,6 +60,10 @@
 
     /* ---- 暗色主题 ---- */
     body.dark-mode {
+      --status-error: #fca5a5;
+      --status-success: #6ee7b7;
+      --status-info: #7dd3fc;
+      --status-warning: #fcd34d;
       --bg-main: #0b0f17;
       --bg-sidebar: #111827;
       --bg-secondary: #0f172a;
@@ -180,21 +189,6 @@
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
     }
 
-    .accelerator-status-panel {
-      width: 100%;
-      padding: 0.65rem 0.85rem;
-      background: var(--bg-secondary);
-      border: 1px solid var(--border-color);
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-      margin-top: 0.4rem;
-      font-size: 0.82rem;
-      font-weight: 500;
-      transition: background 0.2s;
-    }
 
     .theme-toggle-btn {
       display: flex;
@@ -438,17 +432,9 @@
       font-weight: 600;
     }
 
-    /* 下载中心顶行:常用数据源 + 引导式提取 固定排在同一行；二级数据源独立成第二行 */
+    /* 下载中心顶行:常用数据源固定排在同一行；二级数据源独立成第二行 */
     .hub-top-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
     .hub-top-row .btn-group { flex: 0 0 auto; margin-bottom: 0; }
-    .extraction-entry {
-      flex: 0 0 auto; display: inline-flex; align-items: center; gap: 0.45rem; white-space: nowrap;
-      background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px;
-      padding: 0.45rem 0.95rem; cursor: pointer; color: var(--primary-color); font-weight: 600; font-size: 0.84rem;
-      transition: border-color .15s, background .15s;
-    }
-    .extraction-entry:hover { border-color: var(--primary-color); background: var(--btn-secondary-bg-hover); }
-    .extraction-entry .ex-ico { font-size: 0.95rem; }
 
     .hub-secondary-row {
       margin-bottom: 0.75rem;
@@ -458,7 +444,6 @@
     @media (max-width: 760px) {
       .hub-top-row { flex-direction: column; align-items: stretch; }
       .hub-top-row .btn-group { width: 100%; justify-content: flex-start; }
-      .extraction-entry { width: 100%; justify-content: center; padding: 0.6rem 1rem; }
     }
 
     .form-group {
@@ -599,10 +584,10 @@
       font-weight: bold;
     }
 
-    .status-pending { color: #f59e0b; }
-    .status-downloading { color: #38bdf8; }
-    .status-completed { color: #10b981; }
-    .status-failed { color: #ef4444; }
+    .status-pending { color: var(--status-warning); }
+    .status-downloading { color: var(--status-info); }
+    .status-completed { color: var(--status-success); }
+    .status-failed { color: var(--status-error); }
 
     .item-progress-bar {
       width: 100%;
@@ -635,6 +620,14 @@
       gap: 1rem;
     }
 
+    .lite-store-card, .lite-profile-card { width:100%; max-width:800px; margin:0 auto; }
+    .lite-store-card { display:grid; gap:1rem; }
+    #storeCheckout { margin:auto; max-height:calc(100vh - 2rem); overflow:auto; }
+    #storeCheckout [hidden] { display:none !important; }
+    .lite-store-card .package-card strong { font-size:1.4rem; }
+    .lite-store-card .package-card small { color:var(--text-muted); }
+    .lite-store-card > button, .lite-profile-card > button { justify-self:start; align-self:flex-start; }
+    @media (max-width:640px) { .lite-store-card .package-grid { grid-template-columns:1fr; } }
     .profile-side-stack { display:flex; flex-direction:column; gap:1.5rem; }
     @media (max-width: 900px) {
       .profile-grid { grid-template-columns: 1fr; }
@@ -666,7 +659,7 @@
     .package-price {
       font-size: 1.8rem;
       font-weight: 800;
-      color: #38bdf8;
+      color: var(--status-info);
     }
 
     /* ==========================================
@@ -899,11 +892,11 @@
     }
 
     .transfer-item-status.completed {
-      color: #10b981;
+      color: var(--status-success);
     }
 
     .transfer-item-status.failed {
-      color: #ef4444;
+      color: var(--status-error);
     }
 
     .transfer-progress-bar {
@@ -948,7 +941,7 @@
 
     .action-btn.cancel-btn {
       border-color: rgba(239, 68, 68, 0.3);
-      color: #ef4444;
+      color: var(--status-error);
     }
 
     .action-btn.cancel-btn:hover {
@@ -958,7 +951,7 @@
 
     .action-btn.open-file-btn {
       border-color: rgba(16, 185, 129, 0.3);
-      color: #10b981;
+      color: var(--status-success);
     }
 
     .action-btn.open-file-btn:hover {
@@ -1082,7 +1075,7 @@
     }
 
     .transfer-item-status.paused {
-      color: #f59e0b;
+      color: var(--status-warning);
     }
 
     .tl-card.tl-paused {
@@ -1130,7 +1123,7 @@
 
     .tl-btn.danger {
       border-color: rgba(239, 68, 68, 0.3);
-      color: #ef4444;
+      color: var(--status-error);
       background: transparent;
     }
 
@@ -1206,7 +1199,7 @@
       height: 18px;
       padding: 0 4px;
       border-radius: 9px;
-      background: #ef4444;
+      background: var(--danger-grad);
       color: white;
       font-size: 0.7rem;
       font-weight: bold;
@@ -1243,6 +1236,7 @@
     .settings-row .btn { flex-shrink:0; }
     .engine-row { display:grid; grid-template-columns:minmax(0,1fr) 200px; align-items:center; gap:1.5rem; padding:0.9rem 0; border-bottom:1px solid var(--border-color); }
     .engine-row:last-child { border-bottom:0; }
+    @media (min-width:801px) { #sourceDownloadPolicies .engine-row { grid-template-columns:minmax(0,1fr) 240px; } }
     .engine-row p { color:var(--text-muted); font-size:0.85rem; margin:0.4rem 0 0; line-height:1.5; }
     .engine-row select { width:100%; padding:0.65rem 0.85rem; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-input); color:var(--text-color); font:inherit; cursor:pointer; }
     #ssh-tunnel-tab .engine-row { grid-template-columns:180px minmax(0,1fr); gap:1rem; }
@@ -1254,66 +1248,6 @@
     .engine-row select:focus-visible, .switch input:focus-visible + .switch-slider { outline:2px solid #6366f1; outline-offset:3px; }
     @media (max-width:800px) { .engine-row { grid-template-columns:1fr; gap:0.65rem; } .settings-row { flex-wrap:wrap; } }
 
-    /* ===== 引导式提取 User-Guided Extraction (2.0.0) ===== */
-    .extraction-module-card { display:flex; align-items:center; gap:1rem; padding:1.1rem 1.3rem; border-radius:10px; cursor:pointer;
-      background:var(--bg-card); border:1px solid var(--border-color);
-      box-shadow:var(--card-shadow); transition:border-color .15s, background .15s; }
-    .extraction-module-card:hover { border-color:var(--primary-color); background:var(--surface-subtle); }
-    .emc-icon { font-size:2rem; }
-    .emc-body { flex:1; min-width:0; }
-    .emc-title { font-size:1.05rem; font-weight:800; color:var(--text-primary); display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
-    .emc-en { font-size:.68rem; font-weight:600; color:var(--text-muted); }
-    .emc-badge { font-size:.6rem; font-weight:800; color:#fff; background:var(--danger-grad); padding:.1rem .45rem; border-radius:6px; letter-spacing:.5px; }
-    .emc-desc { font-size:.82rem; color:var(--text-muted); margin-top:.3rem; line-height:1.55; }
-    .emc-action { font-size:.85rem; font-weight:700; color:var(--primary-color); white-space:nowrap; }
-
-    #extraction-tab { gap:0.8rem; }
-    .extraction-toolbar { display:flex; align-items:center; gap:.4rem; padding:.5rem .6rem; background:var(--bg-card);
-      border:1px solid var(--border-color); border-radius:12px; }
-    .ex-btn { width:34px; height:34px; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-input);
-      color:var(--text-main); cursor:pointer; font-size:1rem; flex:0 0 auto; line-height:1; }
-    .ex-btn:hover { background:var(--btn-secondary-bg-hover); }
-    .extraction-url { flex:1; min-width:120px; height:34px; padding:0 .8rem; border-radius:8px; border:1px solid var(--border-color);
-      background:var(--bg-input); color:var(--text-main); font-size:.85rem; }
-    .ex-go { height:34px; padding:0 1rem; }
-    .extraction-body { display:flex; gap:.8rem; flex:1; min-height:520px; }
-    .extraction-main { flex:1; position:relative; background:#ffffff; border:1px solid var(--border-color); border-radius:12px; overflow:hidden; }
-    body.dark-mode .extraction-main { background:#0b0f19; }
-    .extraction-webview { width:100%; height:100%; border:0; display:block; }
-    .extraction-startpage { padding:2rem; overflow:auto; height:100%; box-sizing:border-box; }
-    .extraction-startpage h2 { color:var(--primary-color); margin-bottom:.4rem; }
-    .ex-sub { color:var(--text-muted); font-size:.9rem; margin-bottom:1.4rem; line-height:1.6; }
-    .ex-sites { display:grid; grid-template-columns:repeat(auto-fill, minmax(215px,1fr)); gap:.8rem; margin-bottom:1.4rem; }
-    .ex-site-card { padding:1rem; border-radius:12px; border:1px solid var(--border-color); background:var(--card-bg); cursor:pointer; transition:transform .12s,border-color .12s; }
-    .ex-site-card:hover { transform:translateY(-2px); border-color:var(--primary-color); }
-    .ex-site-name { font-weight:800; color:var(--text-primary); display:flex; align-items:center; gap:.4rem; }
-    .ex-site-open { margin-left:auto; font-size:.7rem; font-weight:700; color:var(--primary-color); }
-    .ex-site-desc { font-size:.78rem; color:var(--text-muted); margin-top:.4rem; line-height:1.55; }
-    .ex-site-example { display:none; margin-top:.6rem; padding:.6rem .7rem; background:var(--code-bg); color:var(--code-text); border-radius:8px; font-size:.72rem; line-height:1.7; white-space:pre-wrap; word-break:break-all; }
-    .ex-site-card.open .ex-site-example { display:block; }
-    .ex-tips { display:flex; flex-direction:column; gap:.5rem; }
-    .ex-tip { font-size:.82rem; color:var(--text-color); padding:.6rem .8rem; background:var(--surface-subtle); border-radius:8px; line-height:1.55; }
-    .extraction-sidebar { width:300px; flex:0 0 300px; display:flex; flex-direction:column; gap:.6rem; }
-    .ex-side-head { font-size:.8rem; font-weight:800; color:var(--text-primary); padding:.1rem .2rem; }
-    .ex-code-hint { font-weight:400; color:var(--text-muted); font-size:.66rem; }
-    .ex-resources { flex:1; overflow:auto; background:var(--bg-card); border:1px solid var(--border-color); border-radius:12px; padding:.5rem; }
-    .ex-empty { font-size:.78rem; color:var(--text-muted); text-align:center; padding:1.4rem .5rem; line-height:1.8; }
-    .ex-res-item { padding:.5rem .55rem; border-radius:8px; cursor:pointer; margin-bottom:.3rem; border:1px solid transparent; }
-    .ex-res-item:hover { background:var(--surface-subtle); border-color:var(--border-color); }
-    .ex-res-name { font-size:.78rem; color:var(--text-color); word-break:break-all; display:block; line-height:1.4; }
-    .ex-res-meta { font-size:.66rem; color:var(--text-muted); margin-top:.2rem; }
-    .ex-res-item.important { background:rgba(244,63,94,0.10); border-color:rgba(244,63,94,0.4); }
-    .ex-res-item.important .ex-res-name { color:#ef4444; font-weight:800; }
-    .ex-codebox { background:var(--bg-card); border:1px solid var(--border-color); border-radius:12px; padding:.5rem; }
-    .ex-codebox textarea { width:100%; box-sizing:border-box; resize:vertical; border:1px solid var(--border-color); border-radius:8px;
-      background:var(--code-bg); color:var(--code-text); font-family:monospace; font-size:.72rem; padding:.5rem; line-height:1.5; }
-    .ex-run { width:100%; margin-top:.4rem; height:32px; font-size:.8rem; }
-    /* 传输列表中的提取任务卡片 */
-    .transfer-item-ex { border-color: var(--primary-color); }
-    @media (max-width: 900px) {
-      .extraction-body { flex-direction:column; }
-      .extraction-sidebar { width:100%; flex:0 0 auto; }
-    }
 
     /* 二维码放大灯箱 */
     .qr-lightbox {
@@ -1334,7 +1268,75 @@
       cursor: default;
     }
   </style>
-  <link rel="stylesheet" href="shared/campus-notice.css">
+<style>
+    #bioProjectPanel { margin-bottom: 20px; }
+    #bioProjectPanel > label { font-size: 1rem; font-weight: 650; color: var(--text-primary); }
+    .dir-select-group > input { min-width: 0; flex: 1 1 0; }
+    .dir-select-group > button { flex: none; white-space: nowrap; }
+    .project-search { max-width: 42rem; margin-top: .5rem; }
+    #bioProjectCancelBtn[hidden] { display: none; }
+    #bioProjectResult { color: var(--text-muted); margin: 14px 0 8px; font-size: .81rem; }
+    .project-toolbar { display:flex; align-items:center; gap:.45rem; flex-wrap:wrap; margin:.65rem 0; }
+    #bioProjectPanel [hidden] { display:none !important; }
+    #bioProjectSelected { margin-inline-end:auto; }
+    .project-table label { display:flex; align-items:center; gap:.45rem; margin:0; cursor:pointer; }
+    .project-table input[type=checkbox] { width:1.05rem; height:1.05rem; accent-color:#41ab71; }
+    .project-run { cursor:pointer; }
+    .project-table .project-check:enabled { background:var(--card-bg); color:var(--text-primary); border:1px solid currentColor; }
+    .project-table .project-adopt:enabled { background:transparent; color:var(--text-primary); border:1px solid var(--border-color); }
+    .project-table .project-first-choice:enabled { background:#177144; color:white; border-color:#177144; }
+    .project-table button:disabled { background:var(--bg-secondary); color:var(--text-muted); border-color:var(--border-color); cursor:default; }
+    #bioProjectSources { overflow: auto; max-height: 58vh; }
+    .project-table { width:100%; min-width: 610px; border-spacing: 0; font-size:.82rem; text-align:left; font-variant-numeric:tabular-nums; }
+    .project-table th, .project-table td { padding: 6px 12px; border-bottom: 1px solid var(--border-color); }
+    .project-table th { background:var(--bg-secondary); position: sticky; top:0; color:var(--text-color); font-weight:650; }
+    .project-table { border: 1px solid var(--border-color); color: var(--text-primary); }
+    .project-table :is(th, td) + :is(th, td) { border-left: 1px solid var(--border-color); }
+    .project-timing { display:block; color:var(--text-muted); font-size:.73rem; font-weight:400; }
+    .project-stats { white-space:pre-line; line-height:1.55; }
+    .project-recommend { display:inline-block; padding:2px 7px; margin-left:7px; border-radius:4px; background:#d6f4df; color:#145832; font-size:.74rem; }
+    body.dark-mode .project-recommend { background:#194435; color:#aef3c6; }
+    .project-table td:first-child { font-family: ui-monospace, monospace; }
+    .project-table .project-state-pending { color: var(--text-muted); }
+    .hra-files { table-layout:fixed; }
+    .hra-files th:first-child { width:30%; }
+    .hra-files td { overflow-wrap:anywhere; }
+    .hra-files .hra-url { user-select:all; font-family:ui-monospace,monospace; font-size:.76rem; }
+    .hra-files input[type=checkbox] { flex-shrink:0; }
+    #bioProjectChoices a { color:var(--text-primary); text-decoration:underline; }
+    .project-table .project-state-available { color: var(--text-primary); font-weight:650; }
+    .project-table .project-state-error { color: #a12525; }
+    body.dark-mode .project-table .project-state-error { color: #fda4a4; }
+    @media (max-width: 1000px) {
+      .project-table :is(th, td):first-child { position: sticky; left: 0; background: var(--card-bg); border-right: 1px solid var(--border-color); }
+      .project-table th:first-child { z-index: 2; background: var(--bg-secondary); }
+      .project-table th, .project-table td { padding-inline: 8px; }
+    }
+    .project-table tfoot tr td { vertical-align:top; border-bottom:0; padding-top:10px; }
+    .project-table tfoot tr td div { color:var(--text-muted); margin-bottom:6px; font-size:.76rem; }
+    .project-table tfoot tr button { margin: 1px 4px 2px 0; white-space:nowrap; }
+  </style><style>[data-pioneer-badge]:not([hidden]){display:inline-block;padding:.22em .7em;border:1px solid #bd9140;border-radius:5px;background:#fff1c2;color:#674300;font-weight:700}[data-pioneer-badge][hidden]{display:none!important}</style><style>
+.source-picker { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:.45rem .75rem; margin:.55rem 0 .8rem; padding:.7rem .85rem; border:1px solid var(--border-color); border-radius:.6rem; background:var(--surface-subtle); }
+.source-picker label { margin:0; font-weight:650; }
+.source-picker select { min-width:0; width:100%; padding:.45rem .65rem; border:1px solid var(--border-color); border-radius:.45rem; background:var(--surface-subtle); color:var(--text-main); font:inherit; }
+.source-picker small { grid-column:1/-1; line-height:1.55; color:var(--text-muted); }
+.queue-tools,.queue-pager { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; padding:.65rem .2rem; }
+.queue-pager { justify-content:center; }
+.queue-btn,#queueList .btn { font:inherit; font-size:.81rem; font-weight:600; min-height:32px; border:1px solid var(--border-color); border-radius:.45rem; padding:.3rem .7rem; box-shadow:0 2px 2px rgb(0 0 0 / .13); cursor:pointer; }
+.queue-btn { color:var(--text-main); background:var(--surface-subtle); }
+.queue-btn:hover:enabled { border-color:var(--primary); }
+.pending-queue-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem 1rem; padding:.75rem 0; border-bottom:1px solid var(--border-color); color:var(--text-main); }
+#pendingQueueActions { display:flex; flex-wrap:wrap; gap:.5rem; }
+#pendingQueueActions .btn { font-size:.82rem; white-space:normal; }
+#pendingQueueActions :focus-visible,#queueList:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.queue-btn:active:enabled,#queueList .btn:active:enabled { transform:translateY(1px); box-shadow:none; }
+.queue-btn:disabled,#queueList .btn:disabled { opacity:.5; cursor:default; box-shadow:none; }
+#queueList :focus-visible,.source-picker select:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+#queueSelectionCount,.queue-pager span { font-size:.8rem; color:var(--text-muted); }
+</style>
+  <link rel="stylesheet" href="shared/lite-membership.css">
+  <link rel="stylesheet" href="shared/first-run-guide.css">
+  <script defer src="shared/first-run-guide.js"></script>
 </head>
 <body>
 
@@ -1343,16 +1345,16 @@
     <div class="brand" style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; justify-content: center; margin-bottom: 1.5rem; padding: 0 0.25rem;">
       <div style="display: flex; align-items: center; gap: 0.55rem;">
         <img src="logo.png" alt="Logo" style="height: 26px; width: 26px; border-radius: 6px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);">
-        <span style="font-size: 1.15rem; font-weight: 700; color: var(--text-primary); letter-spacing: -0.02em;">BioDownloader</span>
+        <span id="appBrandName" style="font-size: 1.15rem; font-weight: 700; color: var(--text-primary); letter-spacing: -0.02em;">BioDownloader <small style="font-size: 0.65em; font-weight: 500;">Lite</small></span>
       </div>
       <span id="sidebarVersion" style="font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); padding-left: 2.15rem;">v-.-.-</span>
     </div>
     <div class="nav-menu">
       <div class="nav-item active" onclick="switchTab('download-hub')">下载中心</div>
       <div class="nav-item" onclick="switchTab('transfers-tab')" id="navTransfers">传输列表<span class="badge" id="activeDownloadsBadge" style="display: none;">0</span></div>
-      <div class="nav-item" onclick="switchTab('store-tab')">流量商店</div>
-      <div class="nav-item" onclick="switchTab('cloud-tab')">云下载</div>
-      <div class="nav-item" onclick="switchTab('profile-tab')">我的</div>
+      <div class="nav-item" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="switchTab('store-tab')">会员商店</div>
+      <div class="nav-item" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="switchTab('cloud-tab')">云下载</div>
+      <div class="nav-item" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="switchTab('profile-tab')">我的</div>
       <div class="nav-item" onclick="switchTab('plugins-tab')" id="navPlugins">扩展插件</div>
       <div class="nav-item" onclick="switchTab('settings-tab')">设置</div>
     </div>
@@ -1371,27 +1373,6 @@
       <span id="themeLabel">夜间模式</span>
     </button>
 
-    <!-- 下载加速器状态控制器 -->
-    <div class="accelerator-status-panel">
-      <div class="status-indicator">
-        <div class="dot" id="clashDot"></div>
-        <span id="clashStatusText">加速器已关闭</span>
-      </div>
-      <label class="switch">
-        <input type="checkbox" id="clashToggle" onchange="toggleClash()">
-        <span class="slider"></span>
-      </label>
-    </div>
-
-    <!-- 优化连接 / 重置通道按钮 -->
-    <button class="btn btn-secondary" id="btnOptimizeConn" onclick="optimizeConnections()" style="width: 100%; margin-top: 0.4rem; font-size: 0.8rem; padding: 0.5rem 0.6rem; display: flex; align-items: center; justify-content: center; gap: 0.3rem; border-radius: 8px; background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--primary-color); cursor: pointer; white-space: nowrap; overflow: hidden;">
-      <span id="btnOptimizeConnText">⚡ 优化连接</span>
-    </button>
-    <div id="clashValidationProgress" style="display:none; margin-top:0.45rem;">
-      <div class="progress-bar-bg" style="height:4px;">
-        <div class="progress-bar-fill" id="clashValidationProgressFill" style="width:0%; transition:width 0.2s ease;"></div>
-      </div>
-    </div>
   </div>
 
   <!-- 右侧主体区域 -->
@@ -1401,24 +1382,10 @@
     <div class="header-bar">
       <div class="page-title" id="tabTitle">下载中心</div>
       <div style="display:flex; align-items:center; gap:0.75rem;">
+        <button class="btn btn-secondary" id="openFirstRunGuide" type="button">使用指引</button>
         <button class="btn btn-secondary" onclick="if(window.api&&window.api.openSpeedtestPage){window.api.openSpeedtestPage();}else{window.open('speedtest.html','_blank');}" style="font-size:0.85rem; padding:0.4rem 0.9rem; white-space:nowrap;">
           🚀 测速
         </button>
-        <button class="btn btn-primary" id="btnHeaderCheckin" onclick="handleCheckin()" style="font-size:0.85rem; padding:0.4rem 0.9rem; white-space:nowrap; background:linear-gradient(135deg,#f59e0b,#d97706); border:none;">
-          📅 签到
-        </button>
-        <div class="user-info-badge" id="userInfoBadge" style="display:none;">
-          <span id="headerUsername">未登录</span>
-          <div class="traffic-progress-container">
-            <div class="traffic-text">
-              <span>流量额度:</span>
-              <span id="headerTrafficText">0 / 0 MB</span>
-            </div>
-            <div class="progress-bar-bg">
-              <div class="progress-bar-fill" id="headerTrafficFill" style="width: 0%;"></div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 
@@ -1426,33 +1393,51 @@
     <div class="tab-view active" id="download-hub">
       <div class="hub-top-row">
         <div class="btn-group" id="localSourceGrid" style="position: relative;"></div>
-        <div class="extraction-entry" onclick="openExtraction()" title="打开内置浏览器：拦截下载 / 嗅探资源 / 代码框"><span class="ex-ico">🧭</span><span>引导式提取</span></div>
       </div>
       <div class="hub-secondary-row" id="localOtherSources" style="display:none;"></div>
 
       <div class="card">
-        <div class="form-group" id="bioProjectPanel" style="padding: 1rem; margin-bottom: 1rem; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-secondary);">
-          <label for="bioProjectInput">BioProject 查询 Run 编号</label>
-          <div class="dir-select-group" style="margin-top: 0.5rem; flex-wrap: wrap;">
-            <input type="text" id="bioProjectInput" placeholder="例如: PRJNA727404" value="PRJNA727404" oninput="this.value=BioDownloadSources.normalizeValue('bioproject',this.value)">
-            <button class="btn btn-secondary" id="bioProjectQueryBtn" onclick="queryBioProject()">查询 Project</button>
+        <div class="form-group" id="bioProjectPanel">
+          <label for="bioProjectInput">按项目查询</label>
+          <div class="dir-select-group project-search">
+            <input type="text" id="bioProjectInput" placeholder="例如 HRA006275、SRP318499 或 PRJNA727404" value="PRJNA727404" oninput="this.value=BioDownloadSources.normalizeValue('bioproject',this.value)">
+            <button class="btn btn-primary" id="bioProjectQueryBtn" onclick="queryBioProject()">查询项目</button>
+            <button class="btn btn-secondary" id="bioProjectCancelBtn" hidden onclick="cancelBioProjectCheck()">取消</button>
           </div>
-          <div id="bioProjectResult" style="margin-top:0.6rem; font-size:0.82rem; color:var(--text-muted);">查询后可将全部 Run 采用为 SRA 或 EBI 下载。</div>
-          <textarea id="bioProjectRunsInput" rows="10" style="display:none; margin-top:0.75rem;" placeholder="查询到的 Run 编号会显示在这里，可在校验前继续编辑。"></textarea>
+          <div id="bioProjectResult" role="status">HRA 按文件列出官方 HTTPS 和 FTP。SRP 和 BioProject 按 Run 列出 CNCB、AWS 和 ENA 来源。也可输入 Run、Experiment 或 Sample 编号。</div>
+          <div id="bioProjectChoices"></div>
+          <div id="bioProjectToolbar" class="project-toolbar" hidden>
+            <button class="btn btn-secondary btn-sm" onclick="selectBioProjectRuns('all')">全选</button>
+            <button class="btn btn-secondary btn-sm" onclick="selectBioProjectRuns('none')">取消全选</button>
+            <button class="btn btn-secondary btn-sm" onclick="selectBioProjectRuns('invert')">反选</button>
+            <span id="bioProjectSelected"></span>
+            <button id="bioProjectPrev" class="btn btn-secondary btn-sm" onclick="turnBioProjectPage(-1)">上一页</button>
+            <span id="bioProjectPage"></span>
+            <button id="bioProjectNext" class="btn btn-secondary btn-sm" onclick="turnBioProjectPage(1)">下一页</button>
+          </div>
+          <div id="bioProjectSources"></div>
+          <textarea id="bioProjectRunsInput" rows="10" style="display:none; margin-top:0.75rem;" readonly placeholder="完整 Run 清单；各来源按表格逐项核验。"></textarea>
           <div id="bioProjectAdoptActions" style="display:none; gap:0.6rem; flex-wrap:wrap; margin-top:0.75rem;">
-            <button class="btn btn-primary btn-sm" onclick="adoptBioProjectRuns('sra_raw')">校验 SRA 文件与大小</button>
-            <button class="btn btn-secondary btn-sm" onclick="adoptBioProjectRuns('ebi_raw')">校验 EBI 文件与大小</button>
+            <span style="font-size:0.82rem; color:var(--text-muted);">每列显示成功、不存在、失败、未知与待核数；只有真实核验成功项可入队，不自动换来源或格式。</span>
           </div>
         </div>
         <div class="form-group" id="group-sra_raw">
           <label>请输入 SRA 原始数据编号 (多项使用换行或空格分隔)
             <button class="btn btn-secondary btn-sm" id="biosampleBtn" style="margin-left: 8px; padding: 0.15rem 0.6rem; font-size: 0.78rem; display:none;" onclick="queryBioSample()">🔍 用 BioSample 查询编号</button>
           </label>
+          <div class="source-picker"><label for="sraSourceChoice">下载来源</label>
+            <select id="sraSourceChoice"><option value="">自动选择 · CNCB 优先</option><option value="cncb">仅 CNCB / GSA</option><option value="aws">仅 AWS Open Data</option></select>
+            <small>自动模式先查 CNCB。常规 SRR 缺少官方链接时核验 AWS；指定来源失败时可手动切换。</small>
+          </div>
           <textarea id="accInput-sra_raw" rows="6"></textarea>
           <div id="biosampleResult" style="display:none; margin-top:0.5rem; font-size:0.82rem; color:var(--text-muted);"></div>
         </div>
         <div class="form-group" id="group-ebi_raw" style="display:none;">
-          <label>请输入 EBI 原始数据编号 (优先拉取 EBI 高速 Fastq，无则回退 SRA)</label>
+          <label for="accInput-ebi_raw">FASTQ Run 编号</label>
+          <div class="source-picker"><label for="ebiSourceChoice">FASTQ 来源</label>
+            <select id="ebiSourceChoice"><option value="ena">EBI / ENA 原站</option><option value="fastq-auto">优先 CNCB，失败回退 ENA</option><option value="cncb-fastq">仅 CNCB / GSA FASTQ</option></select>
+            <small>CNCB 须有该 Run 的官方 FASTQ 文件清单，双端须两端齐全。仅有 SRA 归档时，自动模式改查 ENA FASTQ；指定 CNCB 时报告失败。GSA 原生 Run 可输入 CRR 编号。</small>
+          </div>
           <textarea id="accInput-ebi_raw" rows="6"></textarea>
         </div>
         <div class="form-group" id="group-geo_suppl" style="display:none;">
@@ -1490,8 +1475,7 @@
 
         <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
           <button class="btn btn-primary" id="checkSizeBtn" onclick="checkSizes()">检验下载大小</button>
-          <button class="btn btn-success" id="downloadBtn" onclick="startDownload()" disabled>开始加速下载</button>
-          <button class="btn btn-secondary" id="directDownloadBtn" onclick="startDownload(true)" title="不经过应用加速器，不扣加速流量；速度取决于本地网络和源站">直连下载（不扣加速流量）</button>
+          <button class="btn btn-success" id="downloadBtn" onclick="startDownload()" disabled>开始下载</button>
           <button class="btn btn-danger" id="cancelBtn" onclick="cancelDownload()" style="display:none;">取消下载</button>
         </div>
       </div>
@@ -1502,7 +1486,7 @@
           <span>文件队列</span>
           <span id="totalQueueSize" style="font-size: 0.9rem; color: var(--text-muted);">共 0 字节</span>
         </div>
-        <div class="queue-list" id="queueList">
+        <div class="queue-list" id="queueList" tabindex="-1" aria-label="待下载文件队列">
           <div class="empty-state" id="emptyQueueState">
             <div class="empty-icon">📁</div>
             <p>请输入 SRA 编号(如 SRR1234567),点击"检验下载大小"后自动生成下载队列</p>
@@ -1539,7 +1523,11 @@
           </div>
         </div>
 
-        <div id="transferBatchError" role="alert" hidden style="color:#ef4444;padding:12px;white-space:pre-wrap;"></div>
+        <div class="pending-queue-bar">
+          <span id="pendingQueueSummary" role="status" aria-live="polite">待开始 0 个文件</span>
+          <div id="pendingQueueActions"></div>
+        </div>
+        <div id="transferBatchError" role="alert" hidden style="color: var(--status-error);padding:12px;white-space:pre-wrap;"></div>
         <!-- 正在下载列表 -->
         <div class="transfer-stats-line" id="transferStatsLine"></div>
         <div class="transfer-list-container" id="transferDownloadingList">
@@ -1578,209 +1566,6 @@
       </div>
     </div>
 
-    <!-- VIEW: 流量商店 -->
-    <div class="tab-view" id="store-tab">
-      <div class="card" style="max-width: 800px; margin: 0 auto; width: 100%;">
-        <h3 style="color:#38bdf8; margin-bottom: 0.5rem; text-align: center;">流量套餐 <small style="font-size:0.8rem; color:var(--text-muted); font-weight:normal;">周期性会员订阅</small></h3>
-        <div class="package-grid" id="packageList">
-          <!-- 动态载入限时充值包 -->
-        </div>
-      </div>
-
-      <div class="card" style="max-width: 800px; margin: 1.5rem auto 0 auto; width: 100%;">
-        <h3 style="color:#10b981; margin-bottom: 0.5rem; text-align: center;">永久流量 <small style="font-size:0.8rem; color:var(--text-muted); font-weight:normal;">永不过期</small></h3>
-        <div class="package-grid" id="packageListPerm">
-          <!-- 动态载入永久流量包 -->
-        </div>
-      </div>
-
-      <div class="card" style="max-width: 800px; margin: 1.5rem auto 0 auto; width: 100%;">
-        <h3 style="color:#10b981; margin-bottom: 1.5rem; text-align: center;">节点与网络诊断</h3>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
-          <!-- Speed Test Card -->
-          <div style="background: var(--surface-subtle); border: 1px solid var(--border-color); border-radius: 8px; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; align-items: center; text-align: center;">
-            <div style="font-size: 1.75rem;">🚀</div>
-            <h4 style="font-weight: bold; font-size: 0.95rem;">中科院网页测速</h4>
-            <p style="font-size: 0.8rem; color: var(--text-muted);">核验您的本地最大下行带宽与网络吞吐能力。</p>
-            <button class="btn btn-secondary" style="width: 100%; margin-top: auto; padding: 0.5rem;" onclick="runUstcSpeedTest()">立即检测 (网页测速)</button>
-          </div>
-          <!-- Connection Status Card -->
-          <div style="background: var(--surface-subtle); border: 1px solid var(--border-color); border-radius: 8px; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; align-items: center; text-align: center;">
-            <div style="font-size: 1.75rem;" id="diagIcon">🌐</div>
-            <h4 style="font-weight: bold; font-size: 0.95rem;">海外学术加速核验</h4>
-            <p style="font-size: 0.8rem; color: var(--text-muted);" id="diagDesc">核验内置加速器是否能正常连通海外学术数据库节点（SRA/EBI/NCBI）。</p>
-            <div id="diagStatus" style="font-size: 0.85rem; font-weight: bold; min-height: 1.5rem; margin-top: auto; color: var(--text-muted);">等待开始...</div>
-            <button class="btn btn-primary" id="diagBtn" style="width: 100%; padding: 0.5rem;" onclick="checkNodeConnection()">立即核验 (通道核验)</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- VIEW: 云下载（复用线上同一套模块，避免桌面端/网页端双份维护） -->
-    <div class="tab-view" id="cloud-tab">
-      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
-        <span id="cloudWorkspaceStatus" role="status" style="flex:1;">正在加载云下载…</span>
-        <button class="btn btn-secondary" onclick="reloadCloudWorkspace()">重新加载</button>
-        <button class="btn btn-secondary" onclick="openCloudWorkspaceInBrowser()">在浏览器打开</button>
-      </div>
-      <webview id="cloudWorkspaceWebview" data-src="https://biodown.ye.aimeals.cn/user/cloud?embed=cloud" partition="persist:biodl-cloud" preload="./cloud-preload.js" style="width:100%;height:calc(100vh - 160px);border:0;border-radius:12px;background:#f7f8fc;"></webview>
-    </div>
-
-    <!-- VIEW: 我的 (个人中心与设置) -->
-    <div class="tab-view" id="profile-tab">
-      <!-- 未登录界面 -->
-      <div class="card" id="authFormCard" style="max-width: 500px; margin: 0 auto; width: 100%;">
-        <div style="display:flex; justify-content:space-around; margin-bottom:1.5rem; border-bottom:1px solid var(--border-color); padding-bottom:0.75rem; font-size: 0.95rem;">
-          <span id="tab-btn-login" style="font-weight:bold; cursor:pointer; color:#6366f1;" onclick="switchAuthTab('login')">账户登录</span>
-          <span id="tab-btn-register" style="cursor:pointer; color:var(--text-muted);" onclick="switchAuthTab('register')">账号注册</span>
-          <span id="tab-btn-forgot" style="cursor:pointer; color:var(--text-muted);" onclick="switchAuthTab('forgot')">忘记密码</span>
-        </div>
-        
-        <div class="form-group" id="group-username">
-          <label>账号/用户名</label>
-          <input type="text" id="authUsername" placeholder="请输入用户名..." onkeydown="if(event.key==='Enter')submitAuthForm()">
-        </div>
-        
-        <div class="form-group" id="group-email" style="display:none;">
-          <label id="label-email">绑定邮箱 (选填，重置密码凭证)</label>
-          <input type="email" id="authEmail" placeholder="请输入邮箱地址 (如 name@example.com)...">
-        </div>
-
-        <div class="form-group" id="group-code" style="display:none;">
-          <label>6位邮箱验证码</label>
-          <div style="display:flex; gap:0.5rem;">
-            <input type="text" id="authCode" placeholder="请输入验证码..." style="flex-grow:1;">
-            <button class="btn btn-secondary" id="sendResetCodeBtn" style="font-size:0.8rem; padding: 0 0.75rem;" onclick="sendResetEmailCode()">获取验证码</button>
-          </div>
-        </div>
-
-        <div class="form-group" id="group-password">
-          <label id="label-password">登录密码</label>
-          <input type="password" id="authPassword" placeholder="请输入密码..." onkeydown="if(event.key==='Enter')submitAuthForm()">
-        </div>
-
-        <button class="btn btn-primary" id="btn-login-submit" style="width:100%; margin-top:1rem;" onclick="handleLogin()">账户登录</button>
-        <div class="form-group" id="group-invite" style="display:none;">
-          <label>邀请码 (选填)</label>
-          <input type="text" id="authInviteCode" placeholder="如有好友的邀请码，请输入...">
-        </div>
-        <button class="btn btn-secondary" id="btn-register-submit" style="width:100%; display:none; margin-top:1rem;" onclick="handleRegister()">极速注册</button>
-        <button class="btn btn-danger" id="btn-forgot-submit" style="width:100%; display:none; margin-top:1rem;" onclick="submitPasswordReset()">确认重置密码</button>
-      </div>
-
-      <!-- 已登录界面 (包含账户卡片与设置卡片) -->
-      <div class="profile-grid" id="loggedInProfile" style="display:none;">
-        
-        <!-- 左侧：账户卡片 -->
-        <div class="card profile-card">
-          <h3 style="color:#38bdf8;">账户信息</h3>
-          <div class="form-group">
-            <label>用户名</label>
-            <div id="profUsername" style="font-weight:bold;font-size:1.1rem;margin-top:0.25rem;">-</div>
-          </div>
-          <div class="form-group">
-            <label>用户 UID (充值凭证)</label>
-            <div id="profUid" style="font-weight:bold;font-size:1.1rem;color:#eab308;margin-top:0.25rem;">-</div>
-          </div>
-          <div class="form-group" style="display: none;">
-            <label>我的 Token (用于加速器连接)</label>
-            <input type="text" id="profToken" readonly style="cursor:pointer;" onclick="this.select()">
-          </div>
-          <div class="form-group">
-            <label>到期时间</label>
-            <div id="profExpiry" style="font-size:0.95rem;margin-top:0.25rem;">-</div>
-          </div>
-
-          <div class="form-group">
-            <label>限时流量</label>
-            <div id="profLimitedTraffic" style="font-size:0.95rem;margin-top:0.25rem;">-</div>
-          </div>
-
-          <div class="form-group">
-            <label>永久流量</label>
-            <div id="profPermanentTraffic" style="font-size:0.95rem;margin-top:0.25rem;">-</div>
-          </div>
-
-          <div class="form-group">
-            <label>设备数上限</label>
-            <div id="profMaxDevices" style="font-size:0.95rem;margin-top:0.25rem;">-</div>
-          </div>
-
-          <div class="form-group" style="border-top:1px solid var(--border-color); padding-top:1rem; margin-top:0.5rem;">
-            <label>兑换码 (兑换套餐流量 / 永久流量 / 余额)</label>
-            <div style="display:flex; gap:0.5rem; margin-top:0.25rem;">
-              <input type="text" id="clientRedeemCode" placeholder="请输入兑换码，如 YD-XXXXXXXXXXXX" style="text-transform:uppercase; font-size:0.85rem;">
-              <button class="btn btn-primary" style="padding:0 0.75rem; white-space:nowrap;" onclick="handleClientRedeem()">兑换</button>
-            </div>
-          </div>
-
-
-          <div class="form-group" style="display:flex; gap:0.5rem; margin-top:0.5rem;">
-            <button class="btn btn-secondary" style="flex:1;" onclick="handleResetToken()">重置 Token</button>
-          </div>
-          <div class="form-group" style="border-top:1px solid var(--border-color); padding-top:1rem; margin-top:0.5rem; display:flex; flex-direction:column; gap:0.5rem;">
-            <label>绑定邮箱</label>
-            <div id="emailBindStatus" style="font-size:0.85rem; color:var(--text-muted); font-weight:bold;">未绑定邮箱 (绑定后可自助找回密码)</div>
-            <div id="emailBindForm" style="display:none; flex-direction:column; gap:0.5rem;">
-              <input type="email" id="bindEmailInput" placeholder="请输入邮箱地址..." style="font-size:0.85rem; padding:0.5rem;">
-              <div style="display:flex; gap:0.5rem;">
-                <input type="text" id="bindCodeInput" placeholder="6位验证码" style="width:100px; font-size:0.85rem; padding:0.5rem; text-align:center;">
-                <button class="btn btn-secondary" id="sendBindCodeBtn" style="font-size:0.8rem; padding:0 0.5rem; flex-grow:1;" onclick="sendBindEmailCode()">获取验证码</button>
-                <button class="btn btn-primary" style="font-size:0.8rem; padding:0 0.75rem;" onclick="submitEmailBind()">绑定</button>
-              </div>
-            </div>
-          </div>
-
-          <button class="btn btn-danger" style="margin-top:1rem;" onclick="handleLogout()">注销退出</button>
-        </div>
-
-        <div class="profile-side-stack">
-        <!-- 右上：钱包 -->
-        <div class="card">
-          <h3 style="color:#38bdf8; margin-bottom:1rem;">💰 钱包与账户管理</h3>
-          <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; padding:0.9rem; background:var(--bg-input); border:1px solid var(--border-color); border-radius:8px;">
-            <div style="flex:1; min-width:180px;">
-              <div style="font-size:0.8rem; color:var(--text-muted);">账号可用余额 (可用于购买套餐)</div>
-              <div style="font-size:1.7rem; font-weight:800; color:#10b981;">¥ <span id="profWalletBalance">0.00</span></div>
-            </div>
-            <button class="btn btn-primary" id="btnDailyCheckin" onclick="handleCheckin()" style="font-size:0.85rem; padding:0.45rem 0.9rem;">📅 每日签到</button>
-            <button class="btn btn-secondary" onclick="openRechargeModal()" style="font-size:0.85rem; padding:0.45rem 0.9rem;">💳 充值</button>
-            <button class="btn btn-secondary" onclick="openOrdersModal()" style="font-size:0.85rem; padding:0.45rem 0.9rem;">📋 订单</button>
-            <button class="btn btn-secondary" onclick="openDevicesModal()" style="font-size:0.85rem; padding:0.45rem 0.9rem;">📱 设备</button>
-          </div>
-        </div>
-
-        <!-- 右下：邀请返利卡片 -->
-        <div class="card invite-card" style="display:flex; flex-direction:column; gap:1rem;">
-          <h3 style="color:#10b981;">邀请好友获返利</h3>
-          <div class="form-group">
-            <label>我的专属邀请码</label>
-            <div style="display:flex; gap:0.5rem; margin-top:0.25rem;">
-              <div id="profInviteCode" style="font-weight:bold; font-size:1.2rem; color:#10b981; line-height:36px; padding:0 0.5rem; background:rgba(16,185,129,0.1); border-radius:6px; flex-grow:1; text-align:center; border:1px dashed rgba(16,185,129,0.3);">-</div>
-              <button class="btn btn-secondary" style="padding:0 0.75rem;" onclick="copyInviteCode()">复制邀请码</button>
-            </div>
-          </div>
-          <div class="form-group">
-            <label>专属邀请链接 (好友通过该链接下载或在注册时输入即可关联)</label>
-            <div style="display:flex; gap:0.5rem; margin-top:0.25rem;">
-              <input type="text" id="profInviteUrl" readonly style="font-size:0.8rem; cursor:pointer;" onclick="this.select()">
-              <button class="btn btn-primary" style="padding:0 0.75rem; white-space:nowrap;" onclick="copyInviteUrl()">复制链接</button>
-            </div>
-          </div>
-          <div style="border-top:1px solid var(--border-color); padding-top:1rem; margin-top:0.5rem; display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <div style="font-size:0.85rem; color:var(--text-muted);">已得邀请返利余额</div>
-              <div style="font-size:1.8rem; font-weight:800; color:#ef4444; margin-top:0.25rem;">¥ <span id="profBalance">0.00</span></div>
-            </div>
-            <div style="font-size:0.8rem; color:var(--text-muted); text-align:right; max-width: 170px;">
-              <div>享受到好友消费金额 <span style="color:#10b981; font-weight:bold;">50%</span> 终身返利。可在购买流量时直接抵扣。</div>
-            </div>
-          </div>
-        </div>
-        </div>
-
-      </div>
-    </div>
 
     <!-- VIEW: 扩展插件 -->
     <div class="tab-view" id="plugins-tab">
@@ -1823,7 +1608,7 @@
         <div class="engine-row"><label for="sshPassword">SSH 密码（或使用私钥）</label><input id="sshPassword" type="password" autocomplete="new-password"></div>
         <div class="engine-row"><label for="sshKeyPath">私钥文件（可选）</label><div class="ssh-key-field"><input type="text" id="sshKeyPath" readonly placeholder="未选择"><button class="btn btn-secondary" onclick="chooseSshKey()">选择</button></div></div>
         <div class="engine-row"><label for="sshPassphrase">私钥口令（可选）</label><input id="sshPassphrase" type="password" autocomplete="new-password"></div>
-        <div class="engine-row"><label for="sshRemotePort">服务器 Web 端口</label><input id="sshRemotePort" type="number" value="43280" min="1" max="65535"></div>
+        <div class="engine-row"><label for="sshRemotePort">服务器 Web 端口</label><input id="sshRemotePort" type="number" value="43281" min="1" max="65535"></div>
         <div class="engine-row"><label for="sshLocalPort">本机端口（0 自动分配）</label><input id="sshLocalPort" type="number" value="0" min="0" max="65535"></div>
         <p class="settings-hint">密码和私钥口令仅用于您指定的 SSH 服务器认证，不保存到配置或 BioDownloader 服务端。首次连接需要核对服务器指纹；已记录指纹发生变化时会拒绝连接。</p>
         <p id="sshTunnelState" role="status">尚未连接</p>
@@ -1841,89 +1626,121 @@
       <div class="card" style="max-width:860px;">
         <h3 style="margin:0 0 0.5rem;">按下载类型分配</h3>
         <p class="settings-hint">按下载类型选择引擎，修改后自动保存，仅对新任务生效。</p>
-        <div class="engine-row"><div><label for="engine-http"><strong>普通 HTTP / HTTPS</strong></label><p>适用于大多数直接下载链接。</p></div><select id="engine-http" onchange="saveDownloadEngines()"><option value="native">BioDownloader（默认）</option><option value="aria2">aria2c</option><option value="axel">Axel</option></select></div>
-        <div class="engine-row"><div><label for="engine-bio"><strong>EBI / ENA / NCBI 静态文件</strong></label><p>为生信数据选择下载器，完整性保护保持开启。</p></div><select id="engine-bio" onchange="saveDownloadEngines()"><option value="inherit">跟随普通下载</option><option value="native">BioDownloader</option><option value="aria2">aria2c</option><option value="axel">Axel</option></select></div>
-        <div class="engine-row"><div><label for="engine-ftp"><strong>FTP</strong></label><p>普通 FTP 文件传输。</p></div><select id="engine-ftp" onchange="saveDownloadEngines()"><option value="aria2">aria2c（默认）</option><option value="curl">curl</option></select></div>
-        <div class="engine-row"><div><label for="engine-sftp"><strong>SFTP</strong></label><p>通过 SSH 加密的文件传输。</p></div><select id="engine-sftp" onchange="saveDownloadEngines()"><option value="aria2">aria2c（默认）</option><option value="curl">curl</option></select></div>
-        <div class="engine-row"><div><label for="engine-ftps"><strong>FTPS</strong></label><p>通过 TLS 加密的 FTP 传输。</p></div><select id="engine-ftps" onchange="saveDownloadEngines()"><option value="curl">curl</option></select></div>
+        <div class="engine-row"><div><label for="engine-http"><strong>普通 HTTP / HTTPS</strong></label><p>适用于大多数直接下载链接。</p></div><select id="engine-http" onchange="saveDownloadEngines('http')"><option value="native">BioDownloader</option><option value="aria2" selected>aria2c（默认）</option><option value="axel">Axel</option></select></div>
+        <div class="engine-row"><div><label for="cncbRecoveryEnabled"><strong>CNCB 兼容分段恢复</strong></label><p>用于已有 CNCB 恢复断点，以及仍采用兼容恢复策略的任务。新建 GSA / GSA-Human HTTPS 任务优先按下方来源设置；此处连接数不控制 curl 分段。关闭后旧恢复断点保留，重新启用才能继续。</p></div><input type="checkbox" checked id="cncbRecoveryEnabled" onchange="saveCncbRecoverySettings()"><label for="cncbRecoveryConnections">兼容恢复连接数</label><input id="cncbRecoveryConnections" type="number" min="2" max="16" value="2" style="width:65px" onchange="saveCncbRecoverySettings()"></div>
+        <div class="engine-row"><div><label for="engine-bio"><strong>EBI / ENA / NCBI 静态文件</strong></label><p>为生信数据选择下载器，完整性保护保持开启。</p></div><select id="engine-bio" onchange="saveDownloadEngines('bio')"><option value="inherit">跟随普通下载</option><option value="native">BioDownloader</option><option value="aria2">aria2c</option><option value="axel">Axel</option></select></div>
+        <div class="engine-row"><div><label for="engine-ftp"><strong>FTP</strong></label><p>普通 FTP 文件传输。</p></div><select id="engine-ftp" onchange="saveDownloadEngines('ftp')"><option value="aria2">aria2c（默认）</option><option value="curl">curl</option></select></div>
+        <div class="engine-row"><div><label for="engine-sftp"><strong>SFTP</strong></label><p>通过 SSH 加密的文件传输。</p></div><select id="engine-sftp" onchange="saveDownloadEngines('sftp')"><option value="aria2">aria2c（默认）</option><option value="curl">curl</option></select></div>
+        <div class="engine-row"><div><label for="engine-ftps"><strong>FTPS</strong></label><p>通过 TLS 加密的 FTP 传输。</p></div><select id="engine-ftps" onchange="saveDownloadEngines('ftps')"><option value="curl">curl</option></select></div>
+        <h3 style="margin:1.5rem 0 0.5rem;">按来源分配 HTTP / HTTPS 下载器</h3>
+        <p class="settings-hint" id="sourceDownloadPolicyHelp">来源自选优先于上方类型设置。“来源默认”仍尊重全局自选；“跟随上方类型”不采用来源专用默认。GSA / GSA-Human 支持的 HTTPS 链接默认使用 BioDownloader 内部 curl 分段，默认上限 4 连接，实际连接数取决于任务与源站。FTP / SFTP / FTPS 始终沿用上方协议设置，不使用 HTTPS 分段。</p>
+        <div id="sourceDownloadPolicies" aria-describedby="sourceDownloadPolicyHelp"></div>
+        <button type="button" class="btn btn-secondary" id="resetSourceDownloadPolicies" onclick="resetSourceDownloadPolicies()" style="margin-top:1rem;">恢复所有来源默认</button>
+        <p class="settings-hint" id="sourceEngineFeedback" role="status" aria-live="polite">来源更改自动保存，仅新任务生效；恢复来源默认不会改变上方类型、并发或账号设置。</p>
       </div>
-      <p class="settings-hint" style="max-width:860px;margin-top:1rem;">已有断点继续使用原下载器。网页登录后提取的会话链接使用浏览器下载。SFTP / FTPS 需要所选程序支持对应协议。</p>
+      <p class="settings-hint" style="max-width:860px;margin-top:1rem;">已有断点继续使用原下载器。SFTP / FTPS 需要所选程序支持对应协议。</p>
       <button class="btn btn-secondary" onclick="switchTab('plugins-tab')" style="margin-top:1rem;align-self:flex-start;">前往扩展插件 · 查看版本与程序路径</button>
     </div>
 
+    <div class="tab-view" id="store-tab">
+      <section class="card lite-store-card" aria-labelledby="storeTitle">
+        <header class="lite-section-head"><h3 id="storeTitle">会员套餐</h3><button type="button" class="btn btn-secondary lite-compact" id="storeRefresh">刷新套餐</button></header>
+        <p class="lite-notice" id="storeFeedback" role="status"></p>
+        <div class="package-grid">
+          <article class="package-card">
+            <h4>月会员</h4><div class="lite-prices"><strong data-store-price="month">¥6.80</strong><s id="storeMonthRegular" aria-label="月会员原价" hidden></s></div>
+            <small id="storeMonthTerm">30 天</small><button type="button" class="btn btn-primary" data-store-plan="month">选择月会员</button>
+          </article>
+          <article class="package-card">
+            <h4>季会员</h4><div class="lite-prices"><strong data-store-price="quarter">¥19.80</strong></div>
+            <small>90 天</small><button type="button" class="btn btn-primary" data-store-plan="quarter">选择季会员</button>
+          </article>
+          <article class="package-card">
+            <h4>年会员</h4><div class="lite-prices"><strong data-store-price="year">¥39.80</strong></div>
+            <small>365 天</small><button type="button" class="btn btn-primary" data-store-plan="year">选择年会员</button>
+          </article>
+          <article class="package-card lite-permanent-plan">
+            <header class="lite-plan-head"><h4>永久会员</h4><span class="lite-recommend">推荐</span></header>
+            <div class="lite-prices"><strong data-store-price="permanent">¥39.80</strong><s id="storeRegularPrice" aria-label="永久会员原价">¥99</s></div>
+            <small>前 200 位获先锋 VIP，满额 ¥99</small><button type="button" class="btn btn-primary" data-store-plan="permanent">选择永久会员</button>
+          </article>
+        </div>
+        <dialog id="storeCheckout" aria-labelledby="storeHeading" style="border:1px solid var(--border-color);border-radius:12px;padding:1.4rem;width:min(400px,90vw);color:var(--text-color);background:var(--bg-card,#fff)">
+          <h3 id="storeHeading">会员支付</h3><p id="storeAmount"></p>
+          <div id="storeMethods" style="display:flex;gap:.6rem"><button class="btn btn-success" data-store-pay="wxpay">微信支付</button><button class="btn btn-primary" data-store-pay="alipay">支付宝</button></div>
+          <img hidden id="storeQr" alt="订单付款二维码" style="display:block;max-width:100%;margin:.8rem auto;image-rendering:pixelated" />
+          <p id="storeStatus" aria-live="polite"></p><small id="storeOrderRef" style="overflow-wrap:anywhere"></small>
+          <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem"><button class="btn btn-primary" id="storeQuery" hidden>查询付款结果</button><button class="btn btn-secondary" id="storeReopen" hidden>重新生成付款码</button><button class="btn btn-secondary" id="storeCancel" hidden>关闭订单</button><button class="btn btn-secondary" id="storeDismiss">返回商店</button></div>
+        </dialog>
+      </section>
+    </div>
+    <div class="tab-view" id="cloud-tab">
+      <div class="card" style="max-width: 720px; margin: 1rem auto;">
+        <h3 style="margin-bottom: 0.75rem;">☁️ 云下载工作台</h3>
+        <div style="padding: 0.85rem 1rem; border-radius: 8px; background: rgba(71, 195, 99, 0.12); border: 1px solid rgba(71, 195, 99, 0.35); margin-bottom: 1rem; line-height: 1.65;">
+          <strong>服务公告：云下载服务已重新上线（50G 仅需 10 元）</strong>
+          <p style="margin: 0.4rem 0 0;">云端代下载已迁移至新节点恢复运行，支持提交生信编号由云端拉取并转存百度网盘。计费标准由原 3 倍下调为 <strong>2 倍</strong>（100G 套餐 10 元 = <strong>50G 实际云下载</strong>）。</p>
+          <p style="margin: 0.4rem 0 0;">实测速度：单文件拉取约 <strong>6–7 GB/小时</strong>，多文件并发约 <strong>15–20 GB/小时</strong>（白天 08:00–20:00 单任务限速 40 Mbps；上传百度网盘实测约 <strong>10.8 MiB/s</strong>）。</p>
+        </div>
+        <div style="padding: 0.75rem 1rem; border-radius: 8px; background: rgba(99, 102, 241, 0.08); border: 1px solid rgba(99, 102, 241, 0.25); margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+          <span>当前剩余云下载可用流量：<strong id="liteCloudTrafficSummary">登录后点击下方刷新或前往网页查看</strong></span>
+          <button type="button" class="btn btn-secondary lite-compact" onclick="window.api?.openExternalUrl('https://biodown.ye.aimeals.cn/downloads/lite/user.html')">查看/充值流量</button>
+        </div>
+        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+          <button type="button" class="btn btn-primary" onclick="window.api?.openExternalUrl('https://biodown-pro.ye.aimeals.cn/user/cloud')">🌐 打开云下载工作台</button>
+          <button type="button" class="btn btn-secondary" onclick="window.api?.openExternalUrl('https://biodown-pro.ye.aimeals.cn/user/orders')">💳 购买云下载流量（跳转网页）</button>
+          <button type="button" class="btn btn-secondary" onclick="switchTab('download-hub')">返回本地下载中心</button>
+        </div>
+      </div>
+    </div>
+    <div class="tab-view" id="profile-tab">
+      <div class="card profile-card lite-profile-card">
+        <section aria-labelledby="liteAccountHeading">
+          <header class="lite-section-head"><h3 id="liteAccountHeading">账户登录</h3><button class="btn btn-secondary lite-compact" type="button" id="liteAccountRefresh" disabled>刷新权益</button></header>
+          <form id="liteAccountForm" autocomplete="on">
+            <div class="form-group"><label for="liteAccountUsername">用户名 / UID</label><input id="liteAccountUsername" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="256" required disabled></div>
+            <div class="form-group"><label for="liteAccountPassword">密码</label><input type="password" id="liteAccountPassword" autocomplete="current-password" maxlength="1024" required disabled></div>
+            <button class="btn btn-primary" type="submit" id="liteAccountLogin" disabled>登录</button>
+            <button class="btn btn-secondary" type="button" id="liteAccountCancel" hidden>取消登录</button>
+            <p class="settings-hint">已有 BioDownloader Pro 账号可直接登录。两版共用账号，Lite 会员与 Pro 流量权益分别计算。</p>
+            <button class="btn btn-secondary" type="button" id="liteAccountRegister" aria-describedby="liteRegistrationHelp">前往官网注册</button>
+            <p class="settings-hint" id="liteRegistrationHelp">将在浏览器打开 biodown.ye.aimeals.cn 官方用户中心，请选择“注册”；注册后返回此处登录。</p>
+          </form>
+          <section id="liteAccountMember" hidden>
+            <div class="lite-membership-summary" data-state="loading" id="liteAccountSummary">
+              <div><div class="lite-tier"><h4 id="liteAccountTier">正在查询会员状态…</h4><strong data-pioneer-badge hidden></strong></div><p id="liteAccountExpiry"></p></div>
+              <button class="btn btn-primary" type="button" id="liteAccountStoreLink" onclick="switchTab('store-tab')">购买会员</button>
+            </div>
+            <dl class="lite-account-details"><div><dt>登录账号</dt><dd id="liteAccountName">—</dd></div><div><dt>用户 UID</dt><dd id="liteAccountIdentity">—</dd></div></dl>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.75rem 0;">
+              <button class="btn btn-secondary lite-compact" type="button" onclick="window.api?.openExternalUrl('https://biodown.ye.aimeals.cn/downloads/lite/user.html')">💳 余额充值 / 剩余流量 / 分享</button>
+              <button class="btn btn-secondary lite-compact" type="button" onclick="switchTab('cloud-tab')">☁️ 云下载工作台</button>
+            </div>
+            <form id="liteAccountVoucherForm">
+              <label for="liteAccountVoucher">Lite 会员兑换券</label>
+              <div class="lite-voucher-entry"><input type="text" id="liteAccountVoucher" placeholder="LITE-…" maxlength="37" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="liteVoucherHelp"><button class="btn btn-secondary" type="submit" id="liteAccountRedeem">兑换会员</button></div>
+              <p id="liteVoucherHelp">支持 Lite 月、季、年会员券。Pro 流量券和余额券请在 Pro 中使用。</p>
+              <p id="liteAccountVoucherNotice" class="lite-notice" role="status"></p>
+            </form>
+            <footer class="lite-account-actions"><button class="btn btn-secondary lite-compact" type="button" id="liteAccountLogout" disabled>退出账号</button></footer>
+          </section><p id="liteAccountStatus" class="settings-hint" role="status" aria-live="polite"></p>
+        </section>
+      </div>
+    </div>
     <div class="tab-view" id="settings-tab">
       <div class="card" style="max-width: 800px; margin: 0 auto; width: 100%;">
         <h3 style="color:#6366f1; margin-bottom:1.5rem;">⚙️ 全局设置</h3>
 
         <!-- 版本检测 -->
         <div class="form-group">
-          <label style="font-weight:600;">🔔 软件更新</label>
+          <label style="font-weight:600;">软件版本</label>
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-top:0.5rem; padding: 0.75rem; background:var(--bg-input); border-radius: 6px; border: 1px solid var(--border-color);">
             <div style="font-size:0.9rem; color:var(--text-muted);">当前版本：<span id="settingsAppVersion" style="color:var(--text-primary); font-weight:600;">-</span></div>
-            <button class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.3rem 0.9rem;" onclick="triggerCheckForUpdates()">检查更新</button>
-          </div>
-          <!-- Preview 预览版更新卡片(优先置于顶部：仅高级模式开启且存在预览版时显示) -->
-          <div id="updateCardPreview" style="display:none; margin-top:0.75rem; padding:1rem; background:rgba(244,63,94,0.06); border:1px solid rgba(244,63,94,0.3); border-radius:8px;">
-            <div style="font-weight:700; color:#f43f5e; font-size:0.95rem; margin-bottom:0.35rem; display:flex; justify-content:space-between; align-items:center;">
-              <span>🧪 预览版 v<span id="updatePreviewVersion">-</span> 可用</span>
-              <button onclick="document.getElementById('updateCardPreview').style.display='none'" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:1.1rem; padding:0 0.2rem;">&times;</button>
-            </div>
-            <div style="font-size:0.8rem; color:#f43f5e; margin-bottom:0.5rem;">预览版用于体验新功能，可能不够稳定。升级后可随时回滚到正式版。</div>
-            <div style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.75rem;">
-              <strong>更新日志：</strong>
-              <pre id="updatePreviewReleaseNotes" style="font-family:inherit; white-space:pre-wrap; margin-top:0.25rem; background:var(--code-bg); padding:0.5rem; border-radius:4px; font-size:0.8rem; line-height:1.4; color:var(--code-text);"></pre>
-            </div>
-            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-              <button id="btnUpdatePreview" class="btn btn-primary" style="font-size:0.8rem; padding:0.4rem 0.85rem; background:linear-gradient(135deg,#f43f5e,#e11d48); border:none;" onclick="startPreviewUpdate()">⚡ 热更新到预览版</button>
-              <button class="btn btn-secondary" style="font-size:0.8rem; padding:0.4rem 0.85rem;" onclick="document.getElementById('updateCardPreview').style.display='none'">暂不升级</button>
-            </div>
-          </div>
-
-          <!-- 正式稳定版更新卡片 -->
-          <div id="updateCard" style="display:none; margin-top:0.75rem; padding:1rem; background:rgba(99, 102, 241, 0.05); border: 1px solid rgba(99, 102, 241, 0.2); border-radius: 8px;">
-            <div style="font-weight:700; color:#818cf8; font-size:0.95rem; margin-bottom:0.35rem; display:flex; justify-content:space-between; align-items:center;">
-              <span>🎁 检测到新版本 v<span id="updateLatestVersion">-</span></span>
-              <button onclick="closeUpdateCard()" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:1.1rem; padding:0 0.2rem;">&times;</button>
-            </div>
-            <div style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.75rem;">
-              <strong>更新日志：</strong>
-              <pre id="updateReleaseNotes" style="font-family:inherit; white-space:pre-wrap; margin-top:0.25rem; background:var(--code-bg); padding:0.5rem; border-radius:4px; font-size:0.8rem; line-height:1.4; color:var(--code-text);"></pre>
-            </div>
-            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-              <button id="btnHotPatchUpdate" class="btn btn-primary" style="font-size:0.8rem; padding:0.4rem 0.85rem; background: linear-gradient(135deg, #10b981, #059669); border:none; display:none;" onclick="startHotPatchUpdate()">⚡ 极速平滑热更新</button>
-              <button id="downloadWinUpdateBtn" class="btn btn-success" style="font-size:0.8rem; padding:0.4rem 0.85rem;" onclick="downloadUpdate('win')">下载 Windows 全量包</button>
-              <button id="downloadMacUpdateBtn" class="btn btn-primary" style="font-size:0.8rem; padding:0.4rem 0.85rem;" onclick="downloadUpdate('mac')">下载 Mac 全量包</button>
-              <button class="btn btn-secondary" style="font-size:0.8rem; padding:0.4rem 0.85rem;" onclick="openReleasePage()">发布页</button>
-            </div>
-          </div>
-          <!-- 2.x 升级桥接卡片(仅当 1.x 清单含 upgrade2x 且可热更新时显示) -->
-          <div id="updateCard2x" style="display:none; margin-top:0.75rem; padding:1rem; background:rgba(244,63,94,0.06); border:1px solid rgba(244,63,94,0.3); border-radius:8px;">
-            <div style="font-weight:700; color:#f43f5e; font-size:0.95rem; margin-bottom:0.35rem;">🚀 重大更新 v<span id="update2xVersion">2.x</span> 可用（引导式提取 · 内置浏览器嗅探下载）</div>
-            <div style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.75rem;">
-              <strong>更新日志：</strong>
-              <pre id="update2xReleaseNotes" style="font-family:inherit; white-space:pre-wrap; margin-top:0.25rem; background:var(--code-bg); padding:0.5rem; border-radius:4px; font-size:0.8rem; line-height:1.4; color:var(--code-text);"></pre>
-            </div>
-            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-              <button id="btnUpgrade2x" class="btn btn-primary" style="font-size:0.8rem; padding:0.4rem 0.85rem; background:linear-gradient(135deg,#f43f5e,#e11d48); border:none;" onclick="startUpgrade2x()">⚡ 热更新升级到 2.x</button>
-              <button class="btn btn-secondary" style="font-size:0.8rem; padding:0.4rem 0.85rem;" onclick="document.getElementById('updateCard2x').style.display='none'">暂不升级</button>
-            </div>
           </div>
         </div>
 
-        <!-- 官方发布渠道 -->
-        <div class="form-group" style="margin-top:1.5rem;">
-          <label style="font-weight:600;">📋 官方发布渠道</label>
-          <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-top:0.5rem; padding: 0.75rem; background:var(--bg-input); border-radius: 6px; border: 1px solid var(--border-color);">
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.9rem; flex-wrap:wrap; gap:0.5rem;">
-              <span style="color:var(--text-muted);">官方高速主页:</span>
-              <a href="#" style="color:#38bdf8; text-decoration:none; font-weight:600;" onclick="window.api.openExternalUrl('https://biodown.ye.aimeals.cn/'); return false;">https://biodown.ye.aimeals.cn/</a>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.9rem; flex-wrap:wrap; gap:0.5rem; border-top:1px solid var(--border-color); padding-top:0.5rem;">
-              <span style="color:var(--text-muted);">GitHub Releases 开源托管:</span>
-              <a href="#" style="color:#38bdf8; text-decoration:none; font-weight:600;" onclick="window.api.openExternalUrl('https://github.com/sandy9707/bio-downloader/releases'); return false;">GitHub Releases 🚀</a>
-            </div>
-          </div>
-        </div>
+
+
 
         <!-- 默认下载文件夹 -->
         <div class="form-group" style="margin-top:1.5rem;">
@@ -1943,35 +1760,28 @@
             <select id="settingsMaxConcurrent" onchange="changeMaxConcurrent(this.value)" style="background:var(--bg-input); color:var(--text-color); border: 1px solid var(--border-color); border-radius:6px; padding:0.4rem 1rem; font-size:0.9rem; outline:none; cursor:pointer;">
               <option value="1">1</option>
               <option value="2">2</option>
-              <option value="3" selected>3</option>
+              <option value="3">3</option>
               <option value="4">4</option>
-              <option value="5">5</option>
+              <option value="5" selected>5</option>
               <option value="custom">自定义</option>
             </select>
             <input type="number" id="settingsMaxConcurrentCustom" min="1" step="1" placeholder="正整数" style="display:none; width:5.5rem; background:var(--bg-input); color:var(--text-color); border:1px solid var(--border-color); border-radius:6px; padding:0.4rem 0.6rem; font-size:0.9rem; outline:none;" onchange="changeMaxConcurrentCustom(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();changeMaxConcurrentCustom(this.value);}">
           </div>
-          <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.25rem;">设置同时下载的最大文件个数。并发过高可能会导致宽带饱和。</div>
+          <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.25rem;">默认同时下载 5 个文件，可按需调整。并发过高可能会导致宽带饱和。</div>
         </div>
 
         <div class="settings-row" style="margin-top:1.5rem;">
           <div><strong>下载器选择</strong><p>为普通链接、生信数据和 FTP 分别选择下载器。</p></div>
           <button class="btn btn-primary" id="configureDownloaders" onclick="switchTab('download-engines-tab')">配置下载器 →</button>
         </div>
-        <!-- 低功耗与稳定下载模式 -->
+        <!-- 低功耗模式 -->
         <div class="form-group" style="margin-top:1.5rem;">
-          <label style="font-weight:600;">🌿 低功耗与稳定下载模式</label>
+          <label style="font-weight:600;">🌿 低功耗模式</label>
           <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem; padding:0.75rem; background:var(--bg-input); border-radius:6px; border:1px solid var(--border-color);">
             <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem;">
               <div style="font-size:0.9rem; color:var(--text-muted); flex:1 1 420px;"><strong>低功耗模式：</strong>适合笔记本或容易发热的电脑。开启后单文件最多16线程、合计最多32连接。</div>
               <label class="switch">
                 <input type="checkbox" id="settingsLowPowerToggle" onchange="toggleLowPowerMode(this.checked)">
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem; border-top:1px solid var(--border-color); padding-top:0.5rem;">
-              <div style="font-size:0.9rem; color:var(--text-muted); flex:1 1 420px;"><strong>稳定下载模式：</strong>适合网络环境恶劣、下载经常中断或服务器容易被封禁 IP 的场景。开启后强制所有文件只使用 1 个线程单连下载，大幅降低服务器连接压力，但速度可能会受限。</div>
-              <label class="switch">
-                <input type="checkbox" id="settingsStableModeToggle" onchange="toggleStableMode(this.checked)">
                 <span class="switch-slider"></span>
               </label>
             </div>
@@ -2000,10 +1810,6 @@
             <button class="btn btn-secondary" onclick="chooseStagingDir()">选择中转目录</button>
           </div>
         </div>
-        <div class="form-group" style="margin-top:1.5rem;">
-          <label><input type="checkbox" id="desktopRemoteToggle" onchange="window.api.saveSettings({desktopRemoteEnabled:this.checked})"> 允许官网控制这台电脑的下载</label>
-          <p class="settings-hint">登录GUI并启用后，可在官网设置中选择本机、提交下载和查看状态。数据直接下载到本机；退出GUI后离线。</p>
-        </div>
         <!-- 下载诊断日志 -->
         <div class="form-group" style="margin-top:1.5rem;">
           <label style="font-weight:600;">📋 下载故障排查与诊断日志</label>
@@ -2018,8 +1824,8 @@
               </label>
             </div>
             <div style="font-size:0.8rem; color:var(--text-muted); border-top:1px solid var(--border-color); padding-top:0.5rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-              <span>如果下载经常报错失败，请开启日志并在复现报错后在此处管理并上传日志。</span>
-              <button class="btn btn-primary" style="font-size: 0.75rem; padding: 0.25rem 0.65rem;" onclick="openLogManagerModal()">管理与上传错误日志</button>
+              <span>如果下载经常报错失败，请开启日志并在复现报错后在此处查看和管理日志。</span>
+              <button class="btn btn-primary" style="font-size: 0.75rem; padding: 0.25rem 0.65rem;" onclick="openLogManagerModal()">管理错误日志</button>
             </div>
           </div>
         </div>
@@ -2039,26 +1845,14 @@
           </div>
         </div>
 
-        <!-- 高级模式 -->
-        <div class="form-group" style="margin-top:1.5rem; padding-top:1.5rem; border-top: 1px solid var(--border-color);">
-          <label style="font-weight:600;">🔧 高级模式</label>
-          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-top:0.5rem; padding: 0.75rem; background:var(--bg-input); border-radius: 6px; border: 1px solid var(--border-color);">
-            <div style="font-size:0.9rem; color:var(--text-muted);">启用后，"检查更新"将同时显示正式版与预览版（Preview）可选更新。</div>
-            <label class="switch">
-              <input type="checkbox" id="settingsAdvancedModeToggle" onchange="toggleAdvancedMode(this.checked)">
-              <span class="switch-slider"></span>
-            </label>
-          </div>
-          <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.35rem;">预览版用于提前体验新功能，可能不够稳定；升级预览版后仍可随时回滚到正式版。</div>
-        </div>
 
         <!-- 危险区 -->
         <div class="form-group" style="margin-top:2rem; padding-top:1.5rem; border-top: 1px solid var(--border-color);">
-          <label style="font-weight:600; color:#ef4444;">⚠️ 危险操作</label>
+          <label style="font-weight:600; color: var(--status-error);">⚠️ 危险操作</label>
           <div style="margin-top:0.5rem;">
-            <button class="btn btn-danger" onclick="clearSettings()">重置本地所有配置 (退出登录)</button>
+            <button class="btn btn-danger" onclick="clearSettings()">重置下载偏好</button>
           </div>
-          <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.35rem;">这将清除本地缓存的登录 Token 和所有偏好设置，应用会在操作后退出。</div>
+          <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.35rem;">重置下载偏好并关闭应用；传输记录、断点和已下载文件不会删除。</div>
         </div>
       </div>
     </div>
@@ -2068,7 +1862,7 @@
   <!-- 传输任务删除确认模态框 (支持仅删记录 vs 删记录及文件) -->
   <div class="modal-overlay" id="deleteTransferModal">
     <div class="modal" style="max-width: 480px; width: 92%; text-align: left;">
-      <h3 style="color: #ef4444; margin-top: 0; display: flex; align-items: center; gap: 0.5rem;">
+      <h3 style="color: var(--status-error); margin-top: 0; display: flex; align-items: center; gap: 0.5rem;">
         <span>🗑</span> <span id="deleteTransferModalTitle">删除下载任务</span>
       </h3>
       <p style="font-size: 0.9rem; color: var(--text-color); margin-bottom: 0.8rem; line-height: 1.5;">
@@ -2081,95 +1875,11 @@
       <div style="display: flex; gap: 0.6rem; justify-content: flex-end; flex-wrap: wrap;">
         <button class="btn btn-secondary" onclick="closeDeleteTransferModal()" style="font-size: 0.85rem; padding: 0.45rem 0.9rem;">取消</button>
         <button class="btn btn-secondary" onclick="confirmDeleteTransfer(false)" style="font-size: 0.85rem; padding: 0.45rem 0.9rem;">仅删除记录</button>
-        <button class="btn btn-danger" onclick="confirmDeleteTransfer(true)" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; background: linear-gradient(135deg, #ef4444, #dc2626); border: none;">删除记录和文件</button>
+        <button class="btn btn-danger" onclick="confirmDeleteTransfer(true)" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; background: var(--danger-grad); border: none;">删除记录和文件</button>
       </div>
     </div>
   </div>
 
-  <!-- 支付模态框 -->
-  <div class="modal-overlay" id="payModal">
-    <div class="modal">
-      <h3 id="modalTitle">正在发起支付</h3>
-      <p style="color:var(--text-muted);font-size:0.9rem;">请点击下方的付款链接进行付款，付款成功后额度会自动累加至您的账户。</p>
-      <a href="#" class="modal-checkout-link" id="checkoutLink" target="_blank">点击前往付款页面 (易支付)</a>
-      <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top:1rem;">
-        <button class="btn btn-primary" onclick="checkPayArrival()">我已付款,刷新到账状态</button>
-        <button class="btn btn-secondary" onclick="closePayModal()">关闭</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 每日签到弹窗 -->
-  <div class="modal-overlay" id="checkinModal">
-    <div class="modal" style="max-width: 420px;">
-      <h3>🎉 签到成功</h3>
-      <div style="text-align:center; padding:1.5rem 0 0.5rem;">
-        <div style="font-size:2.6rem; font-weight:800; color:#10b981;" id="checkinReward">+0 MB</div>
-        <div style="font-size:0.85rem; color:var(--text-muted); margin-top:0.5rem;">已计入<strong style="color:#10b981;">永久流量</strong>，永不过期</div>
-      </div>
-      <div style="display:flex; justify-content:center; margin-top:1rem;">
-        <button class="btn btn-primary" onclick="closeCheckinModal()">收下奖励</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 余额充值弹窗 -->
-  <div class="modal-overlay" id="rechargeModal">
-    <div class="modal" style="max-width: 440px; text-align:left;">
-      <h3 style="text-align:center;">💳 充值到余额</h3>
-      <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:0.9rem;">充值后余额可用于在商店购买套餐（含永久流量包）。</p>
-      <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:0.5rem; margin-bottom:0.9rem;">
-        <button class="btn btn-secondary recharge-opt" onclick="selectRecharge(2, this)">¥2</button>
-        <button class="btn btn-secondary recharge-opt" onclick="selectRecharge(10, this)">¥10</button>
-        <button class="btn btn-secondary recharge-opt" onclick="selectRecharge(40, this)">¥40</button>
-        <button class="btn btn-secondary recharge-opt" onclick="selectRecharge(120, this)">¥120</button>
-      </div>
-      <div class="form-group">
-        <label style="font-size:0.82rem; color:var(--text-muted);">自定义金额（元）</label>
-        <input type="number" id="customRechargeInput" placeholder="≥1，≤1000" min="1" max="1000" style="width:100%; background:var(--bg-input); color:var(--text-color); border:1px solid var(--border-color); border-radius:6px; padding:0.5rem; outline:none;">
-      </div>
-      <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.9rem;">
-        <button class="btn btn-secondary" onclick="closeRechargeModal()">取消</button>
-        <button class="btn btn-success" onclick="doRecharge()">充值到余额</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 订单历史弹窗 -->
-  <div class="modal-overlay" id="ordersModal">
-    <div class="modal" style="max-width: 640px; width: 92%; text-align:left;">
-      <h3 style="text-align:center;">📋 我的订单</h3>
-      <div style="display:flex; gap:0.4rem; margin-bottom:0.9rem;">
-        <button class="btn btn-primary btn-sm" id="ordTabAll" onclick="switchOrdersFilter('all', this)">全部</button>
-        <button class="btn btn-secondary btn-sm" id="ordTabPending" onclick="switchOrdersFilter('pending', this)">待支付</button>
-        <button class="btn btn-secondary btn-sm" id="ordTabPaid" onclick="switchOrdersFilter('paid', this)">已支付</button>
-      </div>
-      <div id="ordersListBody" style="max-height: 320px; overflow-y:auto; background:rgba(0,0,0,0.2); border:1px solid var(--border-color); border-radius:6px; padding:0.75rem; font-size:0.85rem;">
-        加载中...
-      </div>
-      <div style="display:flex; justify-content:flex-end; margin-top:0.9rem;">
-        <button class="btn btn-secondary" onclick="closeOrdersModal()">关闭</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 设备管理弹窗 -->
-  <div class="modal-overlay" id="devicesModal">
-    <div class="modal" style="max-width: 640px; width: 92%; text-align:left;">
-      <h3 style="text-align:center;">📱 设备管理 <small style="font-size:0.8rem; color:var(--text-muted);">(<span id="devCountText">0</span>/<span id="devMaxText">2</span>)</small></h3>
-      <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:0.8rem;">设备数仅统计下载客户端（网页登录不计入设备数）。</p>
-      <div id="devicesListBody" style="max-height: 240px; overflow-y:auto; background:rgba(0,0,0,0.2); border:1px solid var(--border-color); border-radius:6px; padding:0.75rem; font-size:0.85rem;">
-        加载中...
-      </div>
-      <div style="font-size:0.82rem; color:var(--text-muted); font-weight:600; margin:0.9rem 0 0.35rem;">登录记录（不计入设备数）</div>
-      <div id="loginLogListBody" style="max-height: 160px; overflow-y:auto; background:rgba(0,0,0,0.15); border:1px solid var(--border-color); border-radius:6px; padding:0.75rem; font-size:0.82rem;">
-        加载中...
-      </div>
-      <div style="display:flex; justify-content:flex-end; margin-top:0.9rem;">
-        <button class="btn btn-secondary" onclick="closeDevicesModal()">关闭</button>
-      </div>
-    </div>
-  </div>
 
   <!-- 通用信息弹窗(如:NCBI 会话型链接无法直接下载说明) -->
   <div class="modal-overlay" id="infoModal">
@@ -2213,15 +1923,12 @@
     <div class="modal" style="max-width: 750px; width: 90%;">
       <h3>📋 下载诊断日志管理</h3>
       <p style="color:var(--text-muted);font-size:0.8rem;margin-bottom:1rem;text-align:left;">
-        这里是最近 7 天内您开启日志记录后捕获的 Axel 下载命令与报错输出。您可以将其上传给开发者，以便排查修复下载失败问题。
+        这里是最近 7 天内您开启日志记录后捕获的 Axel 下载命令与报错输出。可在此查看日志，排查下载失败原因。
       </p>
       
       <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem;">
         <button class="btn btn-secondary" onclick="localLogsList.forEach(log=>checkedLogFiles.add(log.name));renderLocalLogsTable(localLogsList)">全选</button>
         <button class="btn btn-secondary" onclick="checkedLogFiles.clear();renderLocalLogsTable(localLogsList)">取消全选</button>
-        <button class="btn btn-primary" onclick="uploadCheckedLogs()">上传勾选日志</button>
-        <button class="btn btn-secondary" onclick="uploadCheckedLogs(30)">上传近30分钟错误日志</button>
-        <button class="btn btn-secondary" onclick="uploadCheckedLogs(1440)">上传近一天错误日志</button>
       </div>
       <!-- 日志列表 -->
       <div style="max-height: 250px; overflow-y: auto; background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.5rem; text-align: left; margin-bottom: 1rem;">
@@ -2241,13 +1948,12 @@
 
       <!-- 日志预览 -->
       <div id="logPreviewSection" style="display: none; flex-direction: column; gap: 0.5rem; text-align: left; margin-bottom: 1rem;">
-        <div style="font-weight: bold; font-size: 0.85rem; color: #10b981;">日志内容预览 (<span id="previewLogName"></span>):</div>
+        <div style="font-weight: bold; font-size: 0.85rem; color: var(--status-success);">日志内容预览 (<span id="previewLogName"></span>):</div>
         <div style="background: #0b0f19; border: 1px solid var(--border-color); border-radius: 6px; padding: 0.75rem; max-height: 200px; overflow-y: auto;">
           <pre id="logPreviewContent" style="font-family: monospace; font-size: 0.75rem; white-space: pre-wrap; word-break: break-all; color: #cbd5e1; margin: 0;"></pre>
         </div>
         <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
           <button class="btn btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.65rem;" onclick="hideLogPreview()">隐藏预览</button>
-          <button class="btn btn-primary" id="btnUploadLog" style="font-size: 0.75rem; padding: 0.25rem 0.65rem;" onclick="uploadSelectedLog()">📤 上传日志至云端</button>
         </div>
       </div>
 
@@ -2257,14 +1963,24 @@
     </div>
   </div>
 
+  <dialog id="firstRunGuide" aria-labelledby="guideTitle" aria-describedby="guideInstruction">
+    <div aria-live="polite" aria-atomic="true">
+      <div class="guide-heading"><h2 id="guideTitle">查询 BioProject</h2><span id="guideStep" aria-label="指引进度"></span></div>
+      <p id="guideInstruction"></p>
+    </div>
+    <img id="guideImage" src="shared/guide/project.png" width="1360" height="380" alt="BioProject 的编号输入框和查询项目按钮">
+    <footer class="guide-actions">
+      <button id="guideSkip" type="button" class="guide-skip">跳过指引</button>
+      <div class="guide-step-actions"><button id="guideBack" type="button" class="btn btn-secondary" hidden>上一步</button><button id="guideNext" type="button" class="btn btn-primary" autofocus>下一步</button></div>
+    </footer>
+  </dialog>
   <!-- 通知信息框 -->
   <div class="notification" id="notificationToast">提示信息</div>
 
-  <button type="button" onclick="window.campusNotice?.show()" style="position:fixed;bottom:8px;right:16px;z-index:5;border:0;background:transparent;color:#718096;font-size:12px;cursor:pointer">使用声明</button>
   <!-- 载入渲染器逻辑 -->
   <script src="shared/download-sources.js"></script>
-  <script src="shared/campus-notice.js"></script>
-  <script src="renderer.js"></script>
+  <script src="shared/download-engine-policy.js"></script>
+  <script src="shared/payment-qrcode.js"></script><script src="shared/desktop-store.js"></script><script src="shared/lite-pioneer.js"></script><script src="renderer.js"></script>
   <script>
     function openQrLightbox(imgSrc) {
       var lb = document.createElement('div');

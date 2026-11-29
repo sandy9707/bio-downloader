@@ -1,0 +1,407 @@
+ M CLI-GUIDE.md
+ M WINDOWS-CLI.md
+ M biodl.cmd
+ M desktop-tauri/scripts/bridge-prefix.js
+ M desktop-tauri/scripts/stage.py
+ M desktop-tauri/sidecar/dispatch.cjs
+ M desktop-tauri/src-tauri/Cargo.lock
+ M desktop-tauri/src-tauri/Cargo.toml
+ M desktop-tauri/src-tauri/icons/icon.icns
+ M desktop-tauri/src-tauri/icons/icon.png
+ M desktop-tauri/src-tauri/src/main.rs
+ M desktop-tauri/src-tauri/src/update.rs
+ M desktop-tauri/src-tauri/tauri.conf.json
+ M desktop-tauri/updater/README.md
+ M desktop-tauri/updater/publish.py
+ M desktop-tauri/updater/qa/native/Cargo.lock
+ M desktop-tauri/updater/qa/native/Cargo.toml
+ M desktop-tauri/updater/qa/native/src/main.rs
+ M desktop-tauri/updater/release.py
+ M desktop-tauri/updater/settings.js
+ M desktop-tauri/windows/build.ps1
+ M docs/linux-usage.md
+ M icons/icon.icns
+ M index.html
+ M main.js
+ M package-lock.json
+ M package.json
+ M packages/cli/bin.js
+ M packages/cli/biodl-mac
+ M packages/cli/server.js
+ M packages/web/index.html
+ M packages/web/speedtest.html
+ M packages/web/web-bridge.js
+ M preload.js
+ M renderer.js
+ M scripts/build-linux.js
+ M scripts/check-aria-resume.js
+ M scripts/check-batch-start.js
+ M scripts/check-bio-transfer-guard.js
+ M scripts/check-bundled-aria.js
+ M scripts/check-desktop-download.js
+ M scripts/check-download-diagnostics.js
+ M scripts/check-download-fallback.js
+ M scripts/check-download-integrity.js
+ M scripts/check-download-progress.js
+ M scripts/check-linux-upgrade.js
+ M scripts/check-linux-web-runtime.js
+ M scripts/check-live-ebi-download.js
+ M scripts/check-manual-md5.js
+ M scripts/check-native-app.js
+ M scripts/check-native-transfer.js
+ M scripts/check-packaged-update.js
+ M scripts/check-partial-file.js
+ M scripts/check-protocol-engines.js
+ M scripts/check-speedtest.js
+ M scripts/check-ssh-tunnel.js
+ M scripts/check-transfer-persistence.js
+ M scripts/check-transfer-resume.js
+ M scripts/check-update-download.js
+ M scripts/check-usage-desktop.js
+ M scripts/sync-linux-web.js
+ D shared/campus-notice.css
+ D shared/campus-notice.js
+ D shared/campus-web.js
+ M shared/download-sources.js
+ M shared/speedtest-sources.js
+ M speedtest.html
+ M src/main/api-client.js
+ M src/main/bio-transfer-guard.js
+ M src/main/download-engines.js
+ M src/main/download-integrity.js
+ M src/main/native-download.js
+ M src/main/native-transfer-worker.js
+ M src/main/native-transfer/index.js
+ M src/main/native-transfer/journal.js
+ M src/main/project-accession.js
+ M src/main/speedtest.js
+ M src/main/ssh-tunnel.js
+ M src/main/staging-delivery.js
+ M src/main/transfers-store.js
+?? .impeccable/
+?? backend/
+?? desktop-tauri/.gitignore
+?? desktop-tauri/scripts/__pycache__/
+?? desktop-tauri/scripts/mac_bundle.py
+?? desktop-tauri/scripts/sync_version.py
+?? desktop-tauri/src-tauri/src/shell_path.rs
+?? desktop-tauri/src-tauri/src/update_policy.rs
+?? desktop-tauri/updater/__pycache__/
+?? desktop-tauri/updater/channels.py
+?? desktop-tauri/updater/qa/accepted-install.py
+?? desktop-tauri/updater/qa/channel-install.py
+?? desktop-tauri/updater/qa/lock/
+?? desktop-tauri/updater/qa/settings.cjs
+?? desktop-tauri/updater/qa/shell-contract.cjs
+?? desktop-tauri/updater/qa/shell-path.rs
+?? desktop-tauri/updater/qa/test_channels.py
+?? desktop-tauri/updater/qa/transfer-lock.rs
+?? docs/LITE_ACCEPTANCE_REMAINING.md
+?? docs/LITE_NEXT_STEPS.md
+?? docs/LITE_REBUILD_STATUS.md
+?? docs/LITE_SHARED_BACKEND_CONTRACT.md
+?? docs/LOCAL_UPDATE_POLICY.md
+?? docs/plans/
+?? docs/project-0.1.1-live-timing.json
+?? docs/releases/0.1.1/
+?? docs/releases/0.1.2/
+?? docs/releases/0.1.3/
+?? docs/releases/0.2.0/qa/mac-stable-check.json
+?? docs/releases/0.2.1/mac-live-upgrade.json
+?? docs/releases/0.2.1/mac-upgraded-history.png
+?? docs/releases/0.2.1/signed-upgrade-sha256.json
+?? docs/releases/0.2.1/speedtest-qa.md
+?? docs/releases/0.2.1/windows-speed.png
+?? docs/releases/0.2.2/
+?? docs/releases/0.2.3-preview.1/
+?? docs/releases/0.2.3/
+?? docs/reviews/
+?? ops-lite-admin-expiry.js
+?? packages/web/membership.fragment.html
+?? scripts/__pycache__/
+?? scripts/build-checkpoint-helper.js
+?? scripts/build-linux-deb.py
+?? scripts/build-macos-icon.py
+?? scripts/check-accession-metadata.js
+?? scripts/check-actual-transfer-source.js
+?? scripts/check-aria-http-rejection.js
+?? scripts/check-batch-send-status-generation.js
+?? scripts/check-cancelled-control-entry.js
+?? scripts/check-checkpoint-artifact-real.js
+?? scripts/check-checkpoint-artifact.js
+?? scripts/check-checkpoint-high-state.js
+?? scripts/check-checkpoint-large-offset.js
+?? scripts/check-checkpoint-local-build.js
+?? scripts/check-checkpoint-output-budget.js
+?? scripts/check-cncb-cooldown-store.js
+?? scripts/check-cncb-discovery-restart.js
+?? scripts/check-cncb-main-restart.js
+?? scripts/check-cncb-native.js
+?? scripts/check-cncb-persistent-lane.js
+?? scripts/check-cncb-recovery-main.js
+?? scripts/check-cncb-recovery.js
+?? scripts/check-cncb-shared-main.js
+?? scripts/check-cncb-shared-page.js
+?? scripts/check-cncb-source.js
+?? scripts/check-cncb-write-failure.js
+?? scripts/check-curl-file-protection.js
+?? scripts/check-curl-host-policy.js
+?? scripts/check-delivery-history-projection.js
+?? scripts/check-desktop-account-ui.js
+?? scripts/check-desktop-control-owner.js
+?? scripts/check-desktop-identity-runtime.js
+?? scripts/check-desktop-main-identity.js
+?? scripts/check-desktop-membership-gate.js
+?? scripts/check-desktop-repair.js
+?? scripts/check-desktop-store-unpaid.cjs
+?? scripts/check-desktop-tail-adoption.js
+?? scripts/check-desktop-tail-evidence.js
+?? scripts/check-desktop-tail-history.js
+?? scripts/check-desktop-tail-history.relationship.test.js
+?? scripts/check-direct-source-policy.js
+?? scripts/check-ena-repair-reference.js
+?? scripts/check-fastq-checkpoint-bridge.js
+?? scripts/check-fastq-checkpoint-helper.js
+?? scripts/check-fastq-final-safe-open.js
+?? scripts/check-fastq-repair-auto.js
+?? scripts/check-fastq-repair-backup.js
+?? scripts/check-fastq-repair-checkpoint.js
+?? scripts/check-fastq-repair-discovery.js
+?? scripts/check-fastq-repair-fetch.js
+?? scripts/check-fastq-repair-final.js
+?? scripts/check-fastq-repair-kill.js
+?? scripts/check-fastq-repair-main.js
+?? scripts/check-fastq-repair-parser.js
+?? scripts/check-fastq-repair-patch.js
+?? scripts/check-fastq-repair-policy.js
+?? scripts/check-fastq-repair-probe.js
+?? scripts/check-fastq-repair-range.js
+?? scripts/check-fastq-repair-recovery.js
+?? scripts/check-fastq-repair-restore.js
+?? scripts/check-fastq-repair-scan.js
+?? scripts/check-fastq-repair-session.js
+?? scripts/check-fastq-repair-source.js
+?? scripts/check-fastq-tail-adoption-inspect.js
+?? scripts/check-fastq-tail-adoption.js
+?? scripts/check-fastq-tail-candidate-state.js
+?? scripts/check-fastq-tail-candidate.js
+?? scripts/check-fastq-tail-coordinator.js
+?? scripts/check-fastq-tail-diagnosis.js
+?? scripts/check-fastq-tail-experiment.js
+?? scripts/check-fastq-tail-open.js
+?? scripts/check-fastq-tail-state-crash.js
+?? scripts/check-fastq-tail-state-fifo.js
+?? scripts/check-guard-transport-finished.js
+?? scripts/check-host-tail-terminal.js
+?? scripts/check-hra-enrichment.js
+?? scripts/check-hra-first-table-ipc.js
+?? scripts/check-hra-probe.js
+?? scripts/check-hra-project.js
+?? scripts/check-hra-provider-stop.js
+?? scripts/check-http-size.js
+?? scripts/check-integrity-md5-normalization.js
+?? scripts/check-integrity-pause.js
+?? scripts/check-integrity-safe-close.js
+?? scripts/check-integrity-size-diagnosis.js
+?? scripts/check-legacy-gift-cli.js
+?? scripts/check-legacy-gift-preview.js
+?? scripts/check-legacy-order-normalizer.js
+?? scripts/check-linux-build-host.js
+?? scripts/check-linux-runtime-preflight.js
+?? scripts/check-lite-account-ui.js
+?? scripts/check-lite-cli.js
+?? scripts/check-lite-curl-authorization.js
+?? scripts/check-lite-dependencies.js
+?? scripts/check-lite-download-authorization.js
+?? scripts/check-lite-entitlement-adapter.js
+?? scripts/check-lite-entitlement.js
+?? scripts/check-lite-identity-adapter.js
+?? scripts/check-lite-identity-ipc.js
+?? scripts/check-lite-identity-reentry.js
+?? scripts/check-lite-identity-runtime.js
+?? scripts/check-lite-identity-session.js
+?? scripts/check-lite-main-identity-runtime.js
+?? scripts/check-lite-main.js
+?? scripts/check-lite-pioneer.js
+?? scripts/check-lite-production-host.js
+?? scripts/check-lite-profile.js
+?? scripts/check-lite-source-format.js
+?? scripts/check-lite-speedtest-authorization.js
+?? scripts/check-lite-transfer-control-owner.js
+?? scripts/check-lite-update-boundary.js
+?? scripts/check-lite-web-boundary.js
+?? scripts/check-lite-wrappers.js
+?? scripts/check-login-error-classification.js
+?? scripts/check-login-feedback.js
+?? scripts/check-login-transfer-intent.js
+?? scripts/check-main-tail-adoption.js
+?? scripts/check-main-tail-evidence.js
+?? scripts/check-manual-md5-history.js
+?? scripts/check-membership-duration.js
+?? scripts/check-membership-policy.js
+?? scripts/check-membership-preview-cli.js
+?? scripts/check-membership-preview-conflicts.js
+?? scripts/check-membership-preview.js
+?? scripts/check-membership-store-backend.py
+?? scripts/check-native-history-recovery.js
+?? scripts/check-native-throttle-fields.js
+?? scripts/check-ncbi-export.js
+?? scripts/check-ncbi-runs.js
+?? scripts/check-original-cli-local.js
+?? scripts/check-progress-generation.js
+?? scripts/check-progress-history.js
+?? scripts/check-project-sources.js
+?? scripts/check-project-study-hra.js
+?? scripts/check-project-tag-aware.js
+?? scripts/check-project-verification-backend.js
+?? scripts/check-public-lite-site.py
+?? scripts/check-public-settings.js
+?? scripts/check-qtrans-main.js
+?? scripts/check-qtrans.test.js
+?? scripts/check-queue-continuity.js
+?? scripts/check-queue-fastq-choice.js
+?? scripts/check-repair-size-policy.js
+?? scripts/check-retry-token-generation.js
+?? scripts/check-review-reliability.js
+?? scripts/check-shared-backend-contract.js
+?? scripts/check-shared-identity.js
+?? scripts/check-source-curl-legacy-recovery.js
+?? scripts/check-source-curl-loopback.js
+?? scripts/check-source-curl-main.js
+?? scripts/check-source-lane-app.js
+?? scripts/check-speedtest-window.cjs
+?? scripts/check-ssh-fixture-cleanup.js
+?? scripts/check-ssh-stale-listener.js
+?? scripts/check-staging-delivery-safe-open.js
+?? scripts/check-staging-protection.js
+?? scripts/check-status-contrast.js
+?? scripts/check-tail-adoption-binding.js
+?? scripts/check-tail-history-binding.js
+?? scripts/check-tail-index-direct-budget.js
+?? scripts/check-tail-index-discovery.js
+?? scripts/check-tail-posix-suite.js
+?? scripts/check-tail-transaction-index.js
+?? scripts/check-task-engine.js
+?? scripts/check-tauri-error-normalization.js
+?? scripts/check-transfer-control-generation.js
+?? scripts/check-transfer-evidence-policy.js
+?? scripts/check-transfer-evidence-race.js
+?? scripts/check-transfer-evidence-ui.js
+?? scripts/check-transfer-history-revision.js
+?? scripts/check-transfer-live-view.js
+?? scripts/check-transfer-path-reference.js
+?? scripts/check-transfer-store-commit-crash.js
+?? scripts/check-transfer-store-crashed-lock.js
+?? scripts/check-transfer-store-lock.js
+?? scripts/check-transfer-store-race.js
+?? scripts/check-web-crash-diagnostic.js
+?? scripts/check-web-detached-download.js
+?? scripts/check-web-history-version.js
+?? scripts/check-web-history-write-failure.js
+?? scripts/check-web-reconnect.js
+?? scripts/check-web-restart-predecessor.js
+?? scripts/check-web-terminal-removal-ui.js
+?? scripts/check-website-membership-purchase.mjs
+?? scripts/check-website-remediation.js
+?? scripts/check-website-source-speedtest.js
+?? scripts/check-zlib-checkpoint-ring.c
+?? scripts/check-zlib-checkpoint.c
+?? scripts/fixtures/hra/
+?? scripts/hra-test-network-guard.cjs
+?? scripts/install-local-macos.cjs
+?? scripts/linux-runtime-preflight.js
+?? scripts/membership-preview.js
+?? scripts/prepare-lite-download-page.py
+?? scripts/serve-web-recovery-fixture.js
+?? scripts/source-test-process-guard.cjs
+?? scripts/test-prepare-lite-download-page.py
+?? scripts/verify-packaged-runtime.js
+?? scripts/web-restart-browser-fixture.js
+?? shared/desktop-store.js
+?? shared/download-engine-policy.js
+?? shared/first-run-guide.css
+?? shared/first-run-guide.js
+?? shared/guide/
+?? shared/lite-membership.css
+?? shared/lite-pioneer.js
+?? shared/payment-qrcode.js
+?? shared/speedtest-window.js
+?? shared/speedtest.css
+?? src/main/accession-metadata.js
+?? src/main/checkpoint-artifact.js
+?? src/main/checkpoint-resources.js
+?? src/main/cncb-cooldown-store.js
+?? src/main/cncb-project-runs.js
+?? src/main/cncb-source.js
+?? src/main/cncb-xlsx.js
+?? src/main/curl-host-policy.js
+?? src/main/desktop-tail-history.js
+?? src/main/direct-source-policy.js
+?? src/main/ena-repair-reference.js
+?? src/main/fastq-checkpoint-bridge.js
+?? src/main/fastq-checkpoint-helper.c
+?? src/main/fastq-repair-auto.js
+?? src/main/fastq-repair-backup.js
+?? src/main/fastq-repair-fetch.js
+?? src/main/fastq-repair-final.js
+?? src/main/fastq-repair-lock.js
+?? src/main/fastq-repair-parser.js
+?? src/main/fastq-repair-patch.js
+?? src/main/fastq-repair-policy.js
+?? src/main/fastq-repair-probe.js
+?? src/main/fastq-repair-range.js
+?? src/main/fastq-repair-recovery.js
+?? src/main/fastq-repair-scan.js
+?? src/main/fastq-repair-seal.js
+?? src/main/fastq-repair-session.js
+?? src/main/fastq-repair-source.js
+?? src/main/fastq-source-choice.js
+?? src/main/fastq-tail-adoption-inspect.js
+?? src/main/fastq-tail-adoption.js
+?? src/main/fastq-tail-candidate-state.js
+?? src/main/fastq-tail-candidate.js
+?? src/main/fastq-tail-coordinator.js
+?? src/main/fastq-tail-diagnosis.js
+?? src/main/fastq-tail-experiment.js
+?? src/main/fastq-tail-open.js
+?? src/main/file-slots.js
+?? src/main/hra-file-evidence.js
+?? src/main/hra-probe.js
+?? src/main/hra-project.js
+?? src/main/http-size.js
+?? src/main/integrity-pause.js
+?? src/main/legacy-gift-preview.js
+?? src/main/legacy-order-normalizer.js
+?? src/main/lite-entitlement-adapter.js
+?? src/main/lite-entitlement.js
+?? src/main/lite-identity-ipc.js
+?? src/main/lite-identity-runtime.js
+?? src/main/lite-identity-session.js
+?? src/main/lite-production-host.js
+?? src/main/lite-profile.js
+?? src/main/lite-store.js
+?? src/main/manual-md5-history.js
+?? src/main/membership-duration.js
+?? src/main/membership-policy.js
+?? src/main/membership-preview.js
+?? src/main/native-transfer/cncb-recovery.js
+?? src/main/native-transfer/curl-range.js
+?? src/main/ncbi-runs.js
+?? src/main/plugin-versions.js
+?? src/main/project-sources.js
+?? src/main/public-settings.js
+?? src/main/qtrans.js
+?? src/main/repair-size-policy.js
+?? src/main/retry-after.js
+?? src/main/shared-identity.js
+?? src/main/speedtest-range.js
+?? src/main/speedtest-sessions.js
+?? src/main/staging-outcome.js
+?? src/main/tail-adoption-history.js
+?? src/main/tail-evidence-runtime.js
+?? src/main/tail-transaction-index.js
+?? src/main/transfer-evidence-policy.js
+?? src/main/transfer-live-view.js
+?? src/main/transfer-path-reference.js
+?? tests/
+?? website/

@@ -1,0 +1,11 @@
+{
+  "feed": "https://biodown.ye.aimeals.cn/downloads/lite/tauri/stable/latest.json",
+  "http": 200,
+  "observed": "2026-11-19T23:50:39+08:00",
+  "feedVersion": "0.2.0",
+  "clicked": "2026-11-19T23:50:39+08:00",
+  "recorded": "2026-11-19T23:50:40+08:00",
+  "ui": [
+    "当前已是最新版本"
+  ]
+}

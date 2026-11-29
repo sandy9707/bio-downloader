@@ -1,0 +1,9 @@
+{
+  "version": "0.2.3",
+  "platform": "macOS arm64",
+  "media": "BioDownloader-Lite-0.2.3-arm64.dmg",
+  "fixtureSha256": "b391376aa92cef983354aec956976680060daa50fad1869801ee1b2d1c5c9013",
+  "assertions": 9,
+  "failures": 0,
+  "stdout": "TAP version 13\n# Subtest: fixture 首屏列出十个不同的其他 Run\nok 1 - fixture 首屏列出十个不同的其他 Run\n  ---\n  duration_ms: 11.607792\n  ...\n# Subtest: lite · 截断后经唯一 CRA 找到目标\nok 2 - lite · 截断后经唯一 CRA 找到目标\n  ---\n  duration_ms: 30.361875\n  ...\n# Subtest: lite · 首屏已有精确 Run\nok 3 - lite · 首屏已有精确 Run\n  ---\n  duration_ms: 11.056042\n  ...\n# Subtest: lite · CRA 只有近似或异源链接\nok 4 - lite · CRA 只有近似或异源链接\n  ---\n  duration_ms: 3.877959\n  ...\n# Subtest: lite · 搜索词不符\nok 5 - lite · 搜索词不符\n  ---\n  duration_ms: 3.220541\n  ...\n# Subtest: lite · 搜索库不符\nok 6 - lite · 搜索库不符\n  ---\n  duration_ms: 3.151375\n  ...\n# Subtest: lite · 没有已刊 CRA 链接\nok 7 - lite · 没有已刊 CRA 链接\n  ---\n  duration_ms: 2.028541\n  ...\n# Subtest: lite · 搜索列出两个不同 CRA\nok 8 - lite · 搜索列出两个不同 CRA\n  ---\n  duration_ms: 2.290083\n  ...\n# Subtest: lite · CRR077958 仅一份，123301059 字节，目录 MD5 一致\nok 9 - lite · CRR077958 仅一份，123301059 字节，目录 MD5 一致\n  ---\n  duration_ms: 6.764292\n  ...\n# {\"target\":\"lite\",\"accession\":\"CRR077958\",\"files\":[{\"name\":\"CRR077958.fastq.gz\",\"url\":\"https://download.cncb.ac.cn/gsa/CRA002032/CRR077958/CRR077958.fastq.gz\",\"size\":123301059,\"md5\":\"bba9ba189c3846fb0aa93e99b863a97b\"}]}\n1..9\n# tests 9\n# suites 0\n# pass 9\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 129.44125\n"
+}

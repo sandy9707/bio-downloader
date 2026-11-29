@@ -4,6 +4,8 @@ class SshTunnel {
   constructor() { this.connection = null; this.listener = null; this.sockets = new Set(); this.connecting = false; this.info = { connected: false }; }
   status() { return { ...this.info }; }
   stop() {
+    const cancelPending = this.cancelPending; this.cancelPending = null;
+    if (cancelPending) cancelPending();
     for (const socket of this.sockets) socket.destroy(); this.sockets.clear();
     if (this.listener) this.listener.close(); this.listener = null;
     if (this.connection) this.connection.destroy(); this.connection = null;
@@ -14,7 +16,7 @@ class SshTunnel {
     if (this.info.connected) throw new Error('请先断开当前 SSH 连接');
     const host = String(options.host || '').trim(), username = String(options.username || '').trim();
     if (!host || /[\s\x00-\x1f/\\]/.test(host) || !username || /[\x00-\x1f]/.test(username)) throw new Error('请填写有效的服务器地址和 SSH 用户名');
-    const port = Number(options.port || 22), remotePort = Number(options.remotePort || 43280), localPort = Number(options.localPort || 0);
+    const port = Number(options.port ?? 22), remotePort = Number(options.remotePort ?? 43281), localPort = Number(options.localPort ?? 0);
     for (const value of [port, remotePort]) if (!Number.isInteger(value) || value < 1 || value > 65535) throw new Error('端口必须为 1–65535');
     if (!Number.isInteger(localPort) || localPort < 0 || localPort > 65535 || (localPort && localPort < 1024)) throw new Error('本机端口请选择 1024–65535，或填 0 自动分配');
     if (!options.password && !options.privateKey) throw new Error('请输入 SSH 密码或选择私钥文件');
@@ -29,6 +31,11 @@ class SshTunnel {
           else if (fingerprint && knownFingerprint !== fingerprint) reject(new Error('服务器指纹与已保存记录不同，已拒绝连接。请先与服务器管理员核实。'));
           else reject(error);
         };
+        this.cancelPending = () => {
+          if (settled) return;
+          settled = true;
+          reject(new Error('SSH 连接已取消'));
+        };
         timer = setTimeout(() => fail(new Error('SSH 连接或远端端口响应超时')), 30000);
         conn.on('error', error => {
           if (settled && this.connection !== conn) return;
@@ -37,6 +44,7 @@ class SshTunnel {
         });
         conn.on('close', () => { if (!settled) fail(new Error('SSH 连接已关闭')); else if (this.connection === conn) this.stop(); });
         conn.on('ready', () => {
+          if (settled || this.connection !== conn) return;
           // Check that forwarding is allowed and the remote Web service is alive.
           conn.forwardOut('127.0.0.1', 0, '127.0.0.1', remotePort, (error, probe) => {
             if (error) return fail(new Error('无法访问服务器上的 Web 端口。请确认 biodl 已启动且 SSH 允许端口转发。'));
@@ -52,7 +60,11 @@ class SshTunnel {
               });
             });
             this.listener = listener;
-            listener.on('error', error => { if (!settled) fail(new Error(error.code === 'EADDRINUSE' ? '本机端口已被占用，请改填 0 自动分配' : '无法打开本机端口')); else this.stop(); });
+            listener.on('error', error => {
+              if (this.connection !== conn || this.listener !== listener) return;
+              if (!settled) fail(new Error(error.code === 'EADDRINUSE' ? '本机端口已被占用，请改填 0 自动分配' : '无法打开本机端口'));
+              else this.stop();
+            });
             listener.listen(localPort, '127.0.0.1', () => {
               if (this.connection !== conn) return fail(new Error('连接已取消'));
               settled = true;
@@ -67,7 +79,12 @@ class SshTunnel {
           hostVerifier: key => { fingerprint = 'SHA256:' + crypto.createHash('sha256').update(key).digest('base64').replace(/=+$/, ''); return fingerprint === knownFingerprint; }
         });
       });
-    } finally { clearTimeout(timer); this.connecting = false; }
+    } catch (error) {
+      // connect() may throw synchronously (for example, an invalid private key)
+      // without ever emitting error/close. Do not retain that failed client.
+      if (this.connection === conn) this.stop();
+      throw error;
+    } finally { clearTimeout(timer); this.cancelPending = null; this.connecting = false; }
   }
 }
 module.exports = { SshTunnel };

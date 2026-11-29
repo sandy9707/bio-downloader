@@ -1,5 +1,7 @@
 # 三端统一命令行
 
+> **Lite 重建说明（未发布）**：下文是继承的 Pro 历史说明，不适用于当前 Lite；不要执行其中的登录、生产安装路径或更新步骤。Lite 仅用 `BIODL_LITE_DATA_DIR` 覆盖数据目录，忽略 `BIODL_DATA_DIR` 与 `BIODL_DESKTOP_DATA_DIR`，不读取或迁移 Pro 历史。无头默认 `~/.bio-downloader-lite`；桌面使用各平台独立的 `bio-downloader-lite` 目录。没有 Lite 账号登录步骤，尚无验收后的安装包。
+
 ## 当前已发布 2.2.4
 
 - Windows：完整安装目录下 `biodl.cmd`。

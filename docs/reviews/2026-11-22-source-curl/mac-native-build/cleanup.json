@@ -1,0 +1,10 @@
+{
+  "removed": [
+    "/private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-source-curl-mac-20261122.r66zd4kr",
+    "/Volumes/lev/users/lev/Library/WebKit/com.biodl.downloader.lite.qa.sourcecurl20261122",
+    "/Volumes/lev/users/lev/Library/Caches/com.biodl.downloader.lite.qa.sourcecurl20261122"
+  ],
+  "allAbsent": true,
+  "qaLaunchServicesUnregistered": true,
+  "dailyAppUnchanged": true
+}

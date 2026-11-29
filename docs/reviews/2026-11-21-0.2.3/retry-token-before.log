@@ -1,0 +1,15 @@
+AssertionError [ERR_ASSERTION]: [["启动失败，任务已保留：Invalid predecessor active token","error"]]
++ actual - expected
+
++ 'paused'
+- 'downloading'
+
+    at scenario (/Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-retry-token-generation.js:27:9)
+    at async /Volumes/lev/Documents/app/闲鱼业务/BioDownloader-Lite-Rebuild/scripts/check-retry-token-generation.js:44:12 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 'paused',
+  expected: 'downloading',
+  operator: 'strictEqual',
+  diff: 'simple'
+}

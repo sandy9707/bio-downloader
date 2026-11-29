@@ -1,0 +1,8 @@
+{
+  "inputs": 174,
+  "stagedResources": 121,
+  "stagedUI": 18,
+  "exeExists": false,
+  "runtime": "f8d162c0641dcee512132f3bcf8a68169c7ecb852efd8e1a46c9fec5a0f469ed",
+  "boundary": "staged only; native build failed; not a package acceptance"
+}

@@ -1,0 +1,322 @@
+{
+  "runtime": "Node v20.19.5",
+  "date": "2026-11-20",
+  "origin": "loopback synthetic fixtures",
+  "outputs": {
+    "SPEEDTEST_OK": {
+      "network": {
+        "success": true,
+        "reason": "duration",
+        "bytesReceived": 294912,
+        "totalBytes": 67108864,
+        "elapsedSeconds": 0.3995213340000001,
+        "bytesPerSecond": 738163.3342263518,
+        "activeConnections": 1,
+        "peakConnections": 1,
+        "connectionLimit": 1
+      },
+      "direct": {
+        "success": true,
+        "reason": "duration",
+        "bytesReceived": 2973696,
+        "totalBytes": 16777216,
+        "elapsedSeconds": 1.1017710000000003,
+        "bytesPerSecond": 2699014.586515709,
+        "activeConnections": 4,
+        "peakConnections": 4,
+        "connectionLimit": 4
+      },
+      "manualStops": [
+        {
+          "requestId": "stop-headers",
+          "stopLatencyMs": 3,
+          "success": false,
+          "reason": "stopped",
+          "bytesReceived": 0,
+          "totalBytes": null,
+          "elapsedSeconds": 0.011559499999999957,
+          "bytesPerSecond": 0,
+          "activeConnections": 0,
+          "peakConnections": 0,
+          "connectionLimit": 1,
+          "error": "尚未收到样本数据"
+        },
+        {
+          "requestId": "stop-body",
+          "stopLatencyMs": 2,
+          "success": true,
+          "reason": "stopped",
+          "bytesReceived": 8192,
+          "totalBytes": null,
+          "elapsedSeconds": 0.2014755,
+          "bytesPerSecond": 40660.03062407092,
+          "activeConnections": 1,
+          "peakConnections": 1,
+          "connectionLimit": 1
+        }
+      ],
+      "peaks": {
+        "cncb": 4,
+        "sra": 4,
+        "ebi": 4
+      },
+      "capped": {
+        "success": true,
+        "reason": "limit",
+        "bytesReceived": 16777216,
+        "totalBytes": 16777216,
+        "elapsedSeconds": 0.06622925000000032,
+        "bytesPerSecond": 253320338.0681484,
+        "activeConnections": 1,
+        "peakConnections": 4,
+        "connectionLimit": 4
+      },
+      "closedGroup": 4,
+      "ordinaryDownloadBytes": 131071,
+      "generationIsolation": true,
+      "tempDirsRemoved": 16,
+      "results": [
+        {
+          "engine": "native",
+          "downloaded": {
+            "success": true,
+            "reason": "duration",
+            "bytesReceived": 2842624,
+            "totalBytes": 16777216,
+            "elapsedSeconds": 1.1002014579999995,
+            "bytesPerSecond": 2583730.442575001,
+            "activeConnections": 4,
+            "peakConnections": 4,
+            "connectionLimit": 4
+          },
+          "payloadBytes": 2875393,
+          "progress": 6,
+          "proxyFailure": {
+            "success": false,
+            "reason": "failed",
+            "bytesReceived": 0,
+            "totalBytes": null,
+            "elapsedSeconds": 0.08078520800000023,
+            "bytesPerSecond": 0,
+            "activeConnections": 0,
+            "peakConnections": 0,
+            "connectionLimit": 4,
+            "error": "connect ECONNREFUSED 127.0.0.1:1"
+          }
+        },
+        {
+          "engine": "aria2",
+          "downloaded": {
+            "success": true,
+            "reason": "duration",
+            "bytesReceived": 3055616,
+            "totalBytes": 16777216,
+            "elapsedSeconds": 1.1005102919999998,
+            "bytesPerSecond": 2776544.6831459533,
+            "activeConnections": 4,
+            "peakConnections": 4,
+            "connectionLimit": 4
+          },
+          "payloadBytes": 3055617,
+          "progress": 6,
+          "proxyFailure": {
+            "success": false,
+            "reason": "failed",
+            "bytesReceived": 0,
+            "totalBytes": null,
+            "elapsedSeconds": 0.008714083999999275,
+            "bytesPerSecond": 0,
+            "activeConnections": 0,
+            "peakConnections": 0,
+            "connectionLimit": 4,
+            "error": "connect ECONNREFUSED 127.0.0.1:1"
+          }
+        },
+        {
+          "engine": "axel",
+          "downloaded": {
+            "success": true,
+            "reason": "duration",
+            "bytesReceived": 3047424,
+            "totalBytes": 16777216,
+            "elapsedSeconds": 1.1018728330000012,
+            "bytesPerSecond": 2765676.68131264,
+            "activeConnections": 4,
+            "peakConnections": 4,
+            "connectionLimit": 4
+          },
+          "payloadBytes": 3080193,
+          "progress": 6,
+          "proxyFailure": {
+            "success": false,
+            "reason": "failed",
+            "bytesReceived": 0,
+            "totalBytes": null,
+            "elapsedSeconds": 0.005467832999998791,
+            "bytesPerSecond": 0,
+            "activeConnections": 0,
+            "peakConnections": 0,
+            "connectionLimit": 4,
+            "error": "connect ECONNREFUSED 127.0.0.1:1"
+          }
+        }
+      ],
+      "seconds": 9.686,
+      "externalNetworkAttempts": 0,
+      "networkGuard": "Node parent/workers loopback only; external engines use loopback transfer guard, not OS isolation"
+    },
+    "LITE_SPEEDTEST_AUTHORIZATION_OK": {
+      "uninstalled": {
+        "success": true,
+        "reason": "completed",
+        "bytesReceived": 32771,
+        "totalBytes": 32771,
+        "elapsedSeconds": 0.4455340829999999,
+        "bytesPerSecond": 73554.4176089442,
+        "activeConnections": 0,
+        "peakConnections": 1,
+        "connectionLimit": 4
+      },
+      "active": {
+        "success": true,
+        "reason": "completed",
+        "bytesReceived": 32771,
+        "totalBytes": 32771,
+        "elapsedSeconds": 0.45397400000000016,
+        "bytesPerSecond": 72186.95343786206,
+        "activeConnections": 0,
+        "peakConnections": 1,
+        "connectionLimit": 4
+      },
+      "requests": 11,
+      "workers": 5,
+      "workerResponses": 5,
+      "spawns": 0,
+      "temporaryDirectories": 5,
+      "externalNetworkAttempts": 0,
+      "durationBudgetMs": 3000,
+      "workerExits": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "workerResults": [
+        [
+          "completed"
+        ],
+        [
+          "completed"
+        ],
+        [
+          "completed"
+        ],
+        [
+          "completed"
+        ],
+        [
+          "completed"
+        ]
+      ],
+      "firstSamples": [
+        {
+          "bodyBytes": 32770,
+          "networkBytesIncludingProbe": 32771
+        },
+        {
+          "bodyBytes": 32770,
+          "networkBytesIncludingProbe": 32771
+        },
+        {
+          "bodyBytes": 32770,
+          "networkBytesIncludingProbe": 32771
+        },
+        {
+          "bodyBytes": 32770,
+          "networkBytesIncludingProbe": 32771
+        },
+        {
+          "bodyBytes": 32770,
+          "networkBytesIncludingProbe": 32771
+        }
+      ]
+    },
+    "LITE_SPEEDTEST_CLEANUP_OK": {
+      "workerExits": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "directoriesRemoved": true,
+      "profileRemoved": true,
+      "externalNetworkAttempts": 0
+    },
+    "SPEEDTEST_WINDOW_OK": {
+      "simultaneous": 3,
+      "independentRetry": true,
+      "staleEventsIgnored": true,
+      "zeroByteStop": true,
+      "pagehideStops": 2
+    },
+    "LINUX_WEB_RUNTIME_OK": {
+      "version": "0.2.3-preview.1",
+      "bytes": 190287,
+      "accountFreeSSE": true,
+      "crossOriginRejected": true
+    }
+  },
+  "membershipChecks": [
+    "scripts/check-membership-policy.js",
+    "scripts/check-membership-preview.js",
+    "scripts/check-membership-preview-cli.js",
+    "scripts/check-lite-entitlement.js",
+    "scripts/check-lite-entitlement-adapter.js",
+    "scripts/check-lite-identity-session.js",
+    "scripts/check-lite-identity-adapter.js",
+    "scripts/check-lite-identity-ipc.js",
+    "scripts/check-lite-identity-runtime.js",
+    "scripts/check-lite-main-identity-runtime.js",
+    "scripts/check-lite-download-authorization.js",
+    "scripts/check-lite-curl-authorization.js",
+    "scripts/check-lite-speedtest-authorization.js",
+    "scripts/check-lite-transfer-control-owner.js",
+    "scripts/check-lite-account-ui.js",
+    "scripts/check-public-settings.js",
+    "scripts/check-lite-identity-reentry.js",
+    "scripts/check-membership-duration.js",
+    "scripts/check-legacy-order-normalizer.js",
+    "scripts/check-legacy-gift-preview.js",
+    "scripts/check-legacy-gift-cli.js",
+    "scripts/check-shared-identity.js"
+  ],
+  "ui": {
+    "fixture": "browser with synthetic IPC",
+    "desktopViewport": [
+      900,
+      650
+    ],
+    "desktopPanelBounds": [
+      [
+        28,
+        103,
+        389,
+        449
+      ],
+      [
+        433,
+        103,
+        439,
+        449
+      ]
+    ],
+    "allButtonsVisible": true,
+    "narrowViewport": [
+      390,
+      720
+    ],
+    "horizontalOverflow": false
+  }
+}

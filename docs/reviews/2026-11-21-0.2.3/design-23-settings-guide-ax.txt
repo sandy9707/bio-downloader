@@ -1,0 +1,24 @@
+AXApplication|BioDownloader Lite||
+AXWindow|BioDownloader Lite||
+AXGroup|||
+AXGroup|||
+AXScrollArea|||
+AXWebArea||BioDownloader Lite - 生信数据直连下载器|
+AXGroup||查询 BioProject|
+AXGroup|||
+AXHeading|查询 BioProject||
+AXStaticText|||查询 BioProject
+AXGroup||指引进度|
+AXStaticText|||1 / 3
+AXGroup|||
+AXStaticText|||输入项目编号，点「查询项目」查看 Run 列表。
+AXImage||BioProject 页签中，高亮的编号输入框和右侧「查询项目」按钮。|
+AXGroup|||
+AXButton|跳过指引||
+AXButton|下一步||
+AXButton|||
+AXButton|||
+AXGroup|||
+AXGroup|||
+AXButton|||
+AXStaticText|||BioDownloader Lite

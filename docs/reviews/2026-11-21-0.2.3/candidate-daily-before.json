@@ -1,0 +1,15 @@
+{
+  "activeCount": 0,
+  "activeStates": [],
+  "fullTransfersCanonicalSha256": "684dc6da66c1bade19f2ddb6af3f6dbb24abb1af12a69fc26945bec12e2f5e4b",
+  "historyCanonicalSha256": "4e26e5e2ded45235f41db90b98824c8959fe5e3ecc3fdba860a2bee80445cb00",
+  "collectionCounts": {
+    "completed": 0,
+    "failed": 0,
+    "active": 0,
+    "extraction": 0
+  },
+  "processes": [
+    "6074 /Applications/BioDownloader Lite.app/Contents/MacOS/biodownloader-lite"
+  ]
+}

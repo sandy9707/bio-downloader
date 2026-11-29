@@ -1,0 +1,199 @@
+{
+  "size": 16777216,
+  "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1",
+  "md5": "e06888832b83d4f381e885edebd1d782",
+  "requests": [
+    {
+      "time": 1795236825.2310112,
+      "method": "GET",
+      "range": "",
+      "start": 0,
+      "end": 16777215,
+      "bytesSent": 1130496
+    },
+    {
+      "time": 1795236825.269419,
+      "method": "GET",
+      "range": "",
+      "start": 0,
+      "end": 16777215,
+      "bytesSent": 1130496
+    },
+    {
+      "time": 1795236866.0646741,
+      "method": "GET",
+      "range": "",
+      "start": 0,
+      "end": 16777215,
+      "bytesSent": 1163264
+    },
+    {
+      "time": 1795236866.213333,
+      "method": "GET",
+      "range": "",
+      "start": 0,
+      "end": 16777215,
+      "bytesSent": 1179648
+    },
+    {
+      "time": 1795237235.457212,
+      "method": "HEAD",
+      "range": "",
+      "start": 0,
+      "end": 16777215,
+      "bytesSent": 0
+    },
+    {
+      "time": 1795237255.001044,
+      "method": "GET",
+      "range": "",
+      "start": 0,
+      "end": 16777215,
+      "bytesSent": 1163264
+    },
+    {
+      "time": 1795237255.130286,
+      "method": "GET",
+      "range": "",
+      "start": 0,
+      "end": 16777215,
+      "bytesSent": 1163264
+    },
+    {
+      "time": 1795237286.3322,
+      "method": "GET",
+      "range": "bytes=14680064-16777215",
+      "start": 14680064,
+      "end": 16777215,
+      "bytesSent": 1384448
+    },
+    {
+      "time": 1795237286.339301,
+      "method": "GET",
+      "range": "bytes=8388608-10485759",
+      "start": 8388608,
+      "end": 10485759,
+      "bytesSent": 1400832
+    },
+    {
+      "time": 1795237286.434269,
+      "method": "GET",
+      "range": "bytes=6291456-8388607",
+      "start": 6291456,
+      "end": 8388607,
+      "bytesSent": 1392640
+    },
+    {
+      "time": 1795237286.4343219,
+      "method": "GET",
+      "range": "bytes=2097152-4194303",
+      "start": 2097152,
+      "end": 4194303,
+      "bytesSent": 1392640
+    },
+    {
+      "time": 1795237286.451757,
+      "method": "GET",
+      "range": "bytes=10485760-12582911",
+      "start": 10485760,
+      "end": 12582911,
+      "bytesSent": 1409024
+    },
+    {
+      "time": 1795237286.459866,
+      "method": "GET",
+      "range": "bytes=12582912-14680063",
+      "start": 12582912,
+      "end": 14680063,
+      "bytesSent": 1409024
+    },
+    {
+      "time": 1795237286.461304,
+      "method": "GET",
+      "range": "bytes=4194304-6291455",
+      "start": 4194304,
+      "end": 6291455,
+      "bytesSent": 1417216
+    },
+    {
+      "time": 1795237286.4737852,
+      "method": "GET",
+      "range": "",
+      "start": 0,
+      "end": 16777215,
+      "bytesSent": 1400832
+    },
+    {
+      "time": 1795237402.054188,
+      "method": "GET",
+      "range": "",
+      "start": 0,
+      "end": 16777215,
+      "bytesSent": 8192
+    },
+    {
+      "time": 1795237420.578586,
+      "method": "GET",
+      "range": "bytes=5570560-6291455",
+      "start": 5570560,
+      "end": 6291455,
+      "bytesSent": 720896
+    },
+    {
+      "time": 1795237421.2439601,
+      "method": "GET",
+      "range": "bytes=11829248-12582911",
+      "start": 11829248,
+      "end": 12582911,
+      "bytesSent": 753664
+    },
+    {
+      "time": 1795237421.353287,
+      "method": "GET",
+      "range": "bytes=9732096-10485759",
+      "start": 9732096,
+      "end": 10485759,
+      "bytesSent": 753664
+    },
+    {
+      "time": 1795237421.464137,
+      "method": "GET",
+      "range": "bytes=13926400-14680063",
+      "start": 13926400,
+      "end": 14680063,
+      "bytesSent": 753664
+    },
+    {
+      "time": 1795237421.77914,
+      "method": "GET",
+      "range": "bytes=1327104-2097151",
+      "start": 1327104,
+      "end": 2097151,
+      "bytesSent": 770048
+    },
+    {
+      "time": 1795237421.793352,
+      "method": "GET",
+      "range": "bytes=16007168-16777215",
+      "start": 16007168,
+      "end": 16777215,
+      "bytesSent": 770048
+    },
+    {
+      "time": 1795237421.893169,
+      "method": "GET",
+      "range": "bytes=3424256-4194303",
+      "start": 3424256,
+      "end": 4194303,
+      "bytesSent": 770048
+    },
+    {
+      "time": 1795237422.027921,
+      "method": "GET",
+      "range": "bytes=7618560-8388607",
+      "start": 7618560,
+      "end": 8388607,
+      "bytesSent": 770048
+    }
+  ]
+}

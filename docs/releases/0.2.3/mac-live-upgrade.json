@@ -1,0 +1,10 @@
+{
+  "startVersion": "0.2.2",
+  "nativeWindow": true,
+  "checkForUpdatesVisible": true,
+  "installed": "0.2.3",
+  "runningAfterRestart": true,
+  "stableFeed": "public",
+  "originalHistoryMatched": true,
+  "registeredApplication": "/Applications/BioDownloader Lite.app"
+}

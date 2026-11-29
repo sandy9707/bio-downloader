@@ -1,0 +1,69 @@
+Successfully copied binary axel to user space
+Successfully copied binary aria2c to user space
+[Downloader] aria2, attempt 1: existing-bad.fastq.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+[Downloader] aria2, attempt 1: new-bad.fastq.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+[Downloader] aria2, attempt 1: wrong-reference.fastq.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+[Downloader] aria2, attempt 1: short.fastq.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+[Downloader] aria2, attempt 1: valid.fastq.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+[Downloader] aria2, attempt 1: ordinary.bin
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+[Downloader] aria2, attempt 1: unknown-size.bin
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+[Downloader] aria2, attempt 1: SRR123457_1.fastq.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+[Downloader] aria2, attempt 1: pause-hash.bin
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+Cancelling all active downloads...
+[Downloader] aria2, attempt 1: known-md5-switch-off.fastq.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+[Downloader] aria2, attempt 1: quick-good.fastq.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+[Downloader] aria2, attempt 1: quick-bad-middle.fastq.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+[Downloader] aria2, attempt 1: quick-bad-header.fastq.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+[Downloader] aria2, attempt 1: quick-short.fastq.gz
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/axel
+[Downloader] aria2, attempt 1: cancel-before-connect-aria2-single.bin
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+Attempt 1 for cancel-before-connect-aria2-single.bin failed: Cancelled
+CONNECTING_CANCEL_NO_REQUEST_OK aria2 single
+[Downloader] aria2, attempt 1: cancel-before-connect-aria2-batch.bin
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+Cancelling all active downloads...
+Attempt 1 for cancel-before-connect-aria2-batch.bin failed: Cancelled
+CONNECTING_CANCEL_NO_REQUEST_OK aria2 batch
+[Downloader] native, attempt 1: cancel-before-connect-native-single.bin
+Attempt 1 for cancel-before-connect-native-single.bin failed: Cancelled
+CONNECTING_CANCEL_NO_REQUEST_OK native single
+[Downloader] native, attempt 1: cancel-before-connect-native-batch.bin
+Cancelling all active downloads...
+Attempt 1 for cancel-before-connect-native-batch.bin failed: Cancelled
+CONNECTING_CANCEL_NO_REQUEST_OK native batch
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/axel
+[Downloader] axel, attempt 1: cancel-before-connect-axel-single.bin
+Cancelling single task at index: 130
+Attempt 1 for cancel-before-connect-axel-single.bin failed: Axel exited with code null
+CONNECTING_CANCEL_NO_REQUEST_OK axel single
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/axel
+[Downloader] axel, attempt 1: cancel-before-connect-axel-batch.bin
+Cancelling all active downloads...
+Attempt 1 for cancel-before-connect-axel-batch.bin failed: Axel exited with code null
+CONNECTING_CANCEL_NO_REQUEST_OK axel batch
+[Downloader] aria2, attempt 1: cancel-during-aria-prepare-single.bin
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+Cancelling single task at index: 132
+Attempt 1 for cancel-during-aria-prepare-single.bin failed: aria2c 退出码 null: 
+ARIA_PREPARE_DEFERRED_CANCEL_OK single
+[Downloader] aria2, attempt 1: cancel-during-aria-prepare-batch.bin
+Binary is already executable: /var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/biodl-integrity-test-PMoM7j/profile/bin/aria2c
+Cancelling all active downloads...
+Attempt 1 for cancel-during-aria-prepare-batch.bin failed: aria2c 退出码 null: 
+ARIA_PREPARE_DEFERRED_CANCEL_OK batch
+完整性回归通过：默认快速检查仅读18字节、不做全文MD5、不额外查询MD5；短文件/错误gzip头拦截；可选MD5差异提示、同名检查、断点保护、暂停恢复取消、Lite零计费与诊断脱敏

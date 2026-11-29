@@ -1,0 +1,15 @@
+{
+  "version": "0.2.3-preview.1",
+  "notes": "0.2.3 预览版",
+  "pub_date": "2026-11-20T03:37:42.916945Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "url": "https://biodown.ye.aimeals.cn/downloads/lite/tauri/preview/0.2.3-preview.1/BioDownloader-Lite-0.2.3-preview.1-arm64.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0J2OGQ2OWtoZnlScG5sTmgrQkJNVms5QjJUcnp4NDNETHN0TXVlMlZGaHRyRWpxaFNGaW1rYlpsYWpoNkJQekdLL2RtdktHcmxxOU5lWWNKSXE1WDNrSkROdVEyWGd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1MTQ1NzkxCWZpbGU6QmlvRG93bmxvYWRlci1MaXRlLTAuMi4zLXByZXZpZXcuMS1hcm02NC5hcHAudGFyLmd6CXZlcnNpb246MC4yLjMtcHJldmlldy4xCkMyNWNjczl5QytUSWd0c0NzUi84ck1XcFJjcG1vV2t0QXFpNUFXV29VWGhnTiswQTg5b1AvQVRYR0R2Sk1hTVF4UWZTK0dqOXZQNFRldzN4c3ZGQUF3PT0K"
+    },
+    "windows-x86_64": {
+      "url": "https://biodown.ye.aimeals.cn/downloads/lite/tauri/preview/0.2.3-preview.1/BioDownloader-Lite-Setup-0.2.3-preview.1-x64.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0J2OGQ2OWtoZjIxUGU1VHMrN3Ftd2dIWTl5c0dyOUQwM3ptYkNJN2ZiUTk3a1hYYiszTHgvbE5pTmRQUDlZS2FJSUpqOWI0UUdXMHAvK1NIY0FMUjBXZzc5NmE2RVFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1MTQ1NzA1CWZpbGU6QmlvRG93bmxvYWRlci1MaXRlLVNldHVwLTAuMi4zLXByZXZpZXcuMS14NjQuZXhlCXZlcnNpb246MC4yLjMtcHJldmlldy4xCmRJT3lMV0RTTHJ2SFNOelFOS3hMSTNxT08ydHN5dzZDQXhFNUF5ZUtKYStGaVRqdFNlN1pkcGNHMmwxZlZjSmc4cG1lQTEwNWgrSmptVks0aXlqM0NRPT0K"
+    }
+  }
+}

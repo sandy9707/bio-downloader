@@ -1,0 +1,5 @@
+HWND=22939186 PID=29092 visible=True title=BioDownloader Lite
+HWND=13763862 PID=29092 visible=True title=com.biodl.downloader.lite-siw
+HWND=21562652 PID=29092 visible=True title=
+HWND=8652106 PID=29092 visible=False title=Default IME
+HWND=10423594 PID=29092 visible=False title=MSCTFIME UI

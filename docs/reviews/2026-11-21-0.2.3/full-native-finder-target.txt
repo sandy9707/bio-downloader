@@ -1,0 +1,5 @@
+AXWindow|downloads||
+AXTextField|||downloads
+AXTextField|||qa-transfer.bin
+AXStaticText|||downloads
+AXWindow|准备上传版本||

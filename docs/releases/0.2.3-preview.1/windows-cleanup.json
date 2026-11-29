@@ -1,0 +1,10 @@
+{
+  "profileLoaded": true,
+  "profileDirectoryExists": true,
+  "qaUserExists": false,
+  "qaInstallExists": false,
+  "profileFileLockOwners": [
+    "System",
+    "Registry"
+  ]
+}

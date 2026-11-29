@@ -1,0 +1,12 @@
+[package]
+name = "lite-transfer-lock-qa"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tokio = { version = "1", default-features = false, features = ["sync"] }
+
+[[test]]
+name = "transfer-lock"
+path = "../transfer-lock.rs"

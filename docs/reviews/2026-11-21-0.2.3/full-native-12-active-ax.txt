@@ -1,0 +1,61 @@
+AXApplication|BioDownloader Lite||
+AXWindow|BioDownloader Lite||
+AXGroup|||
+AXGroup|||
+AXScrollArea|||
+AXWebArea||BioDownloader Lite - 生信数据直连下载器|
+AXImage||Logo|
+AXStaticText|||BioDownloader 
+AXStaticText|||Lite
+AXStaticText|||v0.2.3
+AXStaticText|||下载中心
+AXStaticText|||传输列表
+AXStaticText|||1
+AXButton|会员商店||
+AXButton|我的||
+AXStaticText|||扩展插件
+AXStaticText|||设置
+AXStaticText|||实时总速度
+AXStaticText|||346.1 KB/s
+AXButton|🌙 夜间模式||
+AXGroup|||
+AXStaticText|||传输列表
+AXButton|使用指引||
+AXButton|🚀 测速||
+AXButton|正在下载 ( 1 )||
+AXButton|已完成 ( 0 )||
+AXButton|下载失败 ( 0 )||
+AXGroup||全选/取消全选当前列表|
+AXCheckBox|全选||
+AXStaticText|||全选
+AXTextField|||
+AXGroup|||
+AXButton|⏸ 全部暂停||
+AXButton|▶ 全部恢复||
+AXButton|✕ 全部取消||
+AXButton|📂 打开下载目录||
+AXGroup|||
+AXStaticText|||待开始 0 个文件
+AXGroup|||
+AXStaticText|||1 个下载中 · 0 个已暂停
+AXCheckBox||勾选此任务|
+AXGroup|||
+AXStaticText|||📄
+AXStaticText|||qa-transfer.bin
+AXStaticText|||来源：未知
+AXStaticText|||1.8%
+AXStaticText|||304 KB / 16 MB
+AXStaticText|||346.1 KB/s
+AXStaticText|||aria2 · 单文件线程 8 · 连接上限 8 · 活跃连接 8
+AXStaticText|||剩余约 47 秒
+AXStaticText|||正在高速下载
+AXButton|⏸||
+AXButton|✕||
+AXGroup|||
+AXStaticText|||传输记录已更新，请刷新页面读取最新状态；服务端下载不会停止
+AXButton|||
+AXButton|||
+AXGroup|||
+AXGroup|||
+AXButton|||
+AXStaticText|||BioDownloader Lite

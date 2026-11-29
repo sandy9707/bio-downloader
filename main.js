@@ -1,4 +1,3 @@
-const { backendGet } = require('./src/main/backend-request');
 const isElectron = Boolean(process.versions && process.versions.electron) && process.env.BIODL_HEADLESS !== '1';
 let electron = {};
 try {
@@ -7,35 +6,33 @@ try {
 
 const path = require('path');
 const fs = require('fs');
-const originalFs = isElectron ? require('original-fs') : fs;
 const { spawn, spawnSync, exec } = require('child_process');
-const axios = require('axios');
-const cheerio = require('cheerio');
-function loadJsYaml() {
-  try { return require('js-yaml'); } catch (_) {}
-  // 2.0.41 原地升级只同步 packages/，不保证带上新增的 node_modules 依赖。
-  try { return require('./packages/vendor/node_modules/js-yaml'); } catch (_) {}
-  throw new Error("Cannot find module 'js-yaml'");
+const axios = require('axios').create({ proxy: false });
+
+function directEnvironment(source = process.env) {
+  const env = { ...source };
+  for (const key of Object.keys(env)) if (/^(http|https|ftp|all|no)_proxy$/i.test(key)) delete env[key];
+  return env;
 }
-const yaml = loadJsYaml();
+const cheerio = require('cheerio');
 const os = require('os');
-const crypto = require('crypto');
+const liteProfile = require('./src/main/lite-profile');
 const EventEmitter = require('events');
 const { createEnaResolver, verifyFile } = require('./src/main/download-integrity');
 const { bioSource, createBioTransferGuard } = require('./src/main/bio-transfer-guard');
 const downloadFiles = require('./src/main/download-files');
 const { errorDetails, formatDiagnostic, redact: redactDiagnostic } = require('./src/main/download-diagnostics');
-const { selectEngine, runAria, ariaEnvironment, migrateEngineSettings, storeEngineSettings } = require('./src/main/download-engines');
-const enaIntegrity = createEnaResolver(async (accession) => {
-  const url = `https://www.ebi.ac.uk/ena/portal/api/filereport?accession=${encodeURIComponent(accession)}&result=read_run&fields=run_accession,fastq_ftp,fastq_md5,fastq_bytes&format=json`;
+const { resolveDownloadPlan, runAria, ariaEnvironment, migrateEngineSettings, storeEngineSettings } = require('./src/main/download-engines');
+const enaIntegrity = createEnaResolver(async (accession, { singleAttempt = false } = {}) => {
+  const url = `https://www.ebi.ac.uk/ena/portal/api/filereport?accession=${encodeURIComponent(accession)}&result=read_run&fields=run_accession,library_layout,fastq_ftp,fastq_md5,fastq_bytes&format=json`;
   // ENA regularly needs more than six seconds. Retry transient failures on
   // the same configured route; a failed metadata request must not disable MD5 forever.
-  const proxy = clashProcess !== null ? { protocol: 'http', host: '127.0.0.1', port: 43289 } : false;
+  const proxy = false;
   for (let attempt = 0; attempt < 2; attempt++) {
     try { return (await axios.get(url, { timeout: 20000, proxy })).data; }
     catch (error) {
       const status = error.response?.status;
-      if (attempt || (status && ![408,429,500,502,503,504].includes(status))) throw error;
+      if (singleAttempt || attempt || (status && ![408,429,500,502,503,504].includes(status))) throw error;
     }
   }
 });
@@ -46,7 +43,7 @@ const headlessListeners = {};
 
 const app = electron.app || {
   getPath: (name) => {
-    if (name === 'userData') return process.env.BIODL_DATA_DIR || path.join(os.homedir(), '.bio-downloader');
+    if (name === 'userData') return liteProfile.headlessProfile();
     if (name === 'downloads') return path.join(os.homedir(), 'Downloads');
     if (name === 'temp') return os.tmpdir();
     return os.homedir();
@@ -63,19 +60,132 @@ const app = electron.app || {
   quit: () => process.exit(0)
 };
 
-// Share the CLI's explicit data-directory override for isolated desktop checks.
-if (isElectron && process.env.BIODL_DATA_DIR) {
-  fs.mkdirSync(process.env.BIODL_DATA_DIR, { recursive: true });
-  app.setPath('userData', path.resolve(process.env.BIODL_DATA_DIR));
-}
+// Establish Lite identity before any profile-backed store is constructed.
+if (isElectron) liteProfile.configureDesktop(app);
+const cncbCooldownStore = require('./src/main/cncb-cooldown-store').createCooldownStore({ directory: app.getPath('userData') });
+require('./src/main/direct-source-policy').acquireTransfer.configureStore(cncbCooldownStore);
 
 const ipcMain = electron.ipcMain || {
   handle: (channel, fn) => { headlessHandlers[channel] = fn; },
+  removeHandler: (channel) => { delete headlessHandlers[channel]; },
   on: (channel, fn) => { (headlessListeners[channel] = headlessListeners[channel] || []).push(fn); },
   emit: (channel, ...args) => {
     if (headlessListeners[channel]) headlessListeners[channel].forEach(fn => fn(...args));
   }
 };
+
+// Trusted module entry only: no settings hook or installer IPC. Packaged desktop
+// startup supplies the fixed production host; other hosts remain explicit opt-in.
+let installedLiteIdentity = null, liteIdentityInstallationGeneration = 0;
+function installLiteIdentityRuntime(options) {
+  if (installedLiteIdentity) throw Object.assign(new Error('身份运行时已安装'), { code: 'IDENTITY_RUNTIME_ALREADY_INSTALLED' });
+  const reservation = {};
+  installedLiteIdentity = reservation;
+  liteIdentityInstallationGeneration++;
+  let runtime;
+  try {
+    runtime = require('./src/main/lite-identity-runtime').createLiteIdentityRuntime({ ...options, ipc: ipcMain });
+  } catch (error) {
+    if (installedLiteIdentity === reservation) installedLiteIdentity = null;
+    throw error;
+  }
+  reservation.authorizeDownload = event => runtime.authorizeDownload(event);
+  reservation.authorizeControl = event => runtime.authorizeControl(event);
+  let disposed = false;
+  const handle = Object.freeze({ dispose() {
+    if (disposed) return;
+    // Invalidate acceptance before abort/remove callbacks can synchronously reenter.
+    disposed = true;
+    if (installedLiteIdentity === reservation) liteIdentityInstallationGeneration++;
+    try { runtime.dispose(); }
+    finally { if (installedLiteIdentity === reservation) installedLiteIdentity = null; }
+  } });
+  reservation.dispose = handle.dispose;
+  return handle;
+}
+
+// Host-only explicit experimental installation; never called by IPC/settings.
+let installedTailEvidence = null, tailEvidenceGeneration = 0;
+function installTailEvidenceRuntime(options) {
+  if (installedTailEvidence) throw Object.assign(new Error('Tail evidence runtime already installed'), { code: 'TAIL_RUNTIME_ALREADY_INSTALLED' });
+  // Fixed main-private profile path; never consume an IPC/settings path.
+  const runtime = require('./src/main/tail-evidence-runtime').createTailEvidenceRuntime({ ...options,
+    transactionIndexDirectory: options?.config?.adopt === true ? path.join(fs.realpathSync(app.getPath('userData')), 'tail-transaction-index') : undefined });
+  if (isElectron && options?.config?.adopt === true && !desktopTransferOwnership)
+    desktopTransferOwnership = require('./src/main/tail-adoption-history').createDesktopOwnership(transfersStore);
+  const installation = { runtime }; installedTailEvidence = installation; tailEvidenceGeneration++;
+  let disposed = false;
+  return Object.freeze({ dispose() {
+    if (disposed) return; disposed = true;
+    // Fence before abort callbacks/reentry; install/dispose ABA is not current.
+    if (installedTailEvidence === installation) { installedTailEvidence = null; tailEvidenceGeneration++; }
+    runtime.dispose();
+  } });
+}
+
+// Explicit trusted MODULE adapters, not caller authentication or a sandbox.
+// No IPC/settings/renderer route exposes this factory or discovery entry.
+const tailInspectionResolvers = new WeakMap();
+function createTailInspectionResolver({ list, timeoutMs = 10000, allowLoopbackSource = false, resolveLoopback } = {}) {
+  if (typeof allowLoopbackSource !== 'boolean' || (allowLoopbackSource && typeof resolveLoopback !== 'function'))
+    throw new TypeError('Explicit host loopback test adapter required');
+  const official = require('./src/main/ena-repair-reference').createEnaRepairReference({ list, timeoutMs });
+  const resolver = Object.freeze({ async resolve(input, { signal } = {}) {
+    const loopback = allowLoopbackSource && /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/[A-Za-z0-9_./-]+$/.test(input.url);
+    if (!loopback) return official.resolve(input, { signal });
+    let timer, abort;
+    try {
+      return await Promise.race([Promise.resolve().then(() => resolveLoopback(input, { signal })), new Promise((_, reject) => {
+        abort = () => reject(Object.assign(new Error('Inspection cancelled'), { code: 'ABORT_ERR' }));
+        if (signal?.aborted) return abort();
+        signal?.addEventListener('abort', abort, { once: true });
+        timer = setTimeout(abort, timeoutMs);
+      })]);
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
+  } });
+  tailInspectionResolvers.set(resolver, allowLoopbackSource);
+  return resolver;
+}
+async function inspectTailTransactions({ resolver, ...caps } = {}) {
+  if (!tailInspectionResolvers.has(resolver)) throw new TypeError('Host inspection resolver factory required');
+  let profile;
+  try { profile = fs.realpathSync(app.getPath('userData')); }
+  catch (e) {
+    if (e.code === 'ENOENT') return Object.freeze({ transactions: [], reasons: [], truncated: false, authorization: false, completion: false });
+    return Object.freeze({ transactions: [], reasons: ['TAIL_INDEX_UNAVAILABLE_OR_INCOMPLETE'], truncated: true, authorization: false, completion: false });
+  }
+  const index = require('./src/main/tail-transaction-index').createTailTransactionIndex({
+    directory: path.join(profile, 'tail-transaction-index'), allowLoopbackSource: tailInspectionResolvers.get(resolver) });
+  return index.listTransactions({ ...caps, resolver, store: transfersStore });
+}
+
+// Main-private new-download admission shared by queue and session exports.
+// Capture even null installations: install/dispose during an await invalidates it.
+async function captureDownloadAuthorization(event) {
+  const installation = installedLiteIdentity, generation = liteIdentityInstallationGeneration;
+  const authorization = installation ? await installation.authorizeDownload(event) : null;
+  const captured = { installation, generation, authorization };
+  assertDownloadAuthorization(captured, false);
+  return captured;
+}
+function assertDownloadAuthorization(captured, accept = true) {
+  if (installedLiteIdentity !== captured.installation || liteIdentityInstallationGeneration !== captured.generation) throw Object.assign(new Error('身份运行时已变化，请重新开始下载'), { code: 'IDENTITY_SESSION_CHANGED' });
+  if (accept) captured.authorization?.assertCurrent();
+}
+
+// Capture null too: transient install/dispose during any await is not the same
+// authority generation. Control deliberately has no identity/entitlement lease.
+async function captureControlAuthorization(event) {
+  const installation = installedLiteIdentity, generation = liteIdentityInstallationGeneration;
+  const authorization = installation ? await installation.authorizeControl(event) : null;
+  const captured = { installation, generation, authorization };
+  assertControlAuthorization(captured);
+  return captured;
+}
+function assertControlAuthorization(captured) {
+  assertDownloadAuthorization(captured, false);
+  captured.authorization?.assertCurrent();
+}
 
 const BrowserWindow = electron.BrowserWindow || class {
   constructor() {
@@ -88,169 +198,42 @@ const BrowserWindow = electron.BrowserWindow || class {
   isDestroyed() { return false; }
 };
 
-const BrowserView = electron.BrowserView || class {};
 const dialog = electron.dialog || { showOpenDialog: async () => ({ canceled: true }) };
 const shell = electron.shell || {
   showItemInFolder: (p) => console.log('[shell.showItemInFolder]', p),
   openPath: async (p) => console.log('[shell.openPath]', p),
   openExternal: async (url) => console.log('[shell.openExternal]', url)
 };
-const session = electron.session || { fromPartition: () => ({ webRequest: { onBeforeRequest: () => {} } }) };
 const Menu = electron.Menu || { setApplicationMenu: () => {}, buildFromTemplate: () => ({}) };
-
-// ===== 热更新签名验签 =====
-// 内嵌的热更新补丁验签公钥(Ed25519)。私钥离线保管,仅在发布补丁时签名。
-// 任何补丁必须 sha256 匹配、且签名通过该公钥验证,才会被应用;否则中止并保留当前版本。
-const HOT_UPDATE_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAdmJCuvTeFDhaU9DPSEP3yfSmf8OCCxnrt206d4L6VWY=
------END PUBLIC KEY-----`;
-
-// 计算文件 sha256(hex,小写)
-function fileSha256(filePath) {
-  const buf = fs.readFileSync(filePath);
-  return crypto.createHash('sha256').update(buf).digest('hex');
-}
-
-// 校验补丁:sha256 必须匹配,且签名(对 sha256 十六进制串的 Ed25519 签名, base64)必须通过公钥验证
-function verifyPatchFile(filePath, expectedSha256, signatureB64) {
-  if (!expectedSha256 || !signatureB64) return false;
-  const actual = fileSha256(filePath);
-  if (actual !== String(expectedSha256).toLowerCase()) {
-    console.error(`[HotPatch] sha256 不匹配: 期望 ${expectedSha256}, 实际 ${actual}`);
-    return false;
-  }
-  try {
-    const ok = crypto.verify(null, Buffer.from(actual), HOT_UPDATE_PUBLIC_KEY, Buffer.from(signatureB64, 'base64'));
-    if (!ok) console.error('[HotPatch] 签名验证未通过');
-    return ok;
-  } catch (e) {
-    console.error('[HotPatch] 签名验证异常:', e.message);
-    return false;
-  }
-}
-
-// 简易 semver 比较: a>b 返回 1, a<b 返回 -1, 相等 0(按数字段比较,用于防降级)
-function compareVersions(a, b) {
-  const [ca, ra] = String(a || '0').split('+')[0].split('-');
-  const [cb, rb] = String(b || '0').split('+')[0].split('-');
-  const pa = ca.split('.').map((x) => parseInt(x, 10) || 0);
-  const pb = cb.split('.').map((x) => parseInt(x, 10) || 0);
-  const len = Math.max(pa.length, pb.length);
-  for (let i = 0; i < len; i++) {
-    const da = pa[i] || 0, db = pb[i] || 0;
-    if (da > db) return 1;
-    if (da < db) return -1;
-  }
-  if (ra === rb) return 0;
-  if (!ra) return 1;
-  if (!rb) return -1;
-  const aa = ra.split('.'), bb = rb.split('.');
-  for (let i = 0; i < Math.max(aa.length, bb.length); i++) {
-    if (aa[i] === bb[i]) continue;
-    if (aa[i] === undefined) return -1;
-    if (bb[i] === undefined) return 1;
-    const na = /^\d+$/.test(aa[i]), nb = /^\d+$/.test(bb[i]);
-    if (na && nb) return Number(aa[i]) > Number(bb[i]) ? 1 : -1;
-    if (na !== nb) return na ? -1 : 1;
-    return aa[i] > bb[i] ? 1 : -1;
-  }
-  return 0;
-}
-
-// 判断 URL 是否与 BACKEND_BASE_URL 同源(热更新补丁只允许来自官方后端)
-function isSameOrigin(url) {
-  try {
-    return new URL(url).origin === new URL(BACKEND_BASE_URL).origin;
-  } catch (e) {
-    return false;
-  }
-}
-
-// 加载 .env 配置文件 (兼容开发与打包环境)
-function loadEnv() {
-  const envPaths = [
-    path.join(__dirname, '.env'),
-    path.join(app.getAppPath(), '.env'),
-    path.join(app.getAppPath(), '../.env') // 支持在主工程目录下本地调试
-  ];
-  for (const envPath of envPaths) {
-    if (fs.existsSync(envPath)) {
-      const lines = fs.readFileSync(envPath, 'utf8').split('\n');
-      for (const line of lines) {
-        const match = line.match(/^\s*([\w.-]+)\s*=\s*(.*)\s*$/);
-        if (match) {
-          const key = match[1];
-          let val = match[2].trim();
-          if (val.startsWith('"') && val.endsWith('"')) {
-            val = val.substring(1, val.length - 1);
-          } else if (val.startsWith("'") && val.endsWith("'")) {
-            val = val.substring(1, val.length - 1);
-          }
-          process.env[key] = val;
-        }
-      }
-    }
-  }
-}
-
-// 综合加载所有配置
-let BACKEND_BASE_URL = 'https://biodown.ye.aimeals.cn';
-
-function loadConfiguration() {
-  loadEnv();
-  if (process.env.BACKEND_BASE_URL) {
-    BACKEND_BASE_URL = process.env.BACKEND_BASE_URL;
-    return;
-  }
-
-  // 尝试从打包后的 config.json 中读取配置 (常用于 GHA 自动构建注入)
-  try {
-    const configPaths = [
-      path.join(__dirname, 'config.json'),
-      path.join(app.getAppPath(), 'config.json')
-    ];
-    for (const configPath of configPaths) {
-      if (fs.existsSync(configPath)) {
-        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-        if (config.BACKEND_BASE_URL) {
-          BACKEND_BASE_URL = config.BACKEND_BASE_URL;
-          console.log('Loaded BACKEND_BASE_URL from config.json:', BACKEND_BASE_URL);
-          return;
-        }
-      }
-    }
-  } catch (e) {
-    console.error('加载 config.json 失败:', e);
-  }
-}
-loadConfiguration();
 
 let mainWindow;
 if (!isElectron) {
   mainWindow = new BrowserWindow();
 }
-let extractionWindow = null; // 引导式提取独立弹出窗口
-let clashProcess = null;
-let currentRealNodeCount = 0;
-let clashLifecycleQueue = Promise.resolve();
-let currentNodeTier = null; // 1: 一级高速节点(>=6.0Mbps), 2: 二级标准节点(>=2.0Mbps), 3: 三级保底节点
-const CLASH_CONTROL_URL = 'http://127.0.0.1:43299';
-const LOCAL_NODE_PREFILTER_TIMEOUT_MS = 2500;
-const LOCAL_NODE_SPEED_TEST_URL = 'https://sra-pub-run-odp.s3.amazonaws.com/sra/SRR390728/SRR390728';
-const LOCAL_NODE_SPEED_SAMPLE_BYTES = 16 * 1024 * 1024;
-const LOCAL_NODE_TEST_TIMEOUT_MS = 20000;
-const LOCAL_NODE_TIER1_MBPS = 6.0;
-const LOCAL_NODE_TIER2_MBPS = 2.0;
-const LOCAL_NODE_MIN_POOL_SIZE = 6;
-const LOCAL_NODE_TEST_CONCURRENCY = 5;
-const LOCAL_NODE_BENCH_BASE_PORT = 43310;
-const ACCOUNT_AIRPORTS = { 1: '一分机场', 2: '一分机场', 3: '一元机场', 4: '一元机场', 5: '一元机场', 6: 'iKuuu' };
 let currentAxelProcess = null;
 const activeAxelProcesses = new Map();
 const activeNativeTransfers = new Map();
-const { startNativeDownload, acknowledgeNativeDownload, nativeReceiptKey } = require('./src/main/native-download');
+const { startNativeDownload } = require('./src/main/native-download');
 const activeIntegrityChecks = new Map();
 const pausedAxelFiles = new Set(); // 用户手动暂停的 fileIndex:kill 进程但保留 axel 断点(.st),进程退出不自动重试,状态回传 paused
+const { fileLimit, createFileSlots } = require('./src/main/file-slots');
+const downloadSlots = createFileSlots();
+const activeBatchCancels = new Set();
+const ownedTransferIds = new Set();
+const transferStatusSenders = new Map();
+let nextHeadlessTransferId = -1;
+ipcMain.on('cancel-all-downloads-signal', event => {
+  // Electron send cannot await/return rejection to its sender. Catch the whole
+  // asynchronous owner check as well as cancellation, without trusting payloads.
+  void (async () => {
+    const authorization = await captureControlAuthorization(event);
+    assertControlAuthorization(authorization);
+    const batches = [...activeBatchCancels];
+    await Promise.all(batches.map(cancel => cancel()));
+    assertControlAuthorization(authorization);
+  })().catch(() => { /* denied/stale send has no renderer-facing response */ });
+});
+const pendingSourceFiles = new Set(); // Original pool tasks waiting for a source lease.
 const cancelledFiles = new Set();  // 用户手动取消的 fileIndex:立即中止重试与 Node 保底,状态回传 cancelled
 
 function killProcess(proc) {
@@ -299,13 +282,52 @@ function ensureExecutable(filePath) {
 
 const TRANSFERS_FILE = path.join(app.getPath('userData'), 'transfers.json');
 const transfersStore = require('./src/main/transfers-store').createTransfersStore(TRANSFERS_FILE);
+const transferLiveView = !isElectron ? require('./src/main/transfer-live-view').createTransferLiveView() : null;
+let desktopTransferOwnership = null; // One-way host ownership; dispose never unlocks active history.
 
 function getTransfersData() {
-  return transfersStore.read();
+  const history = transfersStore.read();
+  return transferLiveView ? transferLiveView.merge(history) : history;
 }
 
 function saveTransfersData(data) {
-  return transfersStore.save(data);
+  const current = transfersStore.read();
+  data = require('./src/main/transfer-evidence-policy').projectClientTransferHistory(data, current, transferLiveView ? transferLiveView.merge(current) : current);
+  if (!transferLiveView) {
+    if (!desktopTransferOwnership) return transfersStore.saveClient(data);
+    const projection = desktopTransferOwnership.projectClient(data, current);
+    return transfersStore.saveClient(projection.data, projection.options);
+  }
+  const next = { ...current };
+  for (const field of ['completed', 'failed', 'active', 'extraction']) {
+    if (Object.prototype.hasOwnProperty.call(data, field)) {
+      if (!Array.isArray(data[field])) throw new Error('Invalid transfer history: ' + field);
+      next[field] = data[field].map(item => {
+        if (!item || typeof item !== 'object') return item;
+        const trusted = [...current.active, ...current.completed, ...current.failed].find(row => row.liveToken && row.liveToken === item.liveToken && row.url === item.url && row.targetDir === item.targetDir);
+        if (Object.hasOwn(item, 'predecessorTokens') && JSON.stringify(item.predecessorTokens) !== JSON.stringify(trusted?.predecessorTokens)) throw new Error('Invalid predecessor proof');
+        const { predecessorTokens, ...clean } = item;
+        return { ...clean, ...(trusted?.predecessorTokens ? { predecessorTokens: trusted.predecessorTokens } : {}) };
+      });
+    }
+  }
+  const successors = [...current.active, ...current.completed, ...current.failed];
+  next.active = (next.active || []).filter(item => !successors.some(row => row.liveToken !== item.liveToken && row.url === item.url && row.targetDir === item.targetDir && row.predecessorTokens?.includes(item.liveToken)));
+  const removals = data.removeTerminals || [];
+  if (!Array.isArray(removals)) throw new Error('Invalid terminal acknowledgements');
+  const visible = transferLiveView.merge(current);
+  const matches = (a, b) => a && b && a.originalIndex === b.originalIndex && a.url === b.url && a.targetDir === b.targetDir && a.liveToken === b.liveToken && a.status === b.status;
+  if (removals.length && (data.expectedRevision === undefined || data.expectedRevision !== (current.revision || null))) {
+    throw Object.assign(new Error('传输记录已更新，请重新读取后再清除'), { code: 'TRANSFER_HISTORY_CONFLICT' });
+  }
+  for (const ack of removals) {
+    if (!ack?.liveToken || ![...visible.completed, ...visible.failed].some(item => matches(ack, item))) throw new Error('Invalid terminal acknowledgement');
+  }
+  const merged = transferLiveView.merge(next, removals.map(item => item.liveToken));
+  for (const field of ['completed', 'failed', 'active']) merged[field] = merged[field].filter(item => !removals.some(ack => matches(ack, item)));
+  const saved = transfersStore.saveClient(merged, { expectedRevision: data.expectedRevision });
+  for (const ack of removals) transferLiveView.forgetTerminal(ack);
+  return saved;
 }
 
 ipcMain.handle('get-transfers-history', () => {
@@ -328,33 +350,10 @@ const BIN_DIR = ((app.isPackaged || process.env.BIODL_HEADLESS === '1') && proce
   ? path.join(process.resourcesPath, 'bin')
   : path.join(__dirname, 'bin');
 
-// 获取 clash 配置存储的工作空间
-const CLASH_WORK_DIR = path.join(app.getPath('userData'), 'clash');
-if (!fs.existsSync(CLASH_WORK_DIR)) {
-  fs.mkdirSync(CLASH_WORK_DIR, { recursive: true });
-}
-
 // 获取用户空间中用于存放二进制可执行文件的目录（避免在 Windows Temp 临时目录下由于权限/杀毒软件拦截导致无法执行）
 const USER_BIN_DIR = path.join(app.getPath('userData'), 'bin');
 if (!fs.existsSync(USER_BIN_DIR)) {
   fs.mkdirSync(USER_BIN_DIR, { recursive: true });
-}
-
-// 拷贝 Country.mmdb 和 GeoSite.dat 依赖到工作空间
-function ensureClashDataFiles() {
-  const mmdbSrc = path.join(BIN_DIR, 'Country.mmdb');
-  const mmdbDest = path.join(CLASH_WORK_DIR, 'Country.mmdb');
-  const datSrc = path.join(BIN_DIR, 'GeoSite.dat');
-  const datDest = path.join(CLASH_WORK_DIR, 'GeoSite.dat');
-
-  if (fs.existsSync(mmdbSrc) && (!fs.existsSync(mmdbDest) || fs.statSync(mmdbSrc).size !== fs.statSync(mmdbDest).size)) {
-    fs.copyFileSync(mmdbSrc, mmdbDest);
-    console.log('Copied Country.mmdb to user space');
-  }
-  if (fs.existsSync(datSrc) && (!fs.existsSync(datDest) || fs.statSync(datSrc).size !== fs.statSync(datDest).size)) {
-    fs.copyFileSync(datSrc, datDest);
-    console.log('Copied GeoSite.dat to user space');
-  }
 }
 
 // 拷贝加速器及多线程二进制可执行文件到用户空间以保障执行权限
@@ -367,23 +366,17 @@ function ensureBinaries() {
     // Keep the portable arm64 engine inside the signed patch so hot updates also repair old installs.
     const portableAxel = path.join(__dirname, 'src', 'bin', 'darwin', 'axel');
     filesToCopy.push(
-      { src: arch === 'arm64' && fs.existsSync(portableAxel) ? portableAxel : path.join(BIN_DIR, 'darwin', 'axel'), dest: 'axel', fromAsar: true },
-      { src: path.join(BIN_DIR, 'darwin', 'mihomo_aarch64'), dest: 'mihomo_aarch64' },
-      { src: path.join(BIN_DIR, 'darwin', 'mihomo_x86_64'), dest: 'mihomo_x86_64' }
+      { src: arch === 'arm64' && fs.existsSync(portableAxel) ? portableAxel : path.join(BIN_DIR, 'darwin', 'axel'), dest: 'axel', fromAsar: true }
     );
   } else if (platform === 'win32') {
     filesToCopy.push(
       { src: path.join(BIN_DIR, 'win32', 'axel.exe'), dest: 'axel.exe' },
-      { src: path.join(BIN_DIR, 'win32', 'mihomo_windows_x86_64.exe'), dest: 'mihomo_windows_x86_64.exe' },
       { src: path.join(BIN_DIR, 'win32', 'msys-2.0.dll'), dest: 'msys-2.0.dll' },
       { src: path.join(BIN_DIR, 'win32', 'msys-crypto-3.dll'), dest: 'msys-crypto-3.dll' },
       { src: path.join(BIN_DIR, 'win32', 'msys-ssl-3.dll'), dest: 'msys-ssl-3.dll' }
     );
   } else if (platform === 'linux') {
     filesToCopy.push(
-      arch === 'arm64'
-        ? { src: path.join(BIN_DIR, 'linux', 'mihomo_linux_arm64'), dest: 'mihomo_linux_arm64' }
-        : { src: path.join(BIN_DIR, 'linux', 'mihomo_linux_amd64'), dest: 'mihomo_linux_amd64' },
       { src: path.join(BIN_DIR, 'linux', 'axel'), dest: 'axel' }
     );
   }
@@ -424,23 +417,6 @@ function ensureBinaries() {
   }
 }
 
-// 获取 Clash 执行路径
-function getClashBinaryPath() {
-  const platform = os.platform();
-  const arch = os.arch();
-  
-  if (platform === 'darwin') {
-    return arch === 'arm64' 
-      ? path.join(USER_BIN_DIR, 'mihomo_aarch64')
-      : path.join(USER_BIN_DIR, 'mihomo_x86_64');
-  } else if (platform === 'win32') {
-    return path.join(USER_BIN_DIR, 'mihomo_windows_x86_64.exe');
-  } else if (platform === 'linux') {
-    return path.join(USER_BIN_DIR, arch === 'arm64' ? 'mihomo_linux_arm64' : 'mihomo_linux_amd64');
-  }
-  throw new Error('不支持的操作系统平台: ' + platform);
-}
-
 function systemBinaryPath(binName) {
   const command = process.platform === 'win32' ? 'where.exe' : 'which';
   const result = spawnSync(command, [binName], { encoding: 'utf8', timeout: 3000, windowsHide: true });
@@ -475,7 +451,7 @@ function probeToolVersion(binary, env) {
 }
 function toolCandidateWorks(toolId, candidate) {
   if (!candidate.path || !fs.existsSync(candidate.path)) return false;
-  const env = toolId === 'aria2' ? ariaEnvironment(candidate.path) : { ...process.env };
+  const env = toolId === 'aria2' ? ariaEnvironment(candidate.path, directEnvironment()) : directEnvironment();
   if (toolId === 'aria2' && process.platform === 'linux' && candidate.source === 'bundled') {
     env.LD_LIBRARY_PATH = [path.join(path.dirname(candidate.path), 'lib'), env.LD_LIBRARY_PATH].filter(Boolean).join(':');
   }
@@ -501,9 +477,9 @@ function getAxelBinaryPath() {
 }
 
 // ==========================================
-// 【按需轻量插件管理器 (Plugin Manager)】
-// 不将大体积第三方工具打包入基础 asar/安装包,零增加主程序体积。
-// 当用户触发 FTP/SFTP 等协议时,按需自动拉取轻量单文件二进制插件。
+// 【本地下载工具定位】
+// Lite 使用内置或用户已配置的本地工具；此路径不联网安装插件。
+// aria2 缺失时明确报错，不在传输期间自动拉取或静默切换协议引擎。
 // ==========================================
 const PLUGIN_DIR = path.join(app.getPath('userData'), 'plugins');
 if (!fs.existsSync(PLUGIN_DIR)) {
@@ -570,16 +546,24 @@ function getSettings() {
       settings = {};
     }
   }
+  delete settings.stableMode;
   settings = migrateEngineSettings(settings);
+  settings.maxConcurrent = fileLimit(settings.maxConcurrent);
+  settings.cncbRecoveryEnabled = settings.cncbRecoveryEnabled !== false;
+  settings.cncbRecoveryConnections = Number.isInteger(settings.cncbRecoveryConnections) ? Math.max(2, Math.min(16, settings.cncbRecoveryConnections)) : 2;
   if (!settings.defaultDir) settings.suggestedDefaultDir = resolveDefaultDownloadDir();
   return settings;
 }
 
 function saveSettings(settings) {
   const current = getSettings();
+  if (settings.cncbRecoveryEnabled !== undefined && typeof settings.cncbRecoveryEnabled !== 'boolean') throw new Error('CNCB recovery enabled 必须为布尔值');
+  if (settings.cncbRecoveryConnections !== undefined && (!Number.isInteger(settings.cncbRecoveryConnections) || settings.cncbRecoveryConnections < 2 || settings.cncbRecoveryConnections > 16)) throw new Error('CNCB 恢复连接数必须为 2–16');
   const updated = { ...current, ...settings };
+  delete updated.stableMode;
   delete updated.suggestedDefaultDir;
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(storeEngineSettings(updated), null, 2), 'utf8');
+  if (settings.maxConcurrent !== undefined || settings.stagingEnabled !== undefined) downloadSlots.setLimit(updated.stagingEnabled ? 1 : updated.maxConcurrent);
   return updated;
 }
 
@@ -596,32 +580,27 @@ function createWindow() {
     height: 700,
     minWidth: 800,
     minHeight: 600,
-    title: '生信数据多线程加速下载器',
+    title: 'BioDownloader Lite',
     icon: iconFile,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: true,
-      // 2.0.0 引导式提取:允许渲染进程内嵌 <webview> 内置浏览器(独立分区会话)
-      webviewTag: true
+      backgroundThrottling: true
     },
     frame: true,
     show: false,
     backgroundColor: '#0f172a'
   });
 
-  mainWindow.loadFile('index.html');
-  hotUpdater.acknowledge(process.env.BIODL_UPDATE_RECEIPT, app.getVersion(), path.join(process.resourcesPath, 'app.asar'));
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-    if (process.env.BIODL_UPDATE_FAILURE) {
-      const reason = process.env.BIODL_UPDATE_FAILURE; delete process.env.BIODL_UPDATE_FAILURE;
-      dialog.showErrorBox('更新未完成，已恢复原版本', reason + '\n请重试或使用完整安装包更新。');
-    }
+  // Register before loadFile can run renderer startup IPC. Keep one private
+  // session across macOS close/reopen; owner policy always reads the current window.
+  if (!installedLiteIdentity) require('./src/main/lite-production-host').installLiteProductionHost({
+    app, isElectron, getMainWindow: () => mainWindow,
+    indexPath: path.join(__dirname, 'index.html'), installRuntime: installLiteIdentityRuntime
   });
-
-
+  mainWindow.loadFile(path.join(__dirname, 'index.html'));
+  mainWindow.once('ready-to-show', () => mainWindow.show());
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -631,42 +610,7 @@ function createWindow() {
 app.whenReady().then(() => {
   if (!isElectron) return; // 无头模式下不创建原生窗口，由 Web Server / CLI 调度
   ensureBinaries();
-  ensureClashDataFiles();
   createWindow();
-  const remoteFile = path.join(app.getPath('userData'), 'desktop-control-state.json');
-  let remoteState;
-  try { remoteState = JSON.parse(fs.readFileSync(remoteFile,'utf8')); } catch (_) { remoteState = { id: require('crypto').randomUUID(), seen: [] }; }
-  const saveRemote = () => fs.writeFileSync(remoteFile, JSON.stringify(remoteState), { mode: 0o600 });
-  saveRemote();
-  let pollingDesktop = false, remoteNextPoll = 0, remoteFailures = 0;
-  const remoteTimer = setInterval(async () => {
-    if (pollingDesktop || Date.now()<remoteNextPoll || !getSettings().desktopRemoteEnabled || !mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isLoading()) return;
-    const token = getSettings().token;if (!token) return;
-    pollingDesktop = true;
-    try {
-      const snapshot = await mainWindow.webContents.executeJavaScript('desktopCommandStatus()');
-      if (!snapshot) return;
-      if (remoteState.lastError) snapshot.remoteCommandError=remoteState.lastError;
-      snapshot.active = snapshot.active.slice(0,50);
-      if (snapshot.submission?.accession) snapshot.submission.accession = snapshot.submission.accession.slice(0,1000);
-      const response = await axios.post(`${BACKEND_BASE_URL}/api/desktop-control/${remoteState.id}/heartbeat`, { name: os.hostname(), snapshot, ack: remoteState.ack }, { headers: { Authorization: 'Bearer ' + token }, proxy: false, timeout: 8000 });
-      remoteFailures=0;
-      const command = response.data?.command;
-      if (command?.id && !remoteState.seen.includes(command.id)) {
-        if (snapshot.busy) return; // keep queued command for a later heartbeat
-        // Persist claim before dispatch: reconnect cannot create a duplicate task.
-        // Crash at this boundary is reported as claimed, never silently replayed.
-        remoteState.seen = [...remoteState.seen.slice(-99),command.id];remoteState.ack={id:command.id};saveRemote();
-        try { await mainWindow.webContents.executeJavaScript(`acceptDesktopCommand(${JSON.stringify(command)})`); }
-        catch(error) { remoteState.lastError={id:command.id,message:error.message};saveRemote(); }
-      } else if (command?.id) { remoteState.ack={id:command.id};saveRemote(); }
-    } catch (error) {
-      remoteNextPoll=Date.now()+Math.min(120000,10000*2**Math.min(4,remoteFailures++));
-      console.warn('网页设备控制暂不可用:', error.message);
-    }
-    finally { pollingDesktop = false; }
-  }, 10000);
-  app.once('will-quit', () => clearInterval(remoteTimer));
   const desktopCommand = require('./src/main/desktop-command');
   desktopCommand.startDesktopCommand({ directory: app.getPath('userData'),
     submit: payload => {
@@ -678,8 +622,7 @@ app.whenReady().then(() => {
       return mainWindow.webContents.executeJavaScript('desktopCommandStatus()');
     }
   }).then(bridge => app.once('will-quit', () => bridge.close())).catch(error => console.error('CLI桌面桥接未启动:', error.message));
-  setupExtractionBrowser(); // 2.0.0 引导式提取:初始化内置浏览器分区会话/下载拦截/资源嗅探
-  buildAppMenu();           // 应用菜单:File 含「添加链接 / 打开引导式提取」
+  buildAppMenu();           // 保留添加链接与标准编辑菜单
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -687,7 +630,6 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  stopClash();
   killAllAxelProcesses();
   if (process.platform !== 'darwin') {
     app.quit();
@@ -695,658 +637,11 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => {
-  stopClash();
+  try { installedLiteIdentity?.dispose(); }
+  catch (_) { console.error('身份运行时退出清理失败'); }
   killAllAxelProcesses();
 });
 
-// ==========================================
-// 【Clash 运行控制模块与端口占用检测】
-// ==========================================
-const net = require('net');
-
-function killExistingClashProcesses() {
-  return new Promise((resolve) => {
-    if (process.platform === 'win32') {
-      exec('taskkill /F /IM mihomo_windows_x86_64.exe', () => {
-        resolve();
-      });
-    } else {
-      exec('killall -9 mihomo_aarch64 mihomo_x86_64 mihomo_linux_amd64 mihomo 2>/dev/null', () => {
-        resolve();
-      });
-    }
-  });
-}
-
-function checkPortBusy(port) {
-  return new Promise((resolve) => {
-    const server = net.createServer()
-      .once('error', (err) => {
-        if (err.code === 'EADDRINUSE') {
-          resolve(true);
-        } else {
-          resolve(false);
-        }
-      })
-      .once('listening', () => {
-        server.close();
-        resolve(false);
-      })
-      .listen(port, '127.0.0.1');
-  });
-}
-
-function waitForPortReady(port, host = '127.0.0.1', timeoutMs = 4000) {
-  const start = Date.now();
-  return new Promise((resolve, reject) => {
-    const tryConnect = () => {
-      if (Date.now() - start > timeoutMs) {
-        return reject(new Error(`加速核心端口 ${port} 启动超时，可能被安全软件拦截或端口冲突`));
-      }
-      const sock = new net.Socket();
-      sock.setTimeout(400);
-      sock.once('connect', () => {
-        sock.destroy();
-        resolve();
-      });
-      sock.once('error', () => {
-        sock.destroy();
-        setTimeout(tryConnect, 100);
-      });
-      sock.once('timeout', () => {
-        sock.destroy();
-        setTimeout(tryConnect, 100);
-      });
-      sock.connect(port, host);
-    };
-    tryConnect();
-  });
-}
-
-// 【2.0.3 诊断】加速器日志:写入 LOG_DIR(即 设置→诊断日志 可查看/上传),便于回溯
-const CLASH_LOG_FILE = path.join(LOG_DIR, 'clash.log');
-function writeClashLog(msg) {
-  try {
-    const line = `[${new Date().toISOString()}] ${msg}\n`;
-    fs.appendFileSync(CLASH_LOG_FILE, line, 'utf8');
-    console.log(msg);
-  } catch (e) {}
-}
-function hasRepeatedRouteGain(single, repeatedSingle, combined, repeatedCombined) {
-  const values = [single, repeatedSingle, combined, repeatedCombined];
-  return values.every(n => Number.isFinite(n) && n > 0)
-    && Math.min(combined, repeatedCombined) > Math.max(single, repeatedSingle) * 1.2;
-}
-
-function getLocalNodePhysicalKey(name) {
-  const value = String(name || '');
-  const match = value.match(/\[账号(\d+)\]\s*$/);
-  const airport = ACCOUNT_AIRPORTS[Number(match?.[1])] || `账号${match?.[1] || 0}`;
-  return `${airport}@@${value.replace(/\s*\[账号\d+\]\s*$/, '').trim()}`;
-}
-
-function emitClashValidationProgress(sender, data) {
-  if (sender && !sender.isDestroyed?.()) sender.send('clash-validation-progress', data);
-}
-
-async function reloadClashConfig(configPath) {
-  // Mihomo's config API accepts JSON with a YAML payload, not a raw YAML body.
-  const body = fs.readFileSync(configPath, 'utf8');
-  const bodyRes = await axios.put(`${CLASH_CONTROL_URL}/configs?force=true`, { payload: body }, {
-    proxy: false,
-    timeout: 8000,
-    maxBodyLength: Infinity,
-    maxContentLength: Infinity,
-    validateStatus: () => true
-  });
-  if (bodyRes.status < 400) return;
-  writeClashLog(`[reloadClashConfig] body reload HTTP ${bodyRes.status}, fallback to path`);
-  const pathRes = await axios.put(`${CLASH_CONTROL_URL}/configs?force=true`, { path: configPath }, {
-    proxy: false,
-    timeout: 8000,
-    validateStatus: () => true
-  });
-  if (pathRes.status >= 400) {
-    const detail = typeof pathRes.data === 'string' ? pathRes.data.slice(0, 120) : `body=${bodyRes.status}`;
-    throw new Error(`配置重载失败(HTTP ${pathRes.status})：${detail}`);
-  }
-}
-
-async function findFreeLocalPorts(count, startPort = 43310) {
-  const ports = [];
-  let candidate = startPort;
-  while (ports.length < count && candidate < 45000) {
-    const busy = await checkPortBusy(candidate);
-    if (!busy) ports.push(candidate);
-    candidate++;
-  }
-  if (ports.length < count) throw new Error('无法分配本地并发测速端口');
-  return ports;
-}
-
-async function measureProxyThroughputMbps(proxyPort, testUrl, sampleBytes, timeoutMs) {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const controller = new AbortController();
-    let response;
-    let shouldRetry = false;
-    let firstByteAt = 0;
-    let lastChunkAt = 0;
-    let received = 0;
-    const reqStarted = Date.now();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      response = await axios({
-        url: testUrl,
-        method: 'GET',
-        responseType: 'stream',
-        proxy: { protocol: 'http', host: '127.0.0.1', port: proxyPort },
-        signal: controller.signal,
-        timeout: timeoutMs,
-        decompress: false,
-        validateStatus: () => true,
-        headers: { Range: `bytes=0-${sampleBytes - 1}`, 'Accept-Encoding': 'identity' }
-      });
-      if (response.status !== 206) {
-        response.data?.destroy();
-        shouldRetry = response.status === 429 || response.status >= 502;
-      } else {
-        for await (const chunk of response.data) {
-          const t = Date.now();
-          if (!firstByteAt) firstByteAt = t;
-          lastChunkAt = t;
-          received += chunk.length;
-          if (received >= sampleBytes) break;
-        }
-      }
-    } catch (err) {
-      // 若在采样时间窗口到点前已经收到了真实 HTTPS 生信数据(>=64 KiB)，按已收字节算真实吞吐，不因超时中断归零！
-      const code = err?.code || '';
-      if (received < 65536) {
-        shouldRetry = code !== 'EPROTO' && code !== 'ERR_CANCELED';
-      }
-    } finally {
-      clearTimeout(timer);
-      try { response?.data?.destroy(); } catch (_) {}
-    }
-
-    if (received >= 65536 && response?.status === 206) {
-      const endAt = lastChunkAt || Date.now();
-      const bodyElapsedSec = firstByteAt > 0 ? (endAt - firstByteAt) / 1000 : 0;
-      const totalElapsedSec = Math.max(0.12, (endAt - reqStarted) / 1000);
-      // Include connection costs consistently; never switch between body-only
-      // and end-to-end denominators based on an arbitrary 80 ms boundary.
-      return Number(((received * 8) / 1e6 / Math.max(totalElapsedSec, bodyElapsedSec)).toFixed(2));
-    }
-    if (!shouldRetry) break;
-  }
-  return 0;
-}
-
-async function validateLocalClashNodes(configPath, sender) {
-  const originalYaml = fs.readFileSync(configPath, 'utf8');
-  const config = yaml.load(originalYaml) || {};
-  const groups = Array.isArray(config['proxy-groups']) ? config['proxy-groups'] : [];
-  const downloadPool = groups.find(group => group?.name === '⚡ 多账号并发下载池');
-  const candidateNames = [...new Set((downloadPool?.proxies || []).filter(Boolean))];
-  if (!candidateNames.length) {
-    writeClashLog('[local-validation] skip: download pool missing or empty');
-    emitClashValidationProgress(sender, { completed: 0, total: 0, passed: 0, done: true });
-    return currentRealNodeCount;
-  }
-
-  const physicalGroups = new Map();
-  candidateNames.forEach(name => {
-    const key = getLocalNodePhysicalKey(name);
-    if (!physicalGroups.has(key)) physicalGroups.set(key, []);
-    physicalGroups.get(key).push(name);
-  });
-
-  const entries = [...physicalGroups.values()];
-  const tier1Mbps = typeof LOCAL_NODE_TIER1_MBPS === 'number' ? LOCAL_NODE_TIER1_MBPS : 6.0;
-  const tier2Mbps = typeof LOCAL_NODE_TIER2_MBPS === 'number' ? LOCAL_NODE_TIER2_MBPS : 2.0;
-  const minPoolSize = typeof LOCAL_NODE_MIN_POOL_SIZE === 'number' ? LOCAL_NODE_MIN_POOL_SIZE : 6;
-  const testUrl = typeof LOCAL_NODE_SPEED_TEST_URL === 'string' ? LOCAL_NODE_SPEED_TEST_URL : 'https://sra-pub-run-odp.s3.amazonaws.com/sra/SRR390728/SRR390728';
-  const sampleBytes = typeof LOCAL_NODE_SPEED_SAMPLE_BYTES === 'number' ? LOCAL_NODE_SPEED_SAMPLE_BYTES : 1024 * 1024;
-  const basePort = typeof LOCAL_NODE_BENCH_BASE_PORT === 'number' ? LOCAL_NODE_BENCH_BASE_PORT : 43310;
-
-  let completed = 0;
-  let fastCountSoFar = 0;
-  const measuredGroups = [];
-  emitClashValidationProgress(sender, { completed, total: entries.length, passed: 0 });
-
-  // Every physical candidate receives a real HTTPS sample; no HTTP-only gate.
-  const benchTargets = entries;
-  completed = 0;
-
-  const workerCount = Math.min(typeof LOCAL_NODE_TEST_CONCURRENCY === 'number' ? LOCAL_NODE_TEST_CONCURRENCY : 4, benchTargets.length);
-  const benchPorts = await findFreeLocalPorts(workerCount, basePort);
-  const allRepNames = benchTargets.map(g => g[0]);
-  const benchConfig = yaml.load(originalYaml) || {};
-  benchConfig['proxy-groups'] = Array.isArray(benchConfig['proxy-groups']) ? benchConfig['proxy-groups'] : [];
-  benchConfig.listeners = Array.isArray(benchConfig.listeners) ? benchConfig.listeners.filter(l => !String(l?.name || '').startsWith('__biodl_bench_')) : [];
-  for (let w = 0; w < workerCount; w++) {
-    const groupName = `__BIODL_BENCH_${w}`;
-    benchConfig['proxy-groups'].push({ name: groupName, type: 'select', proxies: allRepNames });
-    benchConfig.listeners.push({ name: `__biodl_bench_${w}`, type: 'mixed', port: benchPorts[w], listen: '127.0.0.1', proxy: groupName });
-  }
-  fs.writeFileSync(configPath, yaml.dump(benchConfig, { lineWidth: -1, noRefs: true }), 'utf8');
-  try {
-    await reloadClashConfig(configPath);
-  } catch (benchReloadErr) {
-    writeClashLog('[local-validation] bench listener reload failed, restoring cloud config: ' + benchReloadErr.message);
-    fs.writeFileSync(configPath, originalYaml, 'utf8');
-    try { await reloadClashConfig(configPath); } catch (_) {}
-    currentNodeTier = 3;
-    currentRealNodeCount = candidateNames.length;
-    emitClashValidationProgress(sender, { completed: entries.length, total: entries.length, passed: candidateNames.length, tier: 3, done: true });
-    return currentRealNodeCount;
-  }
-
-  let cursor = 0;
-  const workers = Array.from({ length: workerCount }, async (_, w) => {
-    const groupName = `__BIODL_BENCH_${w}`;
-    const proxyPort = benchPorts[w];
-    while (cursor < benchTargets.length) {
-      const groupNames = benchTargets[cursor++];
-      const representative = groupNames[0];
-      let mbps = 0;
-      try {
-        await axios.put(`${CLASH_CONTROL_URL}/proxies/${encodeURIComponent(groupName)}`, { name: representative }, {
-          proxy: false,
-          timeout: 3000
-        });
-        mbps = await measureProxyThroughputMbps(proxyPort, testUrl, Math.min(sampleBytes, 4 * 1024 * 1024), 6000);
-      } catch (_) {}
-      if (mbps > 0) {
-        measuredGroups.push({ mbps, groupNames, representative });
-        if (mbps >= tier1Mbps) fastCountSoFar += groupNames.length;
-      }
-      completed++;
-      emitClashValidationProgress(sender, { completed, total: entries.length, passed: fastCountSoFar });
-    }
-  });
-  await Promise.all(workers);
-
-  // Refine up to five leaders/near-threshold routes without repeating every slow
-  // candidate. Two lower-contention workers, conservative mean across both rounds.
-  measuredGroups.sort((a, b) => b.mbps - a.mbps);
-  const finalists = measuredGroups.slice(0, 5);
-  let finalCursor = 0;
-  await Promise.all(Array.from({ length: Math.min(2, workerCount, finalists.length) }, async (_, w) => {
-    while (finalCursor < finalists.length) {
-      const item = finalists[finalCursor++];
-      await axios.put(`${CLASH_CONTROL_URL}/proxies/${encodeURIComponent(`__BIODL_BENCH_${w}`)}`, { name: item.representative }, { proxy: false, timeout: 3000 });
-      const speed = await measureProxyThroughputMbps(benchPorts[w], testUrl, sampleBytes, 12000);
-      item.firstMbps = item.mbps;
-      item.mbps = Number(((item.mbps + speed) / 2).toFixed(2));
-      item.refined = true;
-      if (!speed) item.mbps = 0;
-    }
-  }));
-  for (let i = measuredGroups.length - 1; i >= 0; i--) if (!measuredGroups[i].mbps) measuredGroups.splice(i, 1);
-
-  // 按真实 HTTPS 下载速度从高到低排序（EPROTO / 断流 / 死节点 mbps=0 已被天然淘汰）
-  measuredGroups.sort((a, b) => b.mbps - a.mbps);
-  const tier1Groups = measuredGroups.filter(item => item.mbps >= tier1Mbps);
-  const tier2Groups = measuredGroups.filter(item => item.mbps >= tier2Mbps);
-  const countAliases = list => list.reduce((sum, item) => sum + item.groupNames.length, 0);
-  const targetTier1Min = Math.min(candidateNames.length, minPoolSize);
-  const targetTier2Min = Math.min(candidateNames.length, 4);
-
-  let selectedGroups = [];
-  let selectedTier = 1;
-  const passedNames = new Set();
-
-  if (countAliases(tier1Groups) >= targetTier1Min || (tier1Groups.length > 0 && tier1Groups.length === measuredGroups.length && countAliases(tier1Groups) >= 2)) {
-    selectedGroups = tier1Groups;
-    selectedTier = 1;
-    selectedGroups.forEach(item => item.groupNames.forEach(name => passedNames.add(name)));
-  } else if (countAliases(tier2Groups) >= targetTier2Min || (tier2Groups.length > tier1Groups.length && countAliases(tier2Groups) >= 2)) {
-    selectedGroups = tier2Groups;
-    selectedTier = 2;
-    selectedGroups.forEach(item => item.groupNames.forEach(name => passedNames.add(name)));
-  } else if (measuredGroups.length > 0) {
-    // 三级节点：只要真实 HTTPS 生信下载测通(>0 Mbps)，哪怕速度较慢也全部保留使用，剔除 EPROTO 坏节点
-    selectedGroups = measuredGroups;
-    selectedTier = 3;
-    selectedGroups.forEach(item => item.groupNames.forEach(name => passedNames.add(name)));
-  } else {
-    fs.writeFileSync(configPath, originalYaml, 'utf8');
-    await reloadClashConfig(configPath);
-    currentNodeTier = null;
-    currentRealNodeCount = 0;
-    emitClashValidationProgress(sender, { completed, total: entries.length, passed: 0, done: true });
-    throw new Error('本地 HTTPS 下载测速未找到可用节点；请检查网络或 TUN 代理冲突后重试');
-  }
-
-  // 基于干净的原始配置回写筛选结果（自动清除所有临时 __BIODL_BENCH 监听端口与组）
-  // Ordered, throughput-ranked failover: all connections prefer the fastest
-  // physical route. Slower candidates remain backups, never equal round-robin peers.
-  downloadPool.type = 'fallback';
-  delete downloadPool.strategy;
-  downloadPool.proxies = selectedGroups.flatMap(item => item.groupNames);
-  downloadPool.url = testUrl;
-  downloadPool['expected-status'] = '200/299';
-  downloadPool.interval = 60;
-  downloadPool.lazy = true;
-  // A fast LAN can benefit from independent upstream quotas; a slower LAN can
-  // suffer from equal round-robin. Compare locally rather than assuming either.
-  const comparable = selectedGroups.filter(item => item.mbps >= selectedGroups[0].mbps * 0.65).slice(0, 3);
-  if (comparable.length > 1) {
-    const trial = yaml.load(originalYaml);
-    trial['proxy-groups'] = trial['proxy-groups'].concat([
-      { name: '__BIODL_SINGLE', type: 'select', proxies: [selectedGroups[0].representative] },
-      { name: '__BIODL_COMBINED', type: 'load-balance', strategy: 'round-robin', proxies: comparable.map(item => item.representative), url: 'https://www.gstatic.com/generate_204', interval: 60, lazy: true },
-      { name: '__BIODL_COMPARE', type: 'select', proxies: ['__BIODL_SINGLE', '__BIODL_COMBINED'] }
-    ]);
-    trial.listeners = [...(trial.listeners || []), { name: '__biodl_compare', type: 'mixed', listen: '127.0.0.1', port: benchPorts[0], proxy: '__BIODL_COMPARE' }];
-    fs.writeFileSync(configPath, yaml.dump(trial, { lineWidth: -1, noRefs: true }));
-    try {
-      await reloadClashConfig(configPath);
-      const aggregate = async name => {
-        await axios.put(`${CLASH_CONTROL_URL}/proxies/__BIODL_COMPARE`, { name }, { proxy: false, timeout: 3000 });
-        const started = Date.now();
-        const counts = await Promise.all(Array.from({ length: 4 }, async (_, i) => {
-          try {
-            const begin = i * 4194304;
-            const response = await axios({ url: testUrl, responseType: 'arraybuffer',
-              proxy: { protocol: 'http', host: '127.0.0.1', port: benchPorts[0] }, timeout: 6000,
-              maxContentLength: 4194304, headers: { Range: `bytes=${begin}-${begin + 4194303}`, 'Accept-Encoding': 'identity' } });
-            if (response.status !== 206 || !String(response.headers['content-range']).startsWith(`bytes ${begin}-${begin + 4194303}/`)) return 0;
-            return response.data.length === 4194304 ? response.data.length : 0;
-          } catch (_) { return 0; }
-        }));
-        return counts.every(count => count > 0) ? counts.reduce((sum, count) => sum + count, 0) * 8 / 1e6 / Math.max(0.001, (Date.now() - started) / 1000) : 0;
-      };
-      const single = await aggregate('__BIODL_SINGLE');
-      const combined = await aggregate('__BIODL_COMBINED');
-      const combinedAgain = combined > single * 1.2 ? await aggregate('__BIODL_COMBINED') : 0;
-      const singleAgain = combinedAgain ? await aggregate('__BIODL_SINGLE') : single;
-      if (hasRepeatedRouteGain(single, singleAgain, combined, combinedAgain)) {
-        const combinedName = 'BioDownloader 吞吐增益线路';
-        groups.push({ name: combinedName, type: 'load-balance', strategy: 'round-robin', proxies: comparable.map(item => item.representative), url: 'https://www.gstatic.com/generate_204', interval: 60, lazy: true });
-        downloadPool.proxies = [combinedName, ...downloadPool.proxies];
-        writeClashLog(`[route-mode] measured-aggregate single=${single}/${singleAgain} combined=${combined}/${combinedAgain}`);
-      } else writeClashLog(`[route-mode] fastest-first single=${single}/${singleAgain} combined=${combined}/${combinedAgain}`);
-    } catch (error) { writeClashLog('[route-mode] comparison unavailable; fastest-first: ' + error.message); }
-  }
-  groups.forEach(group => {
-    if (!Array.isArray(group?.proxies) || group === downloadPool) return;
-    const filtered = group.proxies.filter(name => !candidateNames.includes(name) || passedNames.has(name));
-    if (filtered.length > 0) group.proxies = filtered;
-  });
-  fs.writeFileSync(configPath, yaml.dump(config, { lineWidth: -1, noRefs: true }), 'utf8');
-  try {
-    await reloadClashConfig(configPath);
-  } catch (reloadErr) {
-    writeClashLog('[local-validation] reload failed, restoring original config: ' + reloadErr.message);
-    fs.writeFileSync(configPath, originalYaml, 'utf8');
-    try { await reloadClashConfig(configPath); } catch (_) {}
-    currentNodeTier = 3;
-    currentRealNodeCount = candidateNames.length;
-    emitClashValidationProgress(sender, { completed, total: entries.length, passed: candidateNames.length, tier: 3, done: true });
-    return currentRealNodeCount;
-  }
-  currentNodeTier = selectedTier;
-  currentRealNodeCount = passedNames.size;
-  const speedSummary = selectedGroups.slice(0, 5).map(g => `${g.representative}:${g.mbps}Mbps`).join(', ');
-  writeClashLog(`[local-validation] tier=${selectedTier}, ${selectedGroups.length}/${entries.length} physical nodes selected, ${passedNames.size}/${candidateNames.length} account nodes retained (${speedSummary})`);
-  emitClashValidationProgress(sender, { completed, total: entries.length, passed: passedNames.size, tier: selectedTier, done: true });
-  return currentRealNodeCount;
-}
-
-async function startClash(token, sender) {
-  writeClashLog(`[startClash] begin token=${token ? token.slice(0, 8) + '…' : '(空)'}`);
-  if (clashProcess) {
-    writeClashLog('[startClash] already running, return true');
-    return true;
-  }
-
-  // 1. 强制清理残留后台 Clash 进程，释放加速端口
-  await killExistingClashProcesses();
-  writeClashLog('[startClash] killed existing clash processes');
-
-  // 2. 检测 43289 端口是否被占用
-  const isPortBusy = await checkPortBusy(43289);
-  writeClashLog(`[startClash] port 43289 busy=${isPortBusy}`);
-  if (isPortBusy) {
-    const e = new Error('下载加速器启动失败：加速端口冲突，请关闭其他代理/加速器软件或重启电脑后重试。');
-    writeClashLog('[startClash] FAIL port busy');
-    throw e;
-  }
-
-  try {
-    writeClashLog('[startClash] fetching /speedup subscription...');
-    const subUrl = `${BACKEND_BASE_URL}/speedup?token=${token}`;
-    let response;
-    try {
-      response = await backendGet(subUrl, { timeout: 8000, retryAttempts: 3, validateStatus: () => true });
-    } catch (netErr) {
-      writeClashLog('[startClash] /speedup network error: ' + netErr.message);
-      throw new Error('下载加速器启动失败：无法连接订阅服务器（' + netErr.message + '），请检查网络。');
-    }
-    if (response.status >= 400) {
-      const body = typeof response.data === 'string' ? response.data.slice(0, 200) : '';
-      writeClashLog(`[startClash] /speedup HTTP ${response.status}: ${body}`);
-      // 把服务端明文(订阅过期/流量用尽/Token不存在)透传给界面,不再只显示 "Request failed"
-      const friendly = body.includes('Token 不存在') ? 'Token 不存在，请退出重新登录。'
-        : body.includes('流量已用完') ? '高速流量已用完，请到流量商店购买。'
-        : body.includes('已过期') ? '加速服务已过期，请到流量商店续费。'
-        : ('订阅服务器返回 ' + response.status);
-      throw new Error('下载加速器启动失败：' + friendly);
-    }
-    writeClashLog('[startClash] /speedup OK (' + String(response.data).length + ' bytes yaml)');
-    
-    // 动态修改 yaml 配置中的监听端口为 43289 (仅限根节点配置，避免破坏代理节点端口)
-    let yamlContent = response.data;
-    yamlContent = yamlContent.replace(/^mixed-port:\s*\d+/gm, 'mixed-port: 43289');
-    yamlContent = yamlContent.replace(/^port:\s*\d+/gm, 'port: 43289');
-    yamlContent = yamlContent.replace(/^socks-port:\s*\d+/gm, 'socks-port: 43290');
-
-    if (!yamlContent.includes('mixed-port: 43289') && !yamlContent.includes('port: 43289')) {
-      yamlContent = 'mixed-port: 43289\n' + yamlContent;
-    }
-
-    // 设置外部控制端口 43299 (用于连接优化和清除活跃连接)
-    yamlContent = yamlContent.replace(/^external-controller:\s*.*/gm, '');
-    yamlContent = 'external-controller: 127.0.0.1:43299\n' + yamlContent;
-
-    // 强制设置 log-level 为 warning，减少大量管道日志刷屏降低 CPU/发热
-    yamlContent = yamlContent.replace(/^log-level:\s*.*/gm, '');
-    yamlContent = 'log-level: warning\n' + yamlContent;
-
-    // 保持 load-balance 轮询负载均衡模式，发挥多节点多账号多线程并发加速能力
-    // 将 YAML 内所有 http://captive.apple.com 探针统一升级为 HTTPS 生信地址，杜绝部分节点只放行明文 HTTP 而拦截 HTTPS 导致的假存活
-    yamlContent = yamlContent.replace(/http:\/\/captive\.apple\.com\/hotspot-detect\.html/g, LOCAL_NODE_SPEED_TEST_URL);
-    yamlContent = yamlContent.replace(/max-failed-times:\s*\d+/g, 'max-failed-times: 1');
-    yamlContent = yamlContent.replace(/interval:\s*\d+/g, 'interval: 15');
-    // 健康检查超时 10s→3s + 开启 lazy:死/卡节点秒级懒摘除,不再被轮询喂给 axel(提升多线程下载速度)
-    yamlContent = yamlContent.replace(/timeout:\s*10000/g, 'timeout: 3000');
-    yamlContent = yamlContent.replace(/(type:\s*(?:load-balance|url-test|fallback))/g, '$1\n    lazy: true');
-
-    // 过滤上游订阅混入的「流量信息假节点」(如 剩余流量/套餐到期/距离下次/官网地址 等伪装成代理的文本节点)
-    // 它们会排到 proxies 列表最前,主策略组默认选中它们导致所有下载走假节点 → 502 Bad Gateway
-    yamlContent = stripFakeProxyNodes(yamlContent);
-
-    // 主策略组(select 手动组)改为 url-test 自动测速选优:
-    // 默认 select 会固定选中列表第一个节点,一旦该节点故障则所有下载 502;改为 url-test 后自动挑选延迟最低的健康节点,
-    // 配合已设置的 max-failed-times:1 / interval:15 / timeout:3000 快速剔除故障节点,保证下载始终走可用节点。
-    yamlContent = yamlContent.replace(/^(\s*- name: 一分机场\n)(\s*type:)\s*select/gm, '$1$2 url-test');
-
-    // 统计订阅配置中真实的节点数量
-    const proxyMatches = yamlContent.match(/^\s*-\s*(?:\{\s*)?name\s*:/gm);
-    if (proxyMatches && proxyMatches.length > 0) {
-      currentRealNodeCount = proxyMatches.length;
-    } else {
-      currentRealNodeCount = 80;
-    }
-    console.log(`[Clash] 成功解析云端真实节点数量: ${currentRealNodeCount}`);
-
-    // 保存 config.yaml 到用户工作空间
-    const configPath = path.join(CLASH_WORK_DIR, 'config.yaml');
-    fs.writeFileSync(configPath, yamlContent, 'utf8');
-
-    const binaryPath = getClashBinaryPath();
-    ensureExecutable(binaryPath);
-
-    console.log(`Spawning Clash from ${binaryPath} with config at ${CLASH_WORK_DIR}`);
-    writeClashLog('[startClash] spawning mihomo: ' + binaryPath);
-
-    let spawnError = null;
-    clashProcess = spawn(binaryPath, ['-d', CLASH_WORK_DIR]);
-
-    clashProcess.on('error', (err) => {
-      console.error('Clash spawn error:', err);
-      writeClashLog('[startClash] spawn error: ' + err.message);
-      spawnError = err;
-    });
-
-    clashProcess.stdout.on('data', (data) => {
-      console.log(`[Clash stdout] ${data}`);
-    });
-
-    clashProcess.stderr.on('data', (data) => {
-      console.error(`[Clash stderr] ${data}`);
-    });
-
-    clashProcess.on('close', (code) => {
-      console.log(`Clash process exited with code ${code}`);
-      writeClashLog(`[Clash] process exited code=${code}`);
-      clashProcess = null;
-    });
-
-    // 主动探测端口 43289 是否真正就绪，并严格监听进程退出事件
-    await new Promise((resolve, reject) => {
-      let settled = false;
-      const onProcClose = (code) => {
-        if (!settled) {
-          settled = true;
-          reject(new Error(`加速核心异常退出(退出码 ${code})，可能被杀毒软件拦截或配置异常`));
-        }
-      };
-      clashProcess.once('close', onProcClose);
-      clashProcess.once('error', (err) => {
-        if (!settled) {
-          settled = true;
-          reject(err);
-        }
-      });
-
-      waitForPortReady(43289, '127.0.0.1', 4000)
-        .then(() => {
-          if (!settled) {
-            settled = true;
-            clashProcess.removeListener('close', onProcClose);
-            resolve();
-          }
-        })
-        .catch((err) => {
-          if (!settled) {
-            settled = true;
-            reject(err);
-          }
-        });
-    });
-    await validateLocalClashNodes(configPath, sender);
-    try { await axios.delete(`${CLASH_CONTROL_URL}/connections`, { timeout: 3000 }); } catch (_) {}
-    return true;
-  } catch (err) {
-    console.error('Failed to start Clash:', err.message);
-    writeClashLog('[startClash] FAIL: ' + err.message);
-    stopClash();
-    throw new Error('下载加速器启动失败: ' + err.message);
-  }
-}
-
-function stopClash() {
-  if (clashProcess) {
-    console.log('Terminating Clash process...');
-    writeClashLog('[stopClash] terminating mihomo');
-    killProcess(clashProcess);
-    clashProcess = null;
-    writeClashLog('[stopClash] done');
-  }
-}
-
-async function optimizeClash(token, sender) {
-  if (!token) {
-    throw new Error('未检测到有效账户 Token，请注册登录后再试。');
-  }
-
-  try {
-    console.log('Optimizing Clash connections for token:', token);
-    const subUrl = `${BACKEND_BASE_URL}/speedup?token=${token}`;
-    const response = await backendGet(subUrl, { timeout: 8000, retryAttempts: 3, validateStatus: () => true });
-    if (response.status >= 400) {
-      const body = typeof response.data === 'string' ? response.data.slice(0, 200) : '';
-      const friendly = body.includes('Token 不存在') ? 'Token 不存在，请退出重新登录。'
-        : body.includes('流量已用完') ? '高速流量已用完，请到流量商店购买。'
-        : body.includes('已过期') ? '加速服务已过期，请到流量商店续费。'
-        : ('订阅服务器返回 ' + response.status);
-      throw new Error(friendly);
-    }
-
-    let yamlContent = response.data;
-    yamlContent = yamlContent.replace(/^mixed-port:\s*\d+/gm, 'mixed-port: 43289');
-    yamlContent = yamlContent.replace(/^port:\s*\d+/gm, 'port: 43289');
-    yamlContent = yamlContent.replace(/^socks-port:\s*\d+/gm, 'socks-port: 43290');
-
-    if (!yamlContent.includes('mixed-port: 43289') && !yamlContent.includes('port: 43289')) {
-      yamlContent = 'mixed-port: 43289\n' + yamlContent;
-    }
-
-    yamlContent = yamlContent.replace(/^external-controller:\s*.*/gm, '');
-    yamlContent = 'external-controller: 127.0.0.1:43299\n' + yamlContent;
-
-    yamlContent = yamlContent.replace(/^log-level:\s*.*/gm, '');
-    yamlContent = 'log-level: warning\n' + yamlContent;
-
-    // 与 startClash 保持一致的健康检查调优(否则"优化网络通道"重载配置后会丢失这些加速设置)
-    yamlContent = yamlContent.replace(/http:\/\/captive\.apple\.com\/hotspot-detect\.html/g, LOCAL_NODE_SPEED_TEST_URL);
-    yamlContent = yamlContent.replace(/max-failed-times:\s*\d+/g, 'max-failed-times: 1');
-    yamlContent = yamlContent.replace(/interval:\s*\d+/g, 'interval: 15');
-    yamlContent = yamlContent.replace(/timeout:\s*10000/g, 'timeout: 3000');
-    yamlContent = yamlContent.replace(/(type:\s*(?:load-balance|url-test|fallback))/g, '$1\n    lazy: true');
-
-    // 过滤流量信息假节点(与 startClash 一致)
-    yamlContent = stripFakeProxyNodes(yamlContent);
-
-    // 主策略组改为 url-test 自动测速选优(与 startClash 一致)
-    yamlContent = yamlContent.replace(/^(\s*- name: 一分机场\n)(\s*type:)\s*select/gm, '$1$2 url-test');
-
-    const configPath = path.join(CLASH_WORK_DIR, 'config.yaml');
-    fs.writeFileSync(configPath, yamlContent, 'utf8');
-
-    // 如果加速器在运行中，关断所有连接池，强制客户端/Axel重设最佳连接流
-    if (clashProcess) {
-      try {
-        await reloadClashConfig(configPath);
-      } catch (restErr) {
-        console.log('Mihomo REST API call failed, gracefully restarting Clash process:', restErr.message);
-        await stopClash();
-        await startClash(token, sender);
-        return { success: true, message: '网络通道优化成功，已重新拉取配置并刷新网络通道！' };
-      }
-      await validateLocalClashNodes(configPath, sender);
-      try { await axios.delete(`${CLASH_CONTROL_URL}/connections`, { timeout: 3000 }); } catch (_) {}
-      console.log('Successfully reloaded config and closed all Mihomo connections via REST API.');
-    } else {
-      await startClash(token, sender);
-    }
-
-    return { success: true, message: '网络通道优化成功，已重新拉取配置并刷新网络通道！' };
-  } catch (err) {
-    console.error('Failed to optimize Clash connection:', err);
-    throw new Error(err.message || '优化连接失败');
-  }
-}
-
-// ==========================================
-// 【大小校验工具模块】
-// ==========================================
-// 从直链 URL 提取干净的文件名:去掉查询参数(?...)与片段(#...)、URL 解码、清洗非法字符。
-// 修复:此前直链直接用 link.substring(lastIndexOf('/')+1),会把 presigned URL 的 ?X-Amz-Signature=... 一并带入文件名,
-// 在 Windows 上因 '?' 为非法字符导致下载失败,在 macOS 上也是脏文件名。
 function fileNameFromUrl(url) {
   try {
     const noQuery = String(url).split('?')[0].split('#')[0];
@@ -1463,19 +758,17 @@ function parseCurlCommand(text) {
 async function headRequestSize(url) {
   // 针对 FTP 与 SFTP 协议,使用 curl 探测远程文件大小 (Content-Length)
   if (typeof url === 'string') {
-    // 自动将已知原生支持 HTTPS 的 NCBI 与 EBI FTP 映射为 HTTPS 探测，既快速又走代理
+    // 保留现有已知官方协议映射；探测与文件传输均不使用代理
     let targetUrl = url;
     if (targetUrl.startsWith('ftp://ftp.ncbi.nlm.nih.gov/') || targetUrl.startsWith('ftps://ftp.ncbi.nlm.nih.gov/')) {
       targetUrl = targetUrl.replace(/^ftps?:\/\/ftp\.ncbi\.nlm\.nih\.gov\//, 'https://ftp.ncbi.nlm.nih.gov/');
-    } else if (targetUrl.startsWith('ftp://ftp.sra.ebi.ac.uk/') || targetUrl.startsWith('ftps://ftp.sra.ebi.ac.uk/')) {
-      targetUrl = targetUrl.replace(/^ftps?:\/\/ftp\.sra\.ebi\.ac\.uk\//, 'http://ftp.sra.ebi.ac.uk/');
     }
 
     const isFtp = targetUrl.startsWith('ftp://') || targetUrl.startsWith('ftps://');
     const isSftp = targetUrl.startsWith('sftp://');
     if (isFtp || isSftp) {
       return new Promise((resolve) => {
-        const cleanEnv = { ...process.env };
+        const cleanEnv = directEnvironment();
         delete cleanEnv.http_proxy;
         delete cleanEnv.https_proxy;
         delete cleanEnv.all_proxy;
@@ -1483,13 +776,10 @@ async function headRequestSize(url) {
         delete cleanEnv.HTTPS_PROXY;
         delete cleanEnv.ALL_PROXY;
 
-        const proxyArg = (clashProcess && isSftp)
-          ? '--proxy "http://127.0.0.1:43289"'
-          : '--noproxy "*"';
-        const cmd = isFtp
-          ? `curl ${proxyArg} -sIL --max-time 15 "${targetUrl}"`
-          : `curl ${proxyArg} --insecure -sIL --max-time 20 "${targetUrl}"`;
-        exec(cmd, { env: cleanEnv }, (err, stdout) => {
+        // URL is data, never shell syntax (signed links may contain quotes/$()).
+        require('child_process').execFile(resolveToolBinary('curl').path || 'curl',
+          ['--noproxy', '*', '-sIL', '--max-time', isFtp ? '15' : '20', '--', targetUrl],
+          { env: cleanEnv, windowsHide: true }, (err, stdout) => {
           if (!err && stdout) {
             const match = stdout.match(/(?:Content-Length|content-length):\s*(\d+)/i);
             if (match && parseInt(match[1], 10) > 0) {
@@ -1503,63 +793,7 @@ async function headRequestSize(url) {
     url = targetUrl;
   }
 
-  const tryGetSizeFromHeaders = (headers) => {
-    if (!headers) return 0;
-    if (/text\/html|application\/xml|text\/xml/i.test(headers['content-type'] || '')) return 0;
-    // 优先 content-range(Range 请求会带 /总大小,content-length 此时只是分段长度,如 2B)
-    if (headers['content-range']) {
-      const match = headers['content-range'].match(/\/(\d+)$/);
-      if (match) {
-        const len = parseInt(match[1], 10);
-        if (!isNaN(len) && len > 0) return len;
-      }
-    }
-    if (headers['content-length']) {
-      const len = parseInt(headers['content-length'], 10);
-      if (!isNaN(len) && len > 0) return len;
-    }
-    return 0;
-  };
-
-  // 校验大小只需极小的 HEAD / Range 请求, 直连通常远快于绕代理(代理走单节点延迟高,实测 4.7s vs 直连 0.9s)。
-  // 因此顺序: 直连优先 → 代理兜底(加速器开启时, 若直连被墙/失败才走代理)。
-  const directOptions = { timeout: 10000, maxRedirects: 5, proxy: false };
-  const proxyOptions = { timeout: 10000, maxRedirects: 5,
-    proxy: clashProcess ? { protocol: 'http', host: '127.0.0.1', port: 43289 } : false };
-
-  // ---- 直连路径 ----
-  // 1. 直连 HEAD
-  try {
-    const response = await axios.head(url, directOptions);
-    const sz = tryGetSizeFromHeaders(response.headers);
-    if (sz > 0) return sz;
-  } catch (e) {}
-  // 2. 直连轻量 Range GET (破除 CDN 重定向 / chunked)
-  try {
-    const res = await axios.get(url, { ...directOptions, headers: { Range: 'bytes=0-1' }, timeout: 12000 });
-    const sz = tryGetSizeFromHeaders(res.headers);
-    if (sz > 0) return sz;
-  } catch (e) {
-    // An HTTP error body's Content-Length is not the requested file size.
-  }
-
-  // ---- 代理兜底路径 (直连失败/被墙时) ----
-  // 3. 代理 HEAD
-  try {
-    const response = await axios.head(url, proxyOptions);
-    const sz = tryGetSizeFromHeaders(response.headers);
-    if (sz > 0) return sz;
-  } catch (e) {}
-  // 4. 代理轻量 Range GET
-  try {
-    const res = await axios.get(url, { ...proxyOptions, headers: { Range: 'bytes=0-1' }, timeout: 12000 });
-    const sz = tryGetSizeFromHeaders(res.headers);
-    if (sz > 0) return sz;
-  } catch (e) {
-    // Keep unknown size rather than recording a 199-byte 403 error page.
-  }
-
-  return 0;
+  return require('./src/main/http-size').httpSize(axios, url);
 }
 
 // ==========================================
@@ -1567,13 +801,11 @@ async function headRequestSize(url) {
 // ==========================================
 
 // --- 系统设置 ---
-ipcMain.handle('get-settings', () => getSettings());
-ipcMain.handle('save-settings', (event, data) => saveSettings(data));
-ipcMain.handle('set-usage-choice', (event, choice) => {
-  if (!['accepted', 'declined'].includes(choice)) throw new Error('无效的声明选择');
-  return saveSettings({ usageChoice: choice });
+ipcMain.handle('get-settings', () => require('./src/main/public-settings').publicSettings(getSettings()));
+ipcMain.handle('save-settings', (event, data) => {
+  const boundary = require('./src/main/public-settings');
+  return boundary.publicSettings(saveSettings(boundary.validatePublicSettings(data)));
 });
-ipcMain.handle('get-backend-url', () => BACKEND_BASE_URL);
 let sshTunnel;
 function desktopTunnel() {
   if (!isElectron) throw new Error('请在 Mac 或 Windows 桌面客户端使用 SSH 插件');
@@ -1621,13 +853,13 @@ ipcMain.handle('select-directory', async () => {
   return result.filePaths[0];
 });
 
-const { registerApiHandlers } = require('./src/main/api-client.js');
-registerApiHandlers(ipcMain, BACKEND_BASE_URL, app);
-
 function inspectTool(toolId) {
   const resolved = resolveToolBinary(toolId);
-  if (!resolved.path) return { installed: false, usable: false, version: null, errorDetail: '', path: '', source: '' };
-  const env = toolId === 'aria2' ? ariaEnvironment(resolved.path) : { ...process.env };
+  if (!resolved.path) {
+    const found = toolCandidates(toolId).find(candidate => candidate.path && fs.existsSync(candidate.path));
+    return { installed: Boolean(found), usable: false, version: null, errorDetail: found ? '程序存在，但未能读取有效版本。请检查依赖或重新指定路径。' : '', path: found?.path || '', source: found?.source || '' };
+  }
+  const env = toolId === 'aria2' ? ariaEnvironment(resolved.path, directEnvironment()) : directEnvironment();
   if (toolId === 'aria2' && process.platform === 'linux' && resolved.source === 'bundled') {
     env.LD_LIBRARY_PATH = [path.join(path.dirname(resolved.path), 'lib'), env.LD_LIBRARY_PATH].filter(Boolean).join(':');
   }
@@ -1645,6 +877,8 @@ function inspectTool(toolId) {
     source: resolved.source
   };
 }
+
+ipcMain.handle('plugin-get-versions', () => require('./src/main/plugin-versions').getPluginVersions());
 
 ipcMain.handle('plugin-get-status', async () => {
   ensureBinaries();
@@ -1674,7 +908,7 @@ ipcMain.handle('plugin-get-status', async () => {
       },
       {
         id: 'aria2',
-        name: 'aria2c（补充引擎）',
+        name: 'Aria2c',
         description: '用于 HTTP/HTTPS、EBI/NCBI、FTP/SFTP，支持多连接与断点续传。可在设置中按协议切换。',
         platform,
         ...aria2
@@ -1733,381 +967,9 @@ ipcMain.handle('plugin-set-path', async (event, { pluginId, binaryPath }) => {
     throw new Error(`该文件不是可用的 ${pluginId === 'axel' ? 'Axel' : pluginId === 'curl' ? 'curl' : 'aria2c'} 可执行程序`);
   }
   saveSettings({ [key]: normalized });
-  const output = probeToolVersion(normalized, pluginId === 'aria2' ? ariaEnvironment(normalized) : process.env).stdout || '';
+  const output = probeToolVersion(normalized, pluginId === 'aria2' ? ariaEnvironment(normalized, directEnvironment()) : directEnvironment()).stdout || '';
   const match = output.match(pluginId === 'axel' ? /Axel\s+([\d.]+)/i : pluginId === 'curl' ? /curl\s+([\d.]+)/i : /aria2\s+version\s+([\d.]+)/i);
   return { success: true, path: normalized, version: match ? match[1] : null };
-});
-
-function runClashSerial(task) {
-  const next = clashLifecycleQueue.then(task, task);
-  clashLifecycleQueue = next.catch(() => {});
-  return next;
-}
-
-// --- Clash 控制（全部经串行队列互斥执行，严禁启动自动初始化与手动点击并发互踩 config.yaml） ---
-ipcMain.handle('clash-start', async (event, { token }) => runClashSerial(async () => {
-  await startClash(token, event.sender);
-  setExtractionProxy();
-  return { success: true, nodeCount: currentRealNodeCount, nodeTier: currentNodeTier };
-}));
-
-ipcMain.handle('clash-stop', () => runClashSerial(async () => {
-  stopClash();
-  setExtractionProxy();
-  return true;
-}));
-
-ipcMain.handle('clash-optimize', async (event, { token }) => runClashSerial(async () => {
-  const res = await optimizeClash(token, event.sender);
-  return { ...res, nodeCount: currentRealNodeCount, nodeTier: currentNodeTier };
-}));
-
-ipcMain.handle('clash-get-node-count', () => {
-  return { count: currentRealNodeCount || 38, tier: currentNodeTier };
-});
-
-// 过滤上游订阅混入的「流量信息假节点」: 部分机场(如一分机场)会在 proxies 里插入
-// name=剩余流量/套餐到期/距离下次重置/官网地址/套餐订阅已过期 等伪装成代理节点的文本,
-// 它们排在 proxies 列表最前, 主策略组默认选中 → 所有下载流量走假节点 → 502 Bad Gateway。
-// 做法: 用正则删除这些假节点的整个配置块, 并剔除策略组中对它们的引用行。
-function stripFakeProxyNodes(yamlContent) {
-  const FAKE_NAME_PATTERN = /剩余流量|套餐到期|距离下次|官网地址|套餐订阅已过期|请去官网/;
-  const lines = yamlContent.split('\n');
-  const out = [];
-  let inFakeBlock = false;
-  let fakeNames = new Set();
-
-  for (const line of lines) {
-    // 检测 proxies 区新节点的开始
-    const nodeStart = line.match(/^\s*-\s*(?:\{\s*)?name:\s*(.+?)\s*$/);
-    if (nodeStart) {
-      const nodeName = nodeStart[1].trim().replace(/^["']|["']$/g, '');
-      if (FAKE_NAME_PATTERN.test(nodeName)) {
-        inFakeBlock = true;
-        fakeNames.add(nodeName);
-        continue; // 跳过假节点的 name 行
-      } else {
-        inFakeBlock = false;
-        out.push(line);
-        continue;
-      }
-    }
-    if (inFakeBlock) {
-      // 遇到 proxy-groups: 说明 proxies 区结束, 退出假节点块状态
-      if (/^\s*proxy-groups:\s*$/.test(line)) {
-        inFakeBlock = false;
-        out.push(line);
-        continue;
-      }
-      continue; // 跳过假节点块的属性行
-    }
-    // 剔除策略组中引用假节点的行(如 "  - 剩余流量：4.87 TB")
-    if (/^\s*-\s*.+$/.test(line)) {
-      const refName = line.replace(/^\s*-\s*/, '').trim().replace(/^["']|["']$/g, '');
-      if (fakeNames.has(refName) || FAKE_NAME_PATTERN.test(refName)) {
-        continue; // 跳过对假节点的引用
-      }
-    }
-    out.push(line);
-  }
-
-  return out.join('\n');
-}
-
-// 判断某 URL 是否应走 clash 代理:境外(如 github.com、国外数据源)→ true;境内/后端主机 → false(直连)。
-// 修复"更新/热更新下载慢":此前对境内后端的请求也绕 clash 代理(甚至可能被路由到境外节点),改为境内直连。
-function shouldUseProxy(urlStr) {
-  try {
-    const host = new URL(urlStr).hostname.toLowerCase();
-    // 后端主机(境内)→ 直连
-    try {
-      if (host === new URL(BACKEND_BASE_URL).hostname.toLowerCase()) return false;
-    } catch (e) {}
-    // 境内域名后缀 → 直连
-    if (/\.(cn|com\.cn|net\.cn|org\.cn|gov\.cn|edu\.cn)$/.test(host)) return false;
-    // 常见境内域名 → 直连
-    const domestic = ['aliyun.com', 'aliyuncs.com', 'qcloud.com', 'myqcloud.com', 'baidu.com', 'bdstatic.com',
-      'qq.com', 'weixin.qq.com', '163.com', '126.com', 'jd.com', 'taobao.com', 'tmall.com', 'bilibili.com',
-      'zhihu.com', 'gitee.com', 'yuque.com', 'meituan.com', 'douban.com', 'weibo.com'];
-    if (domestic.some((d) => host === d || host.endsWith('.' + d))) return false;
-    return true; // 其余(github.com、国外 CDN/数据源等)→ 走代理
-  } catch (e) {
-    return false; // 解析失败保守直连
-  }
-}
-
-// 返回某 URL 对应的 axios 代理配置:走代理则返回代理对象;否则返回 false(强制直连,忽略系统代理)
-function axiosProxyFor(urlStr) {
-  if (clashProcess && shouldUseProxy(urlStr)) {
-    return { protocol: 'http', host: '127.0.0.1', port: 43289 };
-  }
-  return false;
-}
-
-const { updateSources, downloadUpdate: downloadVerifiedUpdate } = require('./src/main/update-download');
-const hotUpdater = require('./src/main/hot-update');
-async function applyHotPatch(patchUrl, onProgress = () => {}) {
-  if (!isElectron || !app.isPackaged) throw new Error('请在已安装的桌面客户端中更新');
-  if (process.platform === 'win32' && process.env.PORTABLE_EXECUTABLE_FILE) throw new Error('便携版请使用完整安装包更新');
-  if (!patchUrl) {
-    throw new Error('未提供有效热更新补丁地址');
-  }
-
-  // 1) 同源校验:补丁只允许来自官方后端,杜绝被指向任意外部主机
-  const fullUrl = patchUrl.startsWith('http') ? patchUrl : `${BACKEND_BASE_URL}${patchUrl}`;
-  if (!isSameOrigin(fullUrl)) {
-    throw new Error('补丁地址不受信任(必须来自官方后端),已拒绝。');
-  }
-
-  // 2) 从官方后端拉取可信清单(sha256 + 签名),不信任渲染进程传入的任何校验值
-  let manifest = null;
-  try {
-    // 通道隔离:预览补丁(含 -preview)取 P2 清单校验;2.x 补丁取 2.x 清单;否则取 1.x
-    const pm = String(patchUrl).match(/patch-(\d+)\./);
-    let verifyChannel = pm && parseInt(pm[1], 10) >= 2 ? 2 : 1;
-    if (/preview/i.test(patchUrl)) verifyChannel = 'P2';
-    const mres = await axios.get(`${BACKEND_BASE_URL}/api/client/version?channel=${verifyChannel}`, { timeout: 8000, proxy: axiosProxyFor(`${BACKEND_BASE_URL}/api/client/version`) });
-    manifest = mres.data || null;
-  } catch (e) {
-    throw new Error('无法获取更新清单,热更新中止:' + e.message);
-  }
-  if (!manifest || !manifest.sha256 || !manifest.signature) {
-    throw new Error('更新清单缺少签名信息,为安全起见中止热更新。');
-  }
-  if (new URL(manifest.patchUrl, BACKEND_BASE_URL).pathname !== new URL(fullUrl).pathname) {
-    throw new Error('更新清单已变化，请重新检查更新');
-  }
-
-  // 3) 下载补丁
-  const tempPatchPath = path.join(app.getPath('userData'), 'patch_download.tmp');
-  await downloadVerifiedUpdate({ sources: updateSources(fullUrl, BACKEND_BASE_URL, !!clashProcess),
-    filename: tempPatchPath, binary: await ensureAria2Plugin(), expectedSha256: manifest.sha256, onProgress });
-
-  const stat = fs.statSync(tempPatchPath);
-  if (stat.size < 500) {
-    try { fs.unlinkSync(tempPatchPath); } catch(e){}
-    throw new Error('下载的热更新补丁损坏或无效 (文件过小)');
-  }
-
-  // 4) 验签:sha256 + Ed25519 签名都必须通过,否则中止(保留当前版本)
-  if (!verifyPatchFile(tempPatchPath, manifest.sha256, manifest.signature)) {
-    try { fs.unlinkSync(tempPatchPath); } catch(e){}
-    throw new Error('热更新补丁未通过签名校验,可能已被篡改,已拒绝应用。');
-  }
-  console.log('[HotPatch] 补丁签名校验通过');
-
-  // Prepare and verify a separate updater before asking the app to quit.
-  const prepared = hotUpdater.prepare({ patch: tempPatchPath, manifest,
-    resources: process.resourcesPath, userData: app.getPath('userData'), executable: process.execPath });
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    await mainWindow.webContents.executeJavaScript('prepareTransfersForUpdate()');
-  }
-  await Promise.all([...activeNativeTransfers.values()].map(task => task.pause()));
-  await hotUpdater.launchHelper(prepared);
-  try { originalFs.unlinkSync(tempPatchPath); } catch (e) {}
-  return { success: true, restartPending: true, message: '补丁已验证，程序退出后将安装并重新启动。' };
-}
-
-// 执行 Linux 自更新流程（下载新 tar.gz -> 校验 sha256 -> 就地安全解压覆盖代码 -> 保留用户数据）
-async function performLinuxSelfUpdate(tarballUrl, expectedSha256, version, onProgress = () => {}) {
-  if (process.platform !== 'linux') throw new Error('仅支持在 Linux 系统执行此更新');
-  const fullUrl = tarballUrl.startsWith('http') ? tarballUrl : `${BACKEND_BASE_URL}${tarballUrl}`;
-  const appRoot = path.resolve(__dirname);
-  const linuxUpdater = require('./src/main/linux-update');
-  linuxUpdater.assertNoOtherServer(appRoot);
-  const tempDir = path.join(os.tmpdir(), `biodl_update_${Date.now()}`);
-  fs.mkdirSync(tempDir, { recursive: true });
-  const downloadPath = path.join(tempDir, 'update.tar.gz');
-
-  try {
-    console.log('[LinuxUpdate] 正在下载最新程序包:', fullUrl);
-    await downloadVerifiedUpdate({ sources: updateSources(fullUrl, BACKEND_BASE_URL, !!clashProcess),
-      filename: downloadPath, binary: await ensureAria2Plugin(), expectedSha256, onProgress });
-
-    // 校验 sha256
-    if (expectedSha256) {
-      const actualSha = fileSha256(downloadPath);
-      if (actualSha.toLowerCase() !== String(expectedSha256).toLowerCase()) {
-        throw new Error(`更新包校验失败: 期望 ${expectedSha256}, 实际 ${actualSha}`);
-      }
-      console.log('[LinuxUpdate] sha256 校验通过');
-    }
-
-    // 解压到临时目录
-    const extractDir = path.join(tempDir, 'extracted');
-    fs.mkdirSync(extractDir, { recursive: true });
-    const listing = spawnSync('tar', ['-tzf', downloadPath], { encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024 });
-    if (listing.status !== 0 || listing.stdout.trim().split('\n').some(name => name.startsWith('/') || name.split('/').includes('..'))) throw new Error('Linux 更新包路径无效');
-    const tarRes = spawnSync('tar', ['-xzf', downloadPath, '-C', extractDir], { timeout: 30000 });
-    if (tarRes.status !== 0) {
-      throw new Error('解压更新包失败: ' + (tarRes.stderr || tarRes.stdout || '未知错误'));
-    }
-
-    // 识别解压出的顶级目录
-    const entries = fs.readdirSync(extractDir);
-    const rootName = entries.find(e => fs.statSync(path.join(extractDir, e)).isDirectory()) || '';
-    const newSourceDir = rootName ? path.join(extractDir, rootName) : extractDir;
-
-    const installed = linuxUpdater.install({ source: newSourceDir, root: appRoot, version,
-      userData: app.getPath('userData') });
-    console.log('[LinuxUpdate] 程序文件已更新，旧版备份:', installed.backup);
-    return { success: true, installedVersion: version, restartRequired: true,
-      message: `程序文件已更新至 ${version}，请重新启动 Linux 服务以加载新版。` };
-  } finally {
-    try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (e) {}
-  }
-}
-
-let linuxUpdateBusy = false;
-ipcMain.handle('linux-self-update', async (event, { url, channel } = {}) => {
-  if (linuxUpdateBusy) throw new Error('更新正在进行，请勿重复启动');
-  if (process.platform !== 'linux') throw new Error('仅支持在 Linux 系统执行此更新');
-  if (activeAxelProcesses.size || activeNativeTransfers.size || activeIntegrityChecks.size) throw new Error('请先结束当前下载和校验任务，再更新程序');
-  linuxUpdateBusy = true;
-  try {
-    // Always obtain the digest from the official manifest, never from the renderer.
-    const selected = channel === 'P2' || /preview/i.test(url || app.getVersion()) ? 'P2' : '2';
-    const vRes = await backendGet(`${BACKEND_BASE_URL}/api/client/version?channel=${selected}&platform=linux`);
-    const manifest = vRes.data || {};
-    // The older stable platform=linux endpoint returns its tarball digest as
-    // sha256; preview manifests carry the distinct linuxSha256 field.
-    const digest = manifest.linuxSha256 || manifest.sha256;
-    if (!manifest.linuxUrl || !digest || !manifest.version) throw new Error('官方清单缺少 Linux 版本、下载地址或 SHA256');
-    const targetUrl = new URL(manifest.linuxUrl, BACKEND_BASE_URL).href;
-    if (url && new URL(url, BACKEND_BASE_URL).pathname !== new URL(targetUrl).pathname) throw new Error('更新清单已变化，请重新检查更新');
-    const res = await performLinuxSelfUpdate(targetUrl, digest, manifest.version, updateProgress(event));
-    setTimeout(() => {
-      console.log('[LinuxUpdate] 程序文件已更新；退出旧进程，请按原启动方式重新启动服务。');
-      process.exit(0);
-    }, 1200);
-    return res;
-  } catch (e) { linuxUpdateBusy = false; throw e; }
-});
-
-function updateProgress(event) {
-  return data => { if (!event.sender.isDestroyed?.()) event.sender.send('update-download-progress', data); };
-}
-let hotPatchBusy = false;
-ipcMain.handle('apply-hot-patch', async (event, { patchUrl }) => {
-  if (hotPatchBusy) throw new Error('更新正在进行，请勿重复启动');
-  hotPatchBusy = true;
-  let res;
-  try { res = await applyHotPatch(patchUrl, updateProgress(event)); }
-  catch (e) { hotPatchBusy = false; throw e; }
-  setTimeout(() => {
-    // The independent helper waits for this process to exit, then replaces
-    // app.asar and launches the same installed executable. No early relaunch.
-    app.quit();
-  }, 1200);
-  return res;
-});
-
-// --- 自动更新与外部链接 ---
-ipcMain.handle('check-for-updates', async (event, { advancedMode } = {}) => {
-  try {
-    const currentVersion = app.getVersion();
-    const absoluteUpdateUrl = value => value ? new URL(value, BACKEND_BASE_URL).href : null;
-    // 【通道隔离】按主版本号请求各自通道:1.x → channel=1,2.x → channel=2。
-    // 高级模式(advancedMode)额外请求 channel=P2(Preview 预览版独立通道),用于"稳定版 + 预览版"双选。
-    const major = parseInt(String(currentVersion).split('.')[0], 10) || 1;
-    const versionUrl = `${BACKEND_BASE_URL}/api/client/version?channel=${major}&platform=${encodeURIComponent(process.platform)}`;
-    // 后端是境内服务 → 直连(axiosProxyFor 对境内返回 false,强制直连并忽略系统代理),避免绕代理变慢
-    const res = await backendGet(versionUrl);
-    const latestVersion = res.data.version || currentVersion;
-
-    // semver 比较:仅当服务端版本严格高于本地时才提示更新(防止被回滚/降级覆盖)
-    const hasUpdate = compareVersions(latestVersion, currentVersion) > 0;
-
-    // 最低支持版本开关:用于未来"集中弃用旧版本"(当前设得很低,不强制任何旧版本)
-    const minClientVersion = res.data.minClientVersion || '1.0.0';
-    const forceUpdate = compareVersions(currentVersion, minClientVersion) < 0;
-
-    // 当前客户端是否为预览版(版本含 -preview)
-    const isPreviewClient = /preview/i.test(String(currentVersion));
-
-    // 【预览版回滚正式版】当前客户端是预览版且开启高级模式时,即使正式版版本低于当前预览版,
-    // 也把正式版清单作为"稳定版可回滚选项"返回,供用户随时回滚到正式版。
-    // 普通(非高级模式)预览版用户仍只跟随预览版,不显示回滚(避免打扰)。
-    let stableRollback = null;
-    if (isPreviewClient && advancedMode && res.data && res.data.patchUrl) {
-      stableRollback = {
-        version: latestVersion,
-        releaseNotes: res.data.releaseNotes || '正式稳定版',
-        patchUrl: String(res.data.patchUrl).startsWith('http') ? res.data.patchUrl : `${BACKEND_BASE_URL}${res.data.patchUrl}`,
-        winUrl: absoluteUpdateUrl(res.data.winUrl),
-        macUrl: absoluteUpdateUrl(res.data.macUrl),
-        linuxUrl: absoluteUpdateUrl(res.data.linuxUrl),
-        sha256: res.data.linuxSha256 || res.data.sha256 || null
-      };
-    }
-
-    // 2.x 升级桥接(可选):1.x 清单若含 upgrade2x 且可热更新,则在常规更新之后额外展示"升级到 2.x"卡片
-    let upgrade2x = null;
-    const u = res.data.upgrade2x;
-    if (major === 1 && u && u.version && u.patchUrl && u.hotUpdatable !== false) {
-      upgrade2x = {
-        version: u.version,
-        releaseNotes: u.releaseNotes || '',
-        patchUrl: String(u.patchUrl).startsWith('http') ? u.patchUrl : `${BACKEND_BASE_URL}${u.patchUrl}`
-      };
-    }
-
-    // 【Preview 预览版】请求 P2 独立清单的条件:
-    //   - 高级模式(advancedMode)开启:正式版用户也能看到预览版(双选)
-    //   - 当前客户端本身是预览版(版本含 -preview):自动跟随预览版通道(无需手动开高级模式)
-    // 正式版客户端未开高级模式 → 不请求 P2,预览版更新对其完全不可见(不污染正式版)
-    let preview = null;
-    if (advancedMode || isPreviewClient) {
-      try {
-        const pUrl = `${BACKEND_BASE_URL}/api/client/version?channel=P2`;
-        const pRes = await backendGet(pUrl);
-        const pv = pRes.data && pRes.data.version;
-        if (pv && (!isPreviewClient || compareVersions(pv, latestVersion) > 0)) {
-          preview = {
-            version: pv,
-            releaseNotes: pRes.data.releaseNotes || '',
-            patchUrl: pRes.data.patchUrl ? (pRes.data.patchUrl.startsWith('http') ? pRes.data.patchUrl : `${BACKEND_BASE_URL}${pRes.data.patchUrl}`) : null,
-            winUrl: absoluteUpdateUrl(pRes.data.winUrl),
-            macUrl: absoluteUpdateUrl(pRes.data.macUrl),
-            linuxUrl: absoluteUpdateUrl(pRes.data.linuxUrl),
-            sha256: pRes.data.linuxSha256 || null,
-            platform: process.platform,
-            // 预览版有更新(版本高于当前)则提示
-            hasUpdate: compareVersions(pv, currentVersion) > 0
-          };
-        }
-      } catch (e) {
-        console.error('Check preview updates failed:', e.message);
-      }
-    }
-
-    return {
-      success: true,
-      currentVersion,
-      latestVersion: isPreviewClient && preview ? preview.version : latestVersion,
-      hasUpdate: isPreviewClient && preview ? preview.hasUpdate : hasUpdate,
-      forceUpdate,
-      minClientVersion,
-      isPreviewClient,
-      patchUrl: isPreviewClient && preview ? preview.patchUrl : absoluteUpdateUrl(res.data.patchUrl),
-      winUrl: isPreviewClient && preview ? preview.winUrl : absoluteUpdateUrl(res.data.winUrl),
-      macUrl: isPreviewClient && preview ? preview.macUrl : absoluteUpdateUrl(res.data.macUrl),
-      linuxUrl: isPreviewClient && preview ? preview.linuxUrl : absoluteUpdateUrl(res.data.linuxUrl),
-      sha256: isPreviewClient && preview ? preview.sha256 : (res.data.linuxSha256 || res.data.sha256 || null),
-      platform: process.platform,
-      releaseNotes: isPreviewClient && preview ? preview.releaseNotes : res.data.releaseNotes,
-      upgrade2x,
-      preview,
-      stableRollback
-    };
-  } catch (err) {
-    console.error('Check for updates failed:', err.message);
-    return {
-      success: false,
-      message: `无法连接版本服务（${err.code || 'NETWORK_ERROR'}）。请检查网络后重试；Linux 可执行 ./biodl doctor。`,
-      currentVersion: app.getVersion()
-    };
-  }
 });
 
 ipcMain.handle('open-external-url', async (event, { url }) => {
@@ -2124,154 +986,154 @@ ipcMain.handle('open-external-url', async (event, { url }) => {
   }
 });
 
-ipcMain.handle('open-speedtest-page', async () => {
+const { measureNetwork, measureDownloader } = require('./src/main/speedtest');
+const speedtestSources = require('./shared/speedtest-sources');
+const { createSpeedtestSessions, waitForSpeedtestAdmission } = require('./src/main/speedtest-sessions');
+const speedtestSessions = createSpeedtestSessions();
+const speedtestWindows = new Map();
+const documentUrl = file => require('url').pathToFileURL(path.join(__dirname, file)).href;
+function isLocalDocument(event, file) {
+  return event.senderFrame && event.sender.mainFrame === event.senderFrame &&
+    event.senderFrame.url === documentUrl(file) && event.sender.getURL() === documentUrl(file);
+}
+ipcMain.handle('open-speedtest-page', async event => {
+  if (!mainWindow || event.sender !== mainWindow.webContents || !isLocalDocument(event, 'index.html')) throw new Error('请从下载中心打开测速');
   const speedtestWindow = new BrowserWindow({
     width: 900,
     height: 620,
-    title: 'Speed Test - BioDownloader',
+    title: '下载测速 · BioDownloader Lite',
     resizable: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webviewTag: true
     }
   });
-  speedtestWindow.loadFile('speedtest.html');
+  const contents = speedtestWindow.webContents;
+  speedtestWindows.set(contents, event);
+  const dispose = () => { void speedtestSessions.dispose(contents); };
+  contents.on('did-start-navigation', (_e, _url, inPlace, mainFrame) => { if (!inPlace && mainFrame) dispose(); });
+  contents.on('render-process-gone', dispose);
+  contents.once('destroyed', () => { dispose(); speedtestWindows.delete(contents); });
+  await speedtestWindow.loadFile(path.join(__dirname, 'speedtest.html'));
   return { success: true };
 });
 
-const { measureNetwork, measureDownloader } = require('./src/main/speedtest');
-const speedtestSources = require('./shared/speedtest-sources');
-ipcMain.handle('speedtest-network', (event, options = {}) => measureNetwork({ url: speedtestSources.network, ...options,
-  onProgress: data => { if (!event.sender.isDestroyed?.()) event.sender.send('speedtest-progress', { ...data, requestId: options.requestId, testType: 'network' }); }
-}));
-ipcMain.handle('speedtest-downloader', async (event, options = {}) => {
-  if (!clashProcess) return { success: false, error: '请先在主窗口开启加速器，再测试 SRR 高速下载' };
-  const url = options.url || speedtestSources.downloader;
-  const engine = selectEngine({ url }, getSettings());
-  return measureDownloader({ ...options, url, engine,
-    binary: engine === 'native' ? null : engine === 'aria2' ? await ensureAria2Plugin() : getAxelBinaryPath(),
-    proxy: { protocol: 'http', host: '127.0.0.1', port: 43289 },
-    onProgress: data => { if (!event.sender.isDestroyed?.()) event.sender.send('speedtest-progress', { ...data, requestId: options.requestId, testType: 'downloader' }); }
-  });
+function speedtestOwner(event) {
+  if (isElectron && (!speedtestWindows.has(event.sender) || !isLocalDocument(event, 'speedtest.html'))) throw new Error('请从下载中心打开测速');
+  return event.speedtestOwner ?? event.sender;
+}
+function reportSpeedtest(event, requestId, testType, source, signal) {
+  return data => {
+    if (!event.sender.isDestroyed?.() && !signal.aborted) event.sender.send('speedtest-progress', { ...data, requestId, testType, source });
+  };
+}
+ipcMain.handle('close-speedtest-page', async event => {
+  const owner = speedtestOwner(event);
+  await speedtestSessions.dispose(owner);
+  BrowserWindow.fromWebContents(event.sender)?.close();
 });
-
-ipcMain.handle('download-app-update', async (event, { url, fileName }) => {
-  const downloadsDir = app.getPath('downloads');
-  const savePath = path.join(downloadsDir, fileName);
-
-  // 清除旧文件或残余断点信息
-  if (fs.existsSync(savePath)) {
-    try { fs.unlinkSync(savePath); } catch(e) {}
-  }
-  if (fs.existsSync(savePath + '.st')) {
-    try { fs.unlinkSync(savePath + '.st'); } catch(e) {}
-  }
-
-  // 区分平台二进制路径
-  let axelBin = path.join(BIN_DIR, 'darwin', 'axel');
-  if (process.platform === 'win32') {
-    axelBin = path.join(BIN_DIR, 'win32', 'axel.exe');
-  }
-
-  // 按目标主机决定代理:境内后端 → 直连(清除代理变量);境外(如 github)→ 走 clash 代理
-  const env = { ...process.env };
-  if (clashProcess && shouldUseProxy(url)) {
-    env.http_proxy = 'http://127.0.0.1:43289';
-    env.https_proxy = 'http://127.0.0.1:43289';
-    env.all_proxy = 'http://127.0.0.1:43289';
-  } else {
-    delete env.http_proxy; delete env.https_proxy; delete env.all_proxy;
-    delete env.HTTP_PROXY; delete env.HTTPS_PROXY; delete env.ALL_PROXY;
-  }
-
-  const args = ['-n', '16', '-T', '20', '-U', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', '-k', '-o', savePath, url];
-  console.log(`Running Axel for Update: ${axelBin} ${args.join(' ')}`);
-
-  return new Promise((resolve, reject) => {
-    const updateAxel = spawn(axelBin, args, { env });
-
-    updateAxel.stdout.on('data', (data) => {
-      const output = data.toString();
-      const pctMatch = output.match(/\[\s*(\d+)%\]/);
-      const speedMatch = output.match(/\[\s*([\d\.]+\s*[KMGT]*B\/s)\]/);
-
-      let percentage = pctMatch ? parseInt(pctMatch[1]) : null;
-      let speed = speedMatch ? speedMatch[1] : null;
-
-      if (percentage !== null || speed !== null) {
-        mainWindow.webContents.send('update-progress', { percentage, speed });
-      }
-    });
-
-    updateAxel.on('error', (err) => {
-      reject(err);
-    });
-
-    updateAxel.on('close', (code) => {
-      if (code === 0) {
-        // 打开下载目录并选中该文件
-        shell.showItemInFolder(savePath);
-        resolve({ success: true, savePath });
-      } else {
-        reject(new Error(`退出状态码: ${code}`));
-      }
-    });
+ipcMain.handle('speedtest-stop', (event, { requestId } = {}) => speedtestSessions.stop(speedtestOwner(event), requestId));
+ipcMain.handle('speedtest-network', (event, { requestId, timeoutMs } = {}) => speedtestSessions.start(speedtestOwner(event), 'network', requestId, (signal, id) =>
+  measureNetwork({ url: speedtestSources.network, timeoutMs, signal, onProgress: reportSpeedtest(event, id, 'network', null, signal) })));
+ipcMain.handle('speedtest-downloader', (event, { requestId, source = 'sra', timeoutMs } = {}) => {
+  if (!Object.hasOwn(speedtestSources.samples, source)) throw new Error('测速来源不可用');
+  return speedtestSessions.start(speedtestOwner(event), source, requestId, async (signal, id) => {
+    // Electron's exact main-document gate stays intact. Only its own local
+    // speedtest child may borrow the opener's admission for this fixed sample.
+    const downloadAuthorization = await waitForSpeedtestAdmission(
+      captureDownloadAuthorization(isElectron ? speedtestWindows.get(event.sender) : event), signal);
+    signal.throwIfAborted();
+    const url = speedtestSources.samples[source].url;
+    const engine = selectEngine({ url }, getSettings());
+    const binary = engine === 'aria2' ? await ensureAria2Plugin() : engine === 'axel' ? getAxelBinaryPath() : null;
+    signal.throwIfAborted(); assertDownloadAuthorization(downloadAuthorization, false);
+    return measureDownloader({ url, engine, binary, timeoutMs, signal,
+      beforeEngineStart: () => assertDownloadAuthorization(downloadAuthorization),
+      onProgress: reportSpeedtest(event, id, 'downloader', source, signal) });
   });
-});
-
-ipcMain.handle('clash-status', () => {
-  return clashProcess !== null;
 });
 
 ipcMain.handle('get-app-version', () => {
   return process.env.BIODL_SERVER_VERSION || app.getVersion();
 });
 
+const cncbPage = require('./src/main/cncb-source').createCncbPage((url, options) => options.method ? axios.request({url,...options}) : axios.get(url, options), { store: cncbCooldownStore });
+const rawDiscoverCncbSource = require('./src/main/cncb-source').createCncbSource((url, options) => axios.get(url, options), cheerio.load, { page: cncbPage });
+
+// Host-private authority: renderer provenance labels never authorize recovery.
+const cncbOfficialManifests = new Map();
+async function discoverCncbSource(run) {
+  const result = await rawDiscoverCncbSource(run);
+  if (result.state === 'official_file_link') for (const f of result.files || []) {
+    if (f.format === 'fastq' && f.manifestProvenance === 'cncb-official-manifest' && f.size > 0 && /^[a-f0-9]{32}$/.test(f.md5)) {
+      if (cncbOfficialManifests.size >= 10000) cncbOfficialManifests.delete(cncbOfficialManifests.keys().next().value);
+      cncbOfficialManifests.set(f.url, Object.freeze({url:f.url,size:f.size,md5:f.md5,provenance:'cncb-official-manifest'}));
+    }
+  }
+  return result;
+}
+const projectSources = require('./src/main/project-sources').createProjectSources({
+  discover: discoverCncbSource, ena: enaIntegrity, head: (url, options) => axios.head(url, options)
+});
+
+async function verifiedCncbFastq(run) {
+  let files;
+  if (/^CRR/.test(run)) {
+    files = await projectSources.files([run], 'cncb');
+    if (files.some(f => f.format !== 'fastq' || f.manifestProvenance !== 'cncb-official-manifest')) throw new Error('官方 GSA 清单未确认 FASTQ');
+  } else {
+    const { urls, state } = await rawDiscoverCncbSource(run, {fastqOnly:true});
+    if (!urls?.length) throw new Error(`未核实 CNCB FASTQ 链接（${state}）`);
+    const original = await enaIntegrity.list(run);
+    if (!original.length || urls.length !== original.length) throw new Error('镜像与 ENA 完整文件清单不符');
+    files = original.map(f => {
+      const matching = urls.filter(url => new URL(url).pathname.split('/').pop() === f.name);
+      if (matching.length !== 1 || !f.size || !f.md5) throw new Error('未确认同一 Run 的完整 FASTQ 文件、大小和 MD5');
+      return {...f, url:matching[0], source:'cncb', format:'fastq', networkMode:'direct'};
+    });
+  }
+  for (const file of files) await require('./src/main/fastq-source-choice').probeFastq(file, axios);
+  return files;
+}
+
 // --- 文件大小检验 ---
-ipcMain.handle('check-download-size', async (event, { type, inputVal }) => {
+ipcMain.handle('check-download-size', async (event, { type, inputVal, source }) => {
   const ids = inputVal.split(/[\s,\n;]+/).map(x => x.trim()).filter(Boolean);
   if (ids.length === 0) {
     throw new Error('请输入正确的编号或链接');
   }
 
   const files = [];
-  
+  if (['ebi_raw','ena_raw'].includes(type)) {
+    return require('./src/main/fastq-source-choice').chooseFastq(ids, source || 'ena', {
+      cncb: verifiedCncbFastq,
+      ena: source ? run => projectSources.files([run], 'ena') : async run => (await enaIntegrity.list(run)).map(f => ({...f, folder:run, source:'ena', format:'fastq'}))
+    });
+  }
+  if (source) {
+    if (!((type === 'sra_raw' && ['cncb', 'aws'].includes(source)) || (['ebi_raw', 'ena_raw'].includes(type) && source === 'ena'))) throw new Error('指定来源与文件格式不匹配');
+    return projectSources.files(ids, source);
+  }
+
   if (type === 'sra_raw') {
-    const promises = ids.map(async (acc) => {
-      const url = `https://sra-pub-run-odp.s3.amazonaws.com/sra/${acc}/${acc}`;
-      const size = await headRequestSize(url);
-      return { name: acc, url, size };
-    });
-    const results = await Promise.all(promises);
-    files.push(...results);
-  } else if (type === 'ebi_raw' || type === 'ena_raw') {
-    const promises = ids.map(async (acc) => {
-      try {
-        const enaFiles = await enaIntegrity.list(acc);
-        if (enaFiles.length) {
-          const subPromises = enaFiles.map(async (file) => ({
-            ...file, folder: acc, size: file.size || await headRequestSize(file.url)
-          }));
-          return await Promise.all(subPromises);
-        } else {
-          if (!/^SRR\d+$/i.test(acc)) throw new Error(`${acc} 暂未取得 ENA 文件列表，请稍后重试，不能自动构造 AWS SRA 地址`);
-          // 回退 AWS SRA
-          const url = `https://sra-pub-run-odp.s3.amazonaws.com/sra/${acc}/${acc}`;
-          const size = await headRequestSize(url);
-          return [{ name: acc, url, size }];
-        }
-      } catch (e) {
-        if (!/^SRR\d+$/i.test(acc)) throw new Error(`${acc} 的 ENA 文件查询失败：${e.message}；请重试检验下载大小`);
-        // 回退 AWS SRA
-        const url = `https://sra-pub-run-odp.s3.amazonaws.com/sra/${acc}/${acc}`;
-        const size = await headRequestSize(url);
-        return [{ name: acc, url, size }];
+    // Resolve each official domestic link before considering the SRR archive
+    // fallback. Size and validators belong only to the selected representation.
+    for (const input of ids) {
+      const acc = input.toUpperCase();
+      if (!/^(SRR|ERR|DRR|CRR)\d+$/.test(acc)) throw new Error(`无效 SRA Run 编号：${input}`);
+      if (/^CRR/.test(acc)) { files.push(...await projectSources.files([acc], 'cncb')); continue; }
+      const domestic = await discoverCncbSource(acc);
+      let url = domestic.url, source = 'cncb';
+      if (!url) {
+        if (!/^SRR\d+$/.test(acc)) throw new Error(`${acc} 未取得官方 SRA 链接（CNCB：${domestic.state}），不会猜测 AWS 路径`);
+        const verified = await projectSources.files([acc], 'aws');
+        files.push(...verified.map(file => ({ ...file, sourceDiscovery: domestic })));
+        continue;
       }
-    });
-    const results = await Promise.all(promises);
-    results.forEach(subList => files.push(...subList));
+      const size = await headRequestSize(url);
+      files.push({ name: `${acc}.sra`, url, size, source, format: 'sra', networkMode: 'direct', sourceDiscovery: domestic });
+    }
   } else if (type === 'geo_suppl') {
     for (const acc of ids) {
       try {
@@ -2282,17 +1144,8 @@ ipcMain.handle('check-download-size', async (event, { type, inputVal }) => {
         const stub = acc.replace(numPart, stubNum);
         const geoUrl = `https://ftp.ncbi.nlm.nih.gov/geo/series/${stub}/${acc}/suppl/`;
 
-        // 请求页面并解析链接 (优先走加速代理，失败则回退直连)
-        let res;
-        try {
-          res = await axios.get(geoUrl, {
-            timeout: 15000,
-            proxy: { protocol: 'http', host: '127.0.0.1', port: 43289 }
-          });
-        } catch (proxyErr) {
-          console.warn(`Failed to fetch GEO page via proxy: ${proxyErr.message}, falling back to direct connection`);
-          res = await axios.get(geoUrl, { timeout: 12000 });
-        }
+        // 直连请求页面并解析链接
+        const res = await axios.get(geoUrl, { timeout: 15000, proxy: false });
         const $ = cheerio.load(res.data);
         const links = $('a');
         const candidateLinks = [];
@@ -2334,16 +1187,7 @@ ipcMain.handle('check-download-size', async (event, { type, inputVal }) => {
         const recordId = match[1];
         const apiUrl = `https://zenodo.org/api/records/${recordId}`;
 
-        let res;
-        try {
-          res = await axios.get(apiUrl, {
-            timeout: 15000,
-            proxy: { protocol: 'http', host: '127.0.0.1', port: 43289 }
-          });
-        } catch (proxyErr) {
-          console.warn(`Failed to fetch Zenodo API via proxy: ${proxyErr.message}, falling back to direct connection`);
-          res = await axios.get(apiUrl, { timeout: 12000 });
-        }
+        const res = await axios.get(apiUrl, { timeout: 15000, proxy: false });
 
         if (!res.data || !Array.isArray(res.data.files) || res.data.files.length === 0) {
           throw new Error(`[Zenodo ${recordId}] 未找到任何附件数据`);
@@ -2385,15 +1229,7 @@ ipcMain.handle('check-download-size', async (event, { type, inputVal }) => {
             ? `https://huggingface.co/api/${repoType}/${rId}/tree/main/${subPath}`
             : `https://huggingface.co/api/${repoType}/${rId}/tree/main`;
           
-          let res;
-          try {
-            res = await axios.get(treeUrl, {
-              timeout: 15000,
-              proxy: clashProcess ? { protocol: 'http', host: '127.0.0.1', port: 43289 } : false
-            });
-          } catch (proxyErr) {
-            res = await axios.get(treeUrl, { timeout: 12000 });
-          }
+          const res = await axios.get(treeUrl, { timeout: 15000, proxy: false });
 
           if (!res.data || !Array.isArray(res.data)) return [];
 
@@ -2475,79 +1311,94 @@ ipcMain.handle('check-download-size', async (event, { type, inputVal }) => {
   return files;
 });
 
-// --- BioProject 查询: 输入 PRJNA/PRJEB/PRJDB → 返回关联 Run 列表 ---
-ipcMain.handle('query-bioproject', async (event, { project }) => {
-  const acc = String(project || '').trim().toUpperCase();
-  if (!/^(PRJNA|PRJEB|PRJDB)\d+$/.test(acc)) {
-    throw new Error('请输入有效的 BioProject 编号，例如 PRJNA727404');
-  }
-  const params = new URLSearchParams({
-    result: 'read_run',
-    query: `study_accession="${acc}"`,
-    fields: 'run_accession',
-    format: 'json',
-    limit: '0'
-  });
-  const url = `https://www.ebi.ac.uk/ena/portal/api/search?${params.toString()}`;
-  const request = (useProxy) => axios.get(url, {
-    timeout: 30000,
-    ...(useProxy ? { proxy: { protocol: 'http', host: '127.0.0.1', port: 43289 } } : {})
-  });
-  let response;
-  try {
-    response = await request(Boolean(clashProcess));
-  } catch (firstError) {
-    if (!clashProcess) throw firstError;
-    response = await request(false);
-  }
-  const rows = Array.isArray(response.data) ? response.data : [];
-  const runs = [...new Set(rows.map(row => String(row.run_accession || '').trim()).filter(Boolean))];
-  if (!runs.length) throw new Error(`未找到 BioProject ${acc} 关联的可下载 Run`);
-  return { project: acc, runs, count: runs.length };
+// Full metadata enumeration does not choose the eventual file host or format.
+const resolveNcbiRuns = require('./src/main/ncbi-runs').createNcbiRunResolver((url, options) => axios.get(url, options));
+const resolveAccessionRuns = require('./src/main/accession-metadata').createAccessionResolver((url, options) => axios.get(url, options), cheerio.load, resolveNcbiRuns, { page: cncbPage });
+const { mapProjects, studyRuns } = require('./src/main/project-accession');
+const { queryHraProject } = require('./src/main/hra-project');
+const hraEvidence = require('./src/main/hra-file-evidence').createHraFileEvidence();
+const getHraFileEvidence = hraEvidence.get;
+// Host-only observers invalidate admitted native transfers before another query
+// can replace their access evidence. Cancellation still waits for worker close.
+const hraNativeObservers = new Set();
+const hraProbe = require('./src/main/hra-probe').createHraProbe({
+  resolveRun: input => require('./src/main/hra-project').resolveHraRun(input, {page:cncbPage}),
+  enrich: input => require('./src/main/hra-project').readHraEnrichment(input, {page:cncbPage})
 });
-
-// --- BioSample 查询: 输入 SAMN 编号 → 返回关联 SRA run (SRR) 列表 ---
+const projectMetadataJobs = new Map();
+ipcMain.handle('query-bioproject', async (event, { project, checkId }) => {
+  const key = projectCheckKey(event, checkId);
+  const controller = new AbortController();
+  if (key) projectMetadataJobs.set(key, controller);
+  try {
+    const accession = String(project || '').trim().toUpperCase();
+    if (/^HRA\d+$/.test(accession)) {
+      const recordEvidence = hraEvidence.begin(accession);
+      if (typeof hraNativeObservers !== 'undefined') for (const notify of hraNativeObservers) notify();
+      const recordProbe = hraProbe.begin(accession);
+      const result = await queryHraProject(accession, {
+        signal: controller.signal, page: cncbPage
+      });
+      controller.signal.throwIfAborted();
+      recordEvidence(result);
+      recordProbe(result);
+      return { ...result, kind:'hra' };
+    }
+    const get = (url, options) => axios.get(url, options);
+    if (/^[SED]RP\d+$/.test(accession)) {
+      const result = await studyRuns(accession, get, controller.signal);
+      controller.signal.throwIfAborted();
+      return result;
+    }
+    const projects = await mapProjects(accession, get, controller.signal);
+    controller.signal.throwIfAborted();
+    if (projects.length > 1) return { projects, requiresSelection: true };
+    const result = await resolveAccessionRuns(projects[0], controller.signal);
+    controller.signal.throwIfAborted();
+    return { ...result, project: projects[0] };
+  } finally { if (key && projectMetadataJobs.get(key) === controller) projectMetadataJobs.delete(key); }
+});
+function projectCheckKey(event, id) {
+  if (id == null) return undefined;
+  if (typeof id !== 'string' || !/^[a-zA-Z0-9:_-]{1,96}$/.test(id)) throw new Error('无效核验请求编号');
+  return `${event?.sender?.id ?? 'loopback'}:${id}`;
+}
+ipcMain.handle('check-project-source', async (event, { runs, source, checkId }) => projectSources.check(runs, source, projectCheckKey(event, checkId)));
+ipcMain.handle('check-hra-source', async (event, input) => hraProbe.check(input, projectCheckKey(event, input.checkId)));
+ipcMain.handle('cancel-project-check', async (event, { checkId }) => { const key = projectCheckKey(event, checkId); const metadata = projectMetadataJobs.get(key); metadata?.abort(); const hra = hraProbe.cancel(key); const ordinary = projectSources.cancel(key); return Boolean(metadata || hra || ordinary); });
 ipcMain.handle('query-biosample', async (event, { biosample }) => {
-  const acc = String(biosample || '').trim();
-  if (!acc) throw new Error('请输入 BioSample 编号 (SAMN...)');
-  const proxyOpts = clashProcess ? { proxy: { protocol: 'http', host: '127.0.0.1', port: 43289 } } : false;
-
-  // 1. esearch: SAMN → SRA 记录 uid 列表
-  const searchUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=sra&term=${encodeURIComponent(acc)}&retmode=json&retmax=200`;
-  const searchRes = await axios.get(searchUrl, { timeout: 20000, ...(proxyOpts ? { proxy: proxyOpts.proxy } : {}) });
-  const idList = (searchRes.data?.esearchresult?.idlist) || [];
-  if (idList.length === 0) throw new Error(`未找到 BioSample ${acc} 关联的 SRA 记录`);
-
-  // 2. esummary: 拿每个 SRA 记录的 runs (SRR)
-  const runs = [];
-  const batchSize = 50;
-  for (let i = 0; i < idList.length; i += batchSize) {
-    const batch = idList.slice(i, i + batchSize);
-    const sumUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=sra&id=${batch.join(',')}&retmode=json`;
-    const sumRes = await axios.get(sumUrl, { timeout: 20000, ...(proxyOpts ? { proxy: proxyOpts.proxy } : {}) });
-    const result = sumRes.data?.result || {};
-    for (const uid of (result.uids || [])) {
-      const rec = result[uid];
-      if (!rec || !rec.runs) continue;
-      // 解析 runs XML: <Run acc="SRR..." .../>
-      const runMatches = String(rec.runs).matchAll(/<Run\s+acc="([^"]+)"/g);
-      for (const m of runMatches) runs.push(m[1]);
+  const acc = String(biosample || '').trim().toUpperCase();
+  if (!/^(?:SAMN|SAMEA|SAMD)\d+$/.test(acc)) throw new Error('请输入有效的 BioSample 编号，例如 SAMN30029129');
+  return { ...await resolveAccessionRuns(acc), biosample: acc };
+});
+ipcMain.handle('start-download', async (event, { files, targetDir, maxConcurrent }) => {
+  if (!Array.isArray(files) || !files.length) throw new Error('下载队列为空，请先检验链接生成任务');
+  const explicitIds = new Set();
+  for (const file of files) {
+    if (!file || typeof file !== 'object' || Array.isArray(file)) throw new Error('无效下载任务');
+    if (file.isUpdate) throw new Error('Lite 不支持更新包任务，请使用普通直链下载并选择保存目录');
+    if (file.originalIndex !== undefined) {
+      if (!Number.isSafeInteger(file.originalIndex) || file.originalIndex < 0) throw new Error('任务编号必须为非负安全整数');
+      if (explicitIds.has(file.originalIndex)) throw new Error('同一批次任务编号不能重复');
+      explicitIds.add(file.originalIndex);
     }
   }
-
-  if (runs.length === 0) throw new Error(`BioSample ${acc} 未找到可下载的 SRA run`);
-  return { biosample: acc, runs: [...new Set(runs)], count: new Set(runs).size };
-});
-ipcMain.handle('start-download', async (event, { files, targetDir, token, maxConcurrent }) => {
-  if (!Array.isArray(files) || !files.length) throw new Error('下载队列为空，请先检验链接生成任务');
   if (typeof targetDir !== 'string' || !targetDir) throw new Error('请先选择下载保存目录');
+  // Opt-in only. Capture installation identity before the first await, including
+  // the uninstalled state: a new install during preparation must not inherit a
+  // default-mode admission. No mkdir/history/worker/request precedes this gate.
+  const tailInstallation = installedTailEvidence, tailGeneration = tailEvidenceGeneration;
+  // Capture only host-owned records before any await or shared source-lane wait.
+  // Never take an authorization capability from renderer task fields.
+  const admittedHraRecords = new Map(files.map(file => [file.url, getHraFileEvidence(file.url)]));
+  const downloadAuthorization = await captureDownloadAuthorization(event);
   if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true });
   const staging = getSettings().stagingEnabled ? getSettings().stagingDir : null;
   if (getSettings().stagingEnabled && !staging) throw new Error('请在设置中指定中转目录');
   if (staging) {
     fs.mkdirSync(staging, { recursive: true });
     const available = await require('./src/main/staging-delivery').available(staging);
-    if (files.some(file => !file.isUpdate && !(Number(file.size) > 0))) throw new Error('中转模式需要先检验文件大小，再开始下载');
+    if (files.some(file => !(Number(file.size) > 0))) throw new Error('中转模式需要先检验文件大小，再开始下载');
     const largest = Math.max(...files.map(file => Number(file.size) || 0));
     if (available < largest + 64 * 1048576) throw new Error('中转空间不足以容纳单个最大文件及安全余量');
     const a = fs.statSync(staging), b = fs.statSync(targetDir);
@@ -2557,8 +1408,8 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
   // Existing allocated data does not need to be reserved a second time.
   const { additionalSpace } = require('./src/main/download-space');
   const totalRequiredSpace = await additionalSpace(files, file => path.join(
-    file.isUpdate ? app.getPath('downloads') : targetDir,
-    file.isUpdate ? '' : (sanitizePathSegment(file.folder) || ''),
+    targetDir,
+    sanitizePathSegment(file.folder) || '',
     sanitizePathSegment(file.name) || 'download'
   ));
   let freeSpace = null;
@@ -2571,16 +1422,72 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
   }
 
 
-  const outcomes = new Map();
+  const outcomes = new Map(), acceptedGenerations = new Map();
+  const desktopTailHistory = tailInstallation ? require('./src/main/desktop-tail-history') : null;
+  const acceptedDesktopTasks = new Map(), desktopWorkerPaths = new Map(), desktopAdoptionCommitted = new Map();
+  const ownsTransfer = id => transferStatusSenders.get(id) === sendStatus;
+  function releaseTransfer(id) {
+    // A retired batch must never clear a replacement task using the same ID.
+    if (!ownsTransfer(id)) return;
+    cancelledFiles.delete(id); pausedAxelFiles.delete(id);
+    ownedTransferIds.delete(id); transferStatusSenders.delete(id);
+  }
   function sendStatus(data) {
+    if (!ownsTransfer(data.index)) return; // Late worker events cannot mutate a new generation.
+    if (data.verification?.tailEvidence && (installedTailEvidence !== tailInstallation || tailEvidenceGeneration !== tailGeneration || data.status === 'cancelled' || cancelledFiles.has(data.index))) {
+      const { tailEvidence, ...originalVerification } = data.verification;
+      data = { ...data, verification: originalVerification };
+    }
+    if (transferLiveView) {
+      const accepted = acceptedGenerations.get(data.index), current = transferLiveView.get(data.index);
+      if (!accepted || !current || accepted !== current.liveToken) return;
+      data = { ...data, liveToken: accepted };
+    }
+    if (desktopTransferOwnership && !transferLiveView)
+      data = { ...data, ...desktopTransferOwnership.status(acceptedDesktopTasks.get(data.index), data.savePath) };
+    if (desktopTailHistory && !transferLiveView && data.status === 'failed' && data.verification?.tailEvidence) {
+      try {
+        desktopTailHistory.persistFailure(transfersStore, acceptedDesktopTasks.get(data.index), desktopWorkerPaths.get(data.index), data);
+      } catch (error) {
+        console.error('保存桌面主机校验证据失败:', error.message);
+        const { tailEvidence, ...originalVerification } = data.verification;
+        data = { ...data, verification: tailEvidence.status === 'published-history-pending' ? { ...originalVerification, tailEvidence } : originalVerification, historySaveErrorCode: 'TAIL_EVIDENCE_PERSISTENCE_FAILED',
+          historySaveError: '传输结果未能保存，请检查数据目录权限或剩余空间' };
+      }
+    }
+    if (desktopTransferOwnership && !transferLiveView && ['completed', 'failed', 'cancelled'].includes(data.status) && !data.verification?.tailEvidence && !desktopAdoptionCommitted.has(data.index)) {
+      const task = acceptedDesktopTasks.get(data.index), workerPath = desktopWorkerPaths.get(data.index);
+      if (task && desktopTransferOwnership.status(task, workerPath).liveToken) {
+        try { desktopTransferOwnership.retire(task, workerPath, data); }
+        catch (error) {
+          console.error('保存桌面主机终态失败:', error.message);
+          // Persistence failure is not a transfer failure. Preserve the original
+          // status/path/verification and explicitly report the retained active row.
+          data = { ...data, historySaveErrorCode: 'DESKTOP_TERMINAL_PERSISTENCE_FAILED', historySaveError: '传输结果未能保存，主机活动记录已保留；请检查数据目录权限或剩余空间' };
+        }
+      }
+    }
+    if (data.status === 'completed' && desktopAdoptionCommitted.has(data.index)) {
+      // The independent CAS is authoritative, including originalFailure/transaction
+      // metadata. Project that exact terminal; never replace it on the next merge.
+      data = { ...data, ...desktopAdoptionCommitted.get(data.index), index: data.index };
+    }
     if (['completed', 'failed', 'cancelled', 'paused'].includes(data.status)) outcomes.set(data.index, data);
+    const live = transferLiveView?.update(data);
+    if (live) data = { ...data, liveToken: live.liveToken, targetDir: live.targetDir, originalIndex: live.originalIndex };
+    if (transferLiveView && ['completed', 'failed', 'cancelled', 'paused'].includes(data.status) && !(data.status === 'completed' && data.verification?.tailEvidence?.status === 'adopted')) {
+      try { transfersStore.save(transferLiveView.merge(transfersStore.read())); }
+      catch (error) {
+        console.error('保存服务端传输结果失败:', error.message);
+        data = { ...data, historySaveError: '传输结果未能保存，请检查数据目录权限或剩余空间' };
+      }
+    }
     event.sender.send('download-status', data);
   }
   const MAX_RETRIES = 4; // initial attempt plus at most three network retries
-  const maxConcurrentCount = staging ? 1 : Math.max(1, parseInt(maxConcurrent, 10) || 3);
+  const maxConcurrentCount = staging ? 1 : fileLimit(maxConcurrent, getSettings().maxConcurrent);
   const actualConcurrentCount = Math.max(1, Math.min(maxConcurrentCount, files.length));
   const lowPowerMode = Boolean(getSettings().lowPowerMode);
-  const stableMode = Boolean(getSettings().stableMode);
   const deepIntegrityCheck = Boolean(getSettings().deepIntegrityCheck);
 
   let activeCount = 0;
@@ -2592,15 +1499,23 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
 
   async function downloadSingleFile(file, fileIndex) {
     if (cancelled) return;
-    const directDownload = file.networkMode === 'direct';
+    file.networkMode = 'direct';
+    const progressIdentity = transferLiveView?.get(fileIndex);
+    const tailSourceURL = file.url; // Trusted accepted task closure, not later renderer fields.
+    let tailAttempted = false, tailAdopted = false, tailOriginalFailure;
+    const tailCurrent = () => installedTailEvidence === tailInstallation && tailEvidenceGeneration === tailGeneration &&
+      !cancelled && !cancelledFiles.has(fileIndex) && (!transferLiveView || transferLiveView.get(fileIndex)?.liveToken === progressIdentity?.liveToken);
+    let connectionPlan;
+    const sendProgress = data => {
+      if (!ownsTransfer(fileIndex)) return;
+      if (transferLiveView && (!progressIdentity || acceptedGenerations.get(fileIndex) !== progressIdentity.liveToken || transferLiveView.get(fileIndex)?.liveToken !== progressIdentity.liveToken)) return;
+      const sample = { ...connectionPlan, ...data, index: fileIndex, ...(progressIdentity ? { liveToken: progressIdentity.liveToken, targetDir: progressIdentity.targetDir } : {}) };
+      if (transferLiveView && !transferLiveView.observeProgress(sample)) return;
+      event.sender.send('download-progress', sample);
+    };
 
-    let fileDestFolder;
-    if (file.isUpdate) {
-      fileDestFolder = app.getPath('downloads');
-    } else {
-      const safeFolder = sanitizePathSegment(file.folder);
-      fileDestFolder = safeFolder ? path.join(targetDir, safeFolder) : targetDir;
-    }
+    const safeFolder = sanitizePathSegment(file.folder);
+    let fileDestFolder = safeFolder ? path.join(targetDir, safeFolder) : targetDir;
 
     if (!fs.existsSync(fileDestFolder)) {
       try { fs.mkdirSync(fileDestFolder, { recursive: true }); } catch (e) {}
@@ -2629,12 +1544,21 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
     }
 
     const finalSavePath = savePath;
-    const usingStaging = Boolean(staging && !file.isUpdate && !downloadFiles.hasResume(finalSavePath) && !fs.existsSync(finalSavePath));
+    const recovery = require('./src/main/native-transfer/cncb-recovery');
+    const journalDirectory = path.join(app.getPath('userData'), 'cncb-recovery-journals');
+    const usingStaging = Boolean(staging && !recovery.hasOrdinaryState(finalSavePath) &&
+      !recovery.hasEntry(recovery.recoveryJournalPath(finalSavePath, journalDirectory)));
     if (usingStaging) {
       const key = require('crypto').createHash('sha256').update(finalSavePath + '\n' + file.url).digest('hex');
       fileDestFolder = path.join(staging, key);
       fs.mkdirSync(fileDestFolder, { recursive: true });
       savePath = path.join(fileDestFolder, safeName);
+    }
+    if (desktopTailHistory) {
+      // The adopter anchors the existing parent via realpath. Bind the worker to
+      // that same actual path (not a /var alias or a renderer filename guess).
+      savePath = path.join(fs.realpathSync(path.dirname(savePath)), path.basename(savePath));
+      desktopWorkerPaths.set(fileIndex, savePath);
     }
     let bioGuard = null;
     let nativeResult = null;
@@ -2649,30 +1573,73 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
       } catch (_) { /* Diagnostics must not change the download result. */ }
     };
     let verification = null, releaseFile = null, backupPath = file.backupPath || null;
+    let cncbRecoveryOptions = null;
     let engineForFile, axelBin, deepForFile = deepIntegrityCheck || Boolean(file.redownloadMismatch || file.backupPath);
     try {
+    if (desktopTailHistory && transferLiveView) {
+      require('./src/main/tail-adoption-history').bindActivePath(transfersStore, acceptedDesktopTasks.get(fileIndex), savePath, () => {
+        if (!tailCurrent()) throw new Error('Host generation no longer current');
+      });
+    }
+    if (desktopTransferOwnership && desktopTailHistory && !transferLiveView) {
+      desktopTransferOwnership.register(acceptedDesktopTasks.get(fileIndex), savePath, () => {
+        if (!tailCurrent()) throw new Error('Desktop host generation no longer current');
+      });
+    }
     if (usingStaging && await require('./src/main/staging-delivery').available(staging) < Number(file.size) + 64*1048576) throw new Error('中转剩余空间不足，已保留断点');
     releaseFile = downloadFiles.claimFile(savePath);
+    const journalPath = recovery.recoveryJournalPath(savePath, journalDirectory);
+    const hasRecoveryJournal = recovery.hasEntry(journalPath);
     const knownMismatch = await downloadFiles.priorMismatch(savePath, file.url);
-    if (!downloadFiles.hasResume(savePath) && (file.redownloadMismatch || knownMismatch)) {
+    const repairEligible = Boolean(require('./src/main/fastq-repair-source').repairSource(file, { expectedSize: file.size, expectedMd5: file.md5 }, { deep: deepForFile, allowUnresolved: true }));
+    if (!hasRecoveryJournal && !downloadFiles.hasResume(savePath) && (file.redownloadMismatch || (knownMismatch && !repairEligible))) {
       backupPath = await downloadFiles.preserveForRedownload(savePath);
       deepForFile = true;
     }
-    engineForFile = selectEngine(file, getSettings(), savePath);
-    if (engineForFile === 'axel') axelBin = getAxelBinaryPath();
-    sendStatus({ index: fileIndex, status: 'downloading', phase: 'preparing', savePath, engine: engineForFile, backupPath, redownloadPrepared: Boolean(backupPath), speed: backupPath ? '原文件已保留，正在重新下载…' : '正在准备下载…' });
+    const engineSettings = getSettings();
+    // Old history/retry rows persist the observed engine. QTrans is automatic:
+    // recheck its official evidence for this generation, including missing clients.
+    if (file.engine === 'qtrans') delete file.engine;
+    const nativeBinding = await require('./src/main/native-transfer/journal').readJournalBinding(
+      hasRecoveryJournal ? journalPath : savePath + '.biodl-journal', { url: file.url });
+    const downloadPlan = resolveDownloadPlan(file, engineSettings, savePath, { nativeBinding });
+    const ordinaryEngine = downloadPlan.engine;
+    engineForFile = ordinaryEngine;
+    const curlRange = downloadPlan.rangeTransport === 'curl-range';
+    const admittedHraEvidence = admittedHraRecords.get(file.url);
+    const assertHraAccess = () => {
+      if (admittedHraEvidence && !hraEvidence.isCurrent(admittedHraEvidence)) {
+        throw Object.assign(new Error('HRA 访问授权已变更，请重新查询文件；现有数据已保留'), { code: 'HRA_ACCESS_REVOKED' });
+      }
+    };
+    assertHraAccess();
+    if (curlRange) {
+      deepForFile = true;
+      const official = getHraFileEvidence(file.url) || cncbOfficialManifests.get(file.url);
+      if (official) {
+        if ((file.md5 && official.md5 && String(file.md5).toLowerCase() !== String(official.md5).toLowerCase()) ||
+            (file.size && official.size && Number(file.size) !== Number(official.size))) {
+          throw Object.assign(new Error('文件参考值与官方清单不一致，已停止下载'), { code: 'RECOVERY_MANIFEST' });
+        }
+        if (official.md5) file.md5 = official.md5;
+        if (official.size) file.size = official.size;
+      }
+    }
+    let qtransVerified = false;
     // Fetch metadata alongside the transfer, including old saved tasks/direct ENA links.
     const referencePromise = enaIntegrity.reference(file, { deep: deepForFile });
-    const checkControl = async () => {
+    const checkControl = async (context = {}) => {
+      assertHraAccess();
+      if (context.signal?.aborted) throw context.signal.reason;
       if (cancelled || cancelledFiles.has(fileIndex)) throw new Error('Cancelled');
       // Keep the same task alive while hashing is paused, as with a suspended Axel.
-      // Resuming must not start a second download or bypass consumption reporting.
+      // Resuming must not start a second download or bypass integrity checks.
       while (pausedAxelFiles.has(fileIndex)) {
-        await new Promise(resolve => { activeIntegrityChecks.get(fileIndex).wake = resolve; });
+        await require('./src/main/integrity-pause').waitIntegrityResume(activeIntegrityChecks.get(fileIndex), context.signal);
         if (cancelled || cancelledFiles.has(fileIndex)) throw new Error('Cancelled');
       }
     };
-    const integrityFields = () => ({ verification, md5: file.md5 || null, size: file.size, engine: engineForFile, backupPath });
+    const integrityFields = () => ({ verification, md5: file.md5 || null, size: file.size, engine: engineForFile, rangeTransport: engineForFile === 'native' ? downloadPlan.rangeTransport || 'axios' : null, backupPath, ...(tailOriginalFailure ? { originalFailure: tailOriginalFailure } : {}) });
     async function checkIntegrity(existing = false) {
       activeIntegrityChecks.set(fileIndex, { wake: () => {} });
       let lastProgressAt = 0;
@@ -2684,7 +1651,16 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
         if (bioGuard && !reference.expectedSize) reference.expectedSize = bioGuard.size;
         if (reference.expectedMd5) file.md5 = reference.expectedMd5;
         if (reference.expectedSize) file.size = reference.expectedSize;
-        const transport = bioGuard ? await bioGuard.verify({ existing }) : null;
+        // A pre-existing same-size file is not evidence of this download. An
+        // expected digest must be checked even when optional deep checks are off.
+        // Guarded sources retain their existing remote/local sample verification.
+        if (existing && reference.expectedMd5) deepForFile = true;
+        if (existing && !reference.expectedMd5 && !bioGuard) {
+          throw Object.assign(new Error('目标已有同名同大小文件，但缺少可信来源或 MD5 证据；已保留原文件，请改名或选择其他目录后重试'), { code: 'EXISTING_FILE_CONFLICT' });
+        }
+        // Guard source generation was fixed at preparation. Verify local samples
+        // only after optional official-MD5 repair, never bypass them on success.
+        let transport = null;
         verification = await verifyFile(savePath, reference, {
           deep: deepForFile, checkControl,
           onProgress: (bytes, total) => {
@@ -2697,8 +1673,39 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
             });
           }
         });
+        if (verification.status === 'mismatch') {
+          const repairController = new AbortController();
+          activeIntegrityChecks.get(fileIndex).cancel = () => repairController.abort();
+          const priorCancel = cancelTokens.get(fileIndex);
+          cancelTokens.set(fileIndex, () => { repairController.abort(); if (priorCancel) priorCancel(); });
+          try {
+            verification = await require('./src/main/fastq-repair-policy').repairMismatch({
+              file, filename: savePath, reference, verification, deep: deepForFile, checkControl,
+              signal: repairController.signal,
+              loadCheckpointBinary: () => require('./src/main/checkpoint-resources').loadCheckpointResources(BIN_DIR),
+              onProgress: progress => {
+                const now = Date.now(); if (now - lastProgressAt < 500) return; lastProgressAt = now;
+                sendStatus({ index: fileIndex, status: 'downloading', phase: progress.phase || 'repair-scan', savePath,
+                  speed: progress.phase === 'repair-fetch' ? '正在比对并局部补取损坏候选区段…' : progress.phase === 'repair-final-md5' ? '正在复核修补后官方 MD5…' : '正在扫描 FASTQ/gzip，定位或复核损坏…', md5: file.md5, size: file.size });
+              }
+            });
+          } finally {
+            if (activeIntegrityChecks.has(fileIndex)) delete activeIntegrityChecks.get(fileIndex).cancel;
+            if (priorCancel) cancelTokens.set(fileIndex, priorCancel); else cancelTokens.delete(fileIndex);
+          }
+        }
+        if (curlRange && (reference.gzip || /\.gz$/i.test(new URL(file.url).pathname)) && verification.status !== 'mismatch') {
+          const gzip = await require('./src/main/curl-host-policy').verifyCurlGzip(savePath, checkControl);
+          verification.gzipVerified = gzip.gzipVerified;
+          if (nativeResult) Object.assign(nativeResult, gzip, { remoteChecksumVerified: verification.status === 'verified' });
+        }
+        if (bioGuard) transport = await bioGuard.verify({ existing });
         if (transport) verification.transport = transport;
-        if (nativeResult) verification.transport = { status: 'range-verified', engine: 'native', boundaries: 'overlap-checked', remoteChecksumVerified: false };
+        if (nativeResult) verification.transport = {
+          status: 'range-verified', engine: 'native', boundaries: 'overlap-checked',
+          remoteChecksumVerified: nativeResult.remoteChecksumVerified === true,
+          ...(nativeResult.gzipVerified ? { gzipVerified: true } : {})
+        };
         if (bioGuard) await bioGuard.complete(verification);
         await downloadFiles.persistVerification(savePath, file.url, verification);
         if (verification.status === 'mismatch') {
@@ -2709,7 +1716,46 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
         await checkControl();
         return verification;
       } catch (error) {
+        // Only a real native/original verifyFile size exception may enter this
+        // experiment, once per accepted task generation (not per network retry).
+        if (tailInstallation && !tailAttempted && tailCurrent() && error.code === 'FILE_SIZE_MISMATCH' && error.verification?.status === 'failed') {
+          tailAttempted = true;
+          const controller = new AbortController(), active = activeIntegrityChecks.get(fileIndex);
+          if (active) active.cancel = () => controller.abort();
+          const control = async () => { await checkControl(); if (!tailCurrent()) throw Object.assign(new Error('Cancelled'), { code: 'ABORT_ERR' }); };
+          let evidence;
+          try {
+            // Only host accepted generation fields enter adoption, never renderer input.
+            const acceptedTask = acceptedDesktopTasks.get(fileIndex);
+            const hostTask = acceptedTask && Object.freeze(Object.fromEntries(['liveToken', 'originalIndex', 'url', 'targetDir'].map(key => {
+              const descriptor = Object.getOwnPropertyDescriptor(acceptedTask, key);
+              return [key, descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined];
+            })));
+            evidence = await tailInstallation.runtime.attempt({ filename: path.resolve(savePath), sourceURL: tailSourceURL, hostTask,
+              targetDir: path.dirname(finalSavePath), officialFailure: error, signal: controller.signal, checkControl: control,
+              commitAdoption: adoption => {
+                // Independent host completion CAS precedes terminal publication;
+                // sendStatus must not overwrite it with a second blind save.
+                if (!desktopTailHistory) throw new Error('Desktop host history required for adoption');
+                const committed = require('./src/main/tail-adoption-history').commitCompleted(transfersStore, acceptedDesktopTasks.get(fileIndex), adoption,
+                  () => { if (!tailCurrent() || controller.signal.aborted) throw Object.assign(new Error('Cancelled'), { code: 'ABORT_ERR' }); });
+                desktopAdoptionCommitted.set(fileIndex, committed.completed.find(row => row.liveToken === hostTask.liveToken && row.originalIndex === fileIndex && row.savePath === adoption.published.paths.targetPath));
+              } });
+            if (evidence?.status === 'adopted') {
+              savePath = evidence.savePath; tailAdopted = true; tailOriginalFailure = error.verification;
+              verification = { ...evidence.verification, tailEvidence: evidence.evidence };
+              return verification;
+            }
+          } catch (tailError) { evidence = require('./src/main/tail-evidence-runtime').failureProjection(tailError); }
+          finally { if (active) delete active.cancel; }
+          // Late runtime/cancel/generation results must not enter status/history.
+          if (tailCurrent() && !controller.signal.aborted) error.verification = { ...error.verification, tailEvidence: evidence };
+        }
         verification = error.verification || { status: ['Paused', 'Cancelled'].includes(error.message) ? 'interrupted' : 'failed', reason: error.message };
+        if (error.preserveMismatch) {
+          try { await downloadFiles.persistVerification(savePath, file.url, verification); }
+          catch (storageError) { error.persistenceError = storageError; recordDiagnostic({ type: 'repair-result-persistence-failed', error: errorDetails(storageError) }); }
+        }
         throw error;
       } finally {
         activeIntegrityChecks.delete(fileIndex);
@@ -2725,13 +1771,13 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
 
     const guardedUrl = bioSource(file.url);
     async function prepareGuard() {
-    if (guardedUrl && !file.isUpdate && engineForFile !== 'native') {
+    if (guardedUrl && engineForFile !== 'native') {
       activeIntegrityChecks.set(fileIndex, { wake: () => {} });
       try {
         sendStatus({ index: fileIndex, fileName: file.name, status: 'downloading', phase: 'verifying', speed: '正在核对源文件与断点…', savePath });
         bioGuard = await createBioTransferGuard({
           url: guardedUrl, filename: savePath, expectedSize: file.size, engine: engineForFile,
-          proxy: !directDownload && clashProcess ? { protocol: 'http', host: '127.0.0.1', port: 43289 } : false,
+          proxy: false,
           checkControl,
           isPaused: () => pausedAxelFiles.has(fileIndex),
           onDiagnostic: recordDiagnostic,
@@ -2742,18 +1788,74 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
     }
 
     }
-    await prepareGuard();
+    // Probe only from this admitted task, under its source lease and file claim.
+    // No client/manifest/entry leaves exactly the original URL for ordinary dispatch.
+    const qtrans = require('./src/main/qtrans');
+    const officialRecord = () => getHraFileEvidence(file.url) || cncbOfficialManifests.get(file.url);
+    const record = downloadPlan.allowAutomaticRoute && file.source === 'cncb' && !hasRecoveryJournal && !backupPath && officialRecord();
+    const candidate = record && qtrans.eligible(file, engineSettings, record);
+    if (candidate) {
+      const waiting = { wake: () => {} };
+      activeIntegrityChecks.set(fileIndex, waiting);
+      try {
+        const result = await qtrans.attempt({ candidate, destination: savePath, check: checkControl,
+          current: () => {
+            if (record.access === 'open') return hraEvidence.isCurrent(record);
+            const latest = cncbOfficialManifests.get(record.url);
+            return latest?.size === record.size && latest?.md5 === record.md5;
+          },
+          isPaused: () => pausedAxelFiles.has(fileIndex),
+          otherState: () => recovery.hasEntry(journalPath) || (usingStaging && (qtrans.hasState(finalSavePath) || recovery.hasEntry(recovery.recoveryJournalPath(finalSavePath, journalDirectory)))),
+          onProcess: proc => {
+            if (proc) { activeIntegrityChecks.delete(fileIndex); activeAxelProcesses.set(fileIndex, proc); }
+            else { activeAxelProcesses.delete(fileIndex); activeIntegrityChecks.set(fileIndex, waiting); }
+          },
+          onStart: () => {
+            engineForFile = 'qtrans';
+            sendStatus({ index: fileIndex, fileName: file.name, status: 'downloading', phase: 'transferring', engine: 'qtrans', requestedConnections: 1, connectionLimit: 1, percentage: null, savePath, speed: '正在使用 QTrans 下载…' });
+          },
+          onVerify: () => sendStatus({ index: fileIndex, status: 'downloading', phase: 'verifying', engine: 'qtrans', savePath, speed: '正在校验 QTrans 文件…' })
+        });
+        if (result.verification) {
+          verification = result.verification; qtransVerified = true;
+          file.md5 = verification.expectedMd5; file.size = verification.actualSize;
+          await checkControl();
+          await downloadFiles.persistVerification(savePath, file.url, verification);
+        } else {
+          engineForFile = ordinaryEngine;
+          recordDiagnostic({ type: 'qtrans-skipped', reason: result.reason, engine: engineForFile });
+        }
+      } finally { activeIntegrityChecks.delete(fileIndex); }
+    }
+    if (!qtransVerified) {
+      // Native recovery owns an existing journal. For a fresh destination,
+      // explicit per-task and non-default HTTP/biological engine choices win.
+      const config = engineSettings.downloadEngines;
+      if (hasRecoveryJournal || (downloadPlan.allowAutomaticRoute && !file.engine && !file.isFtp && !file.transport && config.bio === 'inherit' && config.http === 'aria2')) {
+        cncbRecoveryOptions = await recovery.selectRecovery({file, filename:savePath, settings:engineSettings, journalDirectory, journalExists:hasRecoveryJournal,
+          lookupManifest: async (url, run) => {
+            if (!cncbOfficialManifests.has(url)) await discoverCncbSource(run);
+            return cncbOfficialManifests.get(url);
+          }
+        });
+      }
+      if (cncbRecoveryOptions) { fs.mkdirSync(journalDirectory, {recursive:true}); engineForFile = 'native'; }
+      if (engineForFile === 'axel') axelBin = getAxelBinaryPath();
+      sendStatus({ index: fileIndex, status: 'downloading', phase: 'preparing', savePath, engine: engineForFile, backupPath, redownloadPrepared: Boolean(backupPath), speed: backupPath ? '原文件已保留，正在重新下载…' : '正在准备下载…' });
+      await prepareGuard();
+    }
 
     // A full-size file with an engine sidecar can still contain unwritten blocks.
     // Only consider a file without resume metadata for deduplication; verify before skipping.
-    if (fs.existsSync(savePath) && !downloadFiles.hasResume(savePath) && !(engineForFile === 'native' && fs.existsSync(savePath + '.biodl-journal'))) {
+    if (!qtransVerified && !hasRecoveryJournal && fs.existsSync(savePath) && !downloadFiles.hasResume(savePath) && !(engineForFile === 'native' && fs.existsSync(savePath + '.biodl-journal'))) {
       const localStats = fs.statSync(savePath);
       if (localStats.isFile() && file.size > 0 && localStats.size === Number(file.size)) {
         try {
           await checkIntegrity(true);
-          if (usingStaging) {
+          if (usingStaging && !tailAdopted) {
             activeIntegrityChecks.set(fileIndex, { wake: () => {} });
             try { await require('./src/main/staging-delivery').deliver(savePath, finalSavePath, checkControl); }
+            catch (error) { if (error.publishedPath === finalSavePath) savePath = finalSavePath; throw require('./src/main/staging-outcome').annotateDeliveryFailure(error, finalSavePath); }
             finally { activeIntegrityChecks.delete(fileIndex); }
             savePath = finalSavePath;
             await downloadFiles.persistVerification(savePath, file.url, verification);
@@ -2765,7 +1867,7 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
           });
           return;
         } catch (error) {
-          if (error.verification?.status === 'mismatch') {
+          if (error.verification?.status === 'mismatch' && !error.preserveMismatch) {
             await checkControl();
             if (bioGuard) { await bioGuard.close(); bioGuard = null; }
             backupPath = await downloadFiles.preserveForRedownload(savePath);
@@ -2775,7 +1877,7 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
             sendStatus({ index: fileIndex, status: 'downloading', savePath, backupPath, engine: engineForFile, redownloadPrepared: true, speed: 'MD5 不一致，已保留原文件并重新下载…' });
           } else {
             const status = error.message === 'Paused' ? 'paused' : error.message === 'Cancelled' ? 'cancelled' : 'failed';
-            sendStatus({ index: fileIndex, fileName: file.name, status, percentage: null, speed: error.message, savePath, ...integrityFields() });
+            sendStatus({ index: fileIndex, fileName: file.name, status, percentage: null, speed: error.message, errorCode: error.code || null, savePath, delivery: error.delivery || null, ...integrityFields() });
             return;
           }
         }
@@ -2783,30 +1885,14 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
     }
 
     let attempt = 0;
-    let downloadSuccess = false;
+    let downloadSuccess = qtransVerified;
     let lastErrorMsg = '';
     let preservePartialFile = false;
 
-    const env = { ...process.env };
-    if (!directDownload && clashProcess !== null) {
-      env.http_proxy = 'http://127.0.0.1:43289';
-      env.https_proxy = 'http://127.0.0.1:43289';
-      env.all_proxy = 'http://127.0.0.1:43289';
-      env.HTTP_PROXY = 'http://127.0.0.1:43289';
-      env.HTTPS_PROXY = 'http://127.0.0.1:43289';
-      env.ALL_PROXY = 'http://127.0.0.1:43289';
-    } else {
-      delete env.http_proxy;
-      delete env.https_proxy;
-      delete env.all_proxy;
-      delete env.HTTP_PROXY;
-      delete env.HTTPS_PROXY;
-      delete env.ALL_PROXY;
-      console.warn('⚠️ [Downloader] 加速内核未启动(clashProcess=null)，当前任务正在使用【直连】下载，未启用高速加速节点。');
-    }
-
-
+    const env = directEnvironment();
     async function downloadFileWithNodeStream(fileUrl, savePath, env, fileIndex, totalSize, logStream) {
+      connectionPlan = { engine: 'node-stream', requestedConnections: 1, connectionLimit: 1 };
+      sendStatus({ index: fileIndex, status: 'downloading', phase: 'connecting', ...connectionPlan, activeConnections: null });
       // Never turn sparse Axel data into a sequential overwrite, including the
       // immediate dynamic-library fallback and a race with another task.
       if (fs.existsSync(savePath + '.st') || (fs.existsSync(savePath) && fs.statSync(savePath).size > 0)) {
@@ -2824,7 +1910,7 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
           maxRedirects: 5, signal: controller.signal,
           headers: { 'Accept-Encoding': 'identity' }, decompress: false,
           validateStatus: status => status === 200,
-          proxy: env.http_proxy ? { protocol: 'http', host: '127.0.0.1', port: 43289 } : false
+          proxy: false
         });
         const ct = String(response.headers['content-type'] || '').toLowerCase();
         if (ct.includes('text/html') && !/\.(html?|xhtml)$/i.test(path.basename(savePath))) {
@@ -2853,8 +1939,8 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
             if (finalTotalSize > 0 && downloadedBytes > finalTotalSize) throw new Error('下载数据超过预期大小');
             const now = Date.now();
             if (now - lastEmitTime >= 500) {
-              mainWindow.webContents.send('download-progress', {
-                index: fileIndex,
+              sendProgress({
+                index: fileIndex, activeConnections: 1,
                 percentage: finalTotalSize > 0 ? Math.min(99, Math.floor(downloadedBytes * 100 / finalTotalSize)) : null,
                 speed: ((downloadedBytes - lastBytes) / (now - lastEmitTime) * 1000 / 1024).toFixed(1) + ' KB/s',
                 receivedBytes: downloadedBytes, totalBytes: finalTotalSize || null
@@ -2879,12 +1965,12 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
 
 // ==========================================
 // 【插件化 FTP / SFTP 协议下载引擎】
-// 优先使用 aria2c 插件进行多连接加速下载，未就绪时自动拉取插件或使用 curl 兜底
+// 使用原引擎选择结果；本函数仅执行已选定的本地 curl，不负责安装或自动降级。
 // ==========================================
 async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStream, fileDestFolder, safeName, threads, selectedEngine }) {
-  const cleanEnv = { ...process.env };
+  const cleanEnv = directEnvironment();
   for (const key of Object.keys(cleanEnv)) if (/^(http|https|ftp|all|no)_proxy$/i.test(key)) delete cleanEnv[key];
-  // 2) 针对 aria2 未就绪时，降级使用 curl 兜底断点续传
+  // 保留原 curl 断点续传与进程控制路径。
   return new Promise((resolve, reject) => {
     if (cancelled) return reject(new Error('Cancelled'));
     const curlArgs = ['--fail', '-sL', '-C', '-', '--noproxy', '*'];
@@ -2923,7 +2009,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       else speedStr = Math.round(speedBps) + ' B/s';
 
       const pct = file.size > 0 ? Math.min(99, Math.floor((curBytes / file.size) * 100)) : 50;
-      mainWindow.webContents.send('download-progress', {
+      sendProgress({
         index: fileIndex,
         percentage: pct,
         speed: speedStr,
@@ -2936,7 +2022,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       clearInterval(timer);
       activeAxelProcesses.delete(fileIndex);
       if (code === 0) {
-        mainWindow.webContents.send('download-progress', {
+        sendProgress({
           index: fileIndex,
           percentage: 100,
           speed: '0 B/s',
@@ -2997,17 +2083,6 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
         break;
       }
 
-      sendStatus({
-        index: fileIndex,
-        fileName: file.name,
-        status: 'downloading',
-        percentage: null,
-        phase: 'connecting',
-        speed: '正在连接下载源…',
-        savePath
-      });
-
-
       let threads = 16;
       if (file.size) {
         if (file.size < 500 * 1024) {
@@ -3026,10 +2101,25 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       }
       // 正常模式追求速度：单文件可到32线程、全任务合计64连接。
       // 低功耗模式优先温度与响应：单文件最多16线程、全任务合计32连接。
-      // 稳定模式：强制所有任务单线程单连接。
-      const perFileLimit = stableMode ? 1 : (lowPowerMode ? 16 : 32);
-      const totalConnectionLimit = stableMode ? actualConcurrentCount : (lowPowerMode ? 32 : 64);
+      const perFileLimit = lowPowerMode ? 16 : 32;
+      const totalConnectionLimit = lowPowerMode ? 32 : 64;
       threads = Math.max(1, Math.min(threads, perFileLimit, Math.floor(totalConnectionLimit / actualConcurrentCount)));
+      if (downloadPlan.connections) threads = Math.max(1, Math.min(downloadPlan.connections, perFileLimit, Math.floor(totalConnectionLimit / actualConcurrentCount)));
+      if (cncbRecoveryOptions) threads = cncbRecoveryOptions.connections;
+      threads = require('./src/main/direct-source-policy').connectionLimit(file.url, threads, { ...(cncbRecoveryOptions || {}), downloadPlan });
+
+      connectionPlan = { engine: engineForFile, rangeTransport: engineForFile === 'native' ? downloadPlan.rangeTransport || 'axios' : null, requestedConnections: threads,
+        connectionLimit: ['native', 'aria2'].includes(engineForFile) ? Math.min(16, threads) : engineForFile === 'curl' ? 1 : threads };
+      sendStatus({
+        index: fileIndex,
+        fileName: file.name,
+        status: 'downloading',
+        ...connectionPlan, activeConnections: null, percentage: null,
+        phase: 'connecting',
+        speed: '正在连接下载源…',
+        savePath
+      });
+
 
       const args = ['-n', threads.toString(), '-T', '20', '-U', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', '-k', '-o', savePath, bioGuard ? bioGuard.url : file.url];
       console.log(`[Downloader] ${engineForFile}, attempt ${attempt}: ${file.name}`);
@@ -3052,50 +2142,68 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
           logStream.write(`目标保存路径: ${savePath}\n`);
           logStream.write(`尝试次数: ${attempt}\n`);
           logStream.write(`线程数: ${threads}\n`);
-          logStream.write(`代理环境: ${JSON.stringify(Object.fromEntries(['http_proxy', 'https_proxy', 'all_proxy'].filter(key => env[key]).map(key => [key, redactDiagnostic(env[key])])))}\n`);
+          logStream.write(`网络模式: 国内直连（不使用代理）\n`);
           logStream.write(`引擎: ${engineForFile}\n\n`);
           activeDiagnosticStream = logStream;
           for (const line of pendingDiagnostics.splice(0)) logStream.write(line);
-          recordDiagnostic({ type: 'attempt-start', engine: engineForFile, attempt, requestedConnections: threads, actualConnectionLimit: engineForFile === 'aria2' ? Math.min(16, threads) : engineForFile === 'native' ? Math.min(16, threads) : threads });
+          recordDiagnostic({ type: 'attempt-start', engine: engineForFile, attempt, requestedConnections: threads, actualConnectionLimit: connectionPlan.connectionLimit });
         } catch (logErr) {
           console.error('Failed to create download log stream:', logErr);
         }
       }
 
       try {
+        if (cancelled || cancelledFiles.has(fileIndex)) throw new Error('Cancelled');
         const isFtpProtocol = file.isFtp || String(file.url).startsWith('ftp://') || String(file.url).startsWith('ftps://');
         const isSftpProtocol = file.isSftp || String(file.url).startsWith('sftp://');
 
         if (engineForFile === 'native') {
+          const curlBinary = curlRange ? require('./src/main/curl-host-policy').requireCurlBinary(
+            resolveToolBinary('curl'), binary => probeToolVersion(binary, directEnvironment())) : undefined;
           const task = startNativeDownload({ url: file.url, filename: savePath, connections: Math.min(16, threads),
+            rangeTransport: downloadPlan.rangeTransport || 'axios', ...(curlBinary ? { curlBinary } : {}),
             expectedSize: file.size || undefined,
-            proxy: !directDownload && clashProcess ? { protocol: 'http', host: '127.0.0.1', port: 43289 } : false }, data => {
-            if (data.type === 'progress') event.sender.send('download-progress', { index: fileIndex, engine: 'native', ...data, connectionLimit: Math.min(16, threads), speed: (data.speedBps / 1024).toFixed(1) + ' KB/s' });
+            ...(cncbRecoveryOptions || {}), proxy: false }, data => {
+            if (data.type === 'progress') sendProgress({ index: fileIndex, engine: 'native', ...data, connectionLimit: Math.min(16, threads), speed: (data.speedBps / 1024).toFixed(1) + ' KB/s' });
             if (data.type === 'state' && data.phase !== 'paused') sendStatus({ index: fileIndex, status: 'downloading', phase: data.phase === 'checking-local' ? 'verifying' : 'connecting', savePath,
               speed: data.phase === 'checking-local' ? '正在核对本地断点分块…' : data.phase === 'waiting-lock' ? '正在等待上次下载释放文件锁…' : '正在连接下载源…' });
+            if (data.type === 'retry' && [429,503].includes(data.status)) require('./src/main/direct-source-policy').acquireTransfer.recordThrottle?.(file.url, {status:data.status,retryAfter:data.retryAfter});
             if (data.type === 'retry') sendStatus({ index: fileIndex, status: 'downloading', phase: 'connecting', savePath, speed: `连接中断，保留已完成分块，${Math.ceil(data.waitMs / 1000)} 秒后重试…` });
             if (data.type !== 'progress') recordDiagnostic({ source: 'native', engine: 'native', ...data });
           });
           activeNativeTransfers.set(fileIndex, task);
           cancelTokens.set(fileIndex, () => task.cancel());
-          try { nativeResult = await task.promise; file.size = nativeResult.size; }
-          finally { activeNativeTransfers.delete(fileIndex); }
+          let accessFailure;
+          const revokeNativeAccess = () => {
+            try { assertHraAccess(); }
+            catch (error) { accessFailure ||= error; task.cancel(); }
+          };
+          if (admittedHraEvidence) hraNativeObservers.add(revokeNativeAccess);
+          revokeNativeAccess();
+          try {
+            try { nativeResult = await task.promise; }
+            catch (error) { throw accessFailure || error; }
+            if (accessFailure) throw accessFailure;
+            assertHraAccess();
+            file.size = nativeResult.size;
+          } finally { hraNativeObservers.delete(revokeNativeAccess); activeNativeTransfers.delete(fileIndex); }
           if (cancelled || cancelledFiles.has(fileIndex)) throw new Error('Cancelled');
           if (looksLikeHtmlError(savePath)) throw new Error('服务器返回网页(错误页/需登录会话),非可下载文件');
         } else if (engineForFile === 'aria2') {
           const binary = await ensureAria2Plugin();
+          if (cancelled || cancelledFiles.has(fileIndex)) throw new Error('Cancelled');
           const ariaEnv = { ...env };
           if (process.platform === 'linux') ariaEnv.LD_LIBRARY_PATH = [path.join(path.dirname(binary), 'lib'), ariaEnv.LD_LIBRARY_PATH].filter(Boolean).join(':');
           let lastAriaProgressLog = 0;
           await runAria({ binary, url: bioGuard ? bioGuard.url : file.url, filename: savePath, threads, env: ariaEnv,
-            proxy: bioGuard || isFtpProtocol || isSftpProtocol ? '' : env.http_proxy || '',
+            proxy: '',
             log: line => { if (logStream && !logStream.writableEnded) logStream.write(redactDiagnostic(line)); },
             onProcess: proc => {
               activeAxelProcesses.set(fileIndex, proc);
               cancelTokens.set(fileIndex, () => { killProcess(proc); });
             },
             onProgress: data => {
-              mainWindow.webContents.send('download-progress', { index: fileIndex, engine: 'aria2', ...data });
+              sendProgress({ index: fileIndex, engine: 'aria2', ...data });
               if (logStream && !logStream.writableEnded && Date.now() - lastAriaProgressLog >= 5000) {
                 lastAriaProgressLog = Date.now();
                 logStream.write(`[aria2] received=${data.receivedBytes} total=${data.totalBytes} percentage=${data.percentage} speed=${data.speed}\n`);
@@ -3191,7 +2299,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
               // Its console reports whole percentages, so keep byte/ETA estimates
               // at that same precision instead of reading the sparse file length.
               const axelReceivedBytes = percentage !== null && file.size > 0 ? Math.floor(file.size * percentage / 100) : null;
-              mainWindow.webContents.send('download-progress', {
+              sendProgress({
                 index: fileIndex, engine: 'axel',
                 percentage,
                 speed,
@@ -3270,6 +2378,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
         downloadSuccess = true;
         recordDiagnostic({ type: 'attempt-completed', engine: engineForFile, attempt });
       } catch (err) {
+        require('./src/main/direct-source-policy').acquireTransfer.recordThrottle?.(file.url, bioGuard?.error || err);
         lastErrorMsg = bioGuard?.error?.message || err.message;
         recordDiagnostic({ type: 'attempt-failed', engine: engineForFile, attempt, error: errorDetails(bioGuard?.error || err), engineError: errorDetails(err), nativeError: err.diagnostic || null, guardStopped: Boolean(bioGuard?.error), paused: pausedAxelFiles.has(fileIndex), cancelled: cancelled || cancelledFiles.has(fileIndex) });
         activeAxelProcesses.delete(fileIndex);
@@ -3277,9 +2386,16 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
         if (engineForFile === 'native') {
           const hasNativeData = ['.biodl-part', '.biodl-journal'].some(suffix => fs.existsSync(savePath + suffix));
           const nativeErrCode = err.code || err.diagnostic?.code;
-          if (!hasNativeData && ['VALIDATOR_REQUIRED', 'RANGE_INVALID', 'UNSUPPORTED_URL', 'FILESYSTEM_UNSUPPORTED'].includes(nativeErrCode) && !cancelledFiles.has(fileIndex) && !pausedAxelFiles.has(fileIndex)) {
-            engineForFile = 'aria2';
-            sendStatus({ index: fileIndex, status: 'downloading', engine: 'aria2', savePath, speed: '源站或磁盘不支持专属内核，使用 aria2c 兼容下载…' });
+          const compatible = ['VALIDATOR_REQUIRED', 'RANGE_INVALID', 'UNSUPPORTED_URL', 'FILESYSTEM_UNSUPPORTED'].includes(nativeErrCode);
+          const freshRecovery = !hasRecoveryJournal && !recovery.hasEntry(journalPath) && !recovery.hasOrdinaryState(savePath);
+          if (!curlRange && compatible && !hasNativeData && (!cncbRecoveryOptions || freshRecovery) && !cancelled && !cancelledFiles.has(fileIndex) && !pausedAxelFiles.has(fileIndex)) {
+            // A failed initial probe can use the ordinary guarded route. Once a
+            // destination, part or profile journal exists, recovery keeps ownership.
+            engineForFile = cncbRecoveryOptions && ordinaryEngine !== 'native' ? ordinaryEngine : 'aria2';
+            if (cncbRecoveryOptions) deepForFile = true;
+            cncbRecoveryOptions = null;
+            if (engineForFile === 'axel') axelBin = getAxelBinaryPath();
+            sendStatus({ index: fileIndex, status: 'downloading', engine: engineForFile, savePath, speed: `源站或磁盘不支持分段恢复，使用 ${engineForFile} 兼容下载…` });
             await prepareGuard(); attempt = 0;
           } else { preservePartialFile = true; break; }
         }
@@ -3294,7 +2410,9 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
         if (lastErrorMsg === 'Cancelled' || lastErrorMsg === 'Paused' || cancelledFiles.has(fileIndex)) {
           break; // 被取消/暂停时立即中断重试循环(暂停须保留断点,重试会破坏语义)
         }
-        if (/ENOSPC|EACCES|EPERM|UNSAFE_PATH|磁盘.*不足|status code (?:400|401|403|404|410)|HTTP (?:400|401|403|404|410)/i.test(lastErrorMsg)) break;
+        // aria2 reports HTTP rejection as "The response status is not successful. status=403".
+        // Keep the existing terminal status allowlist: 429/5xx/timeouts still retry.
+        if (/ENOSPC|EACCES|EPERM|UNSAFE_PATH|磁盘.*不足|\[HttpSkipResponseCommand\.cc:\d+\] (?:errorCode=24 Authorization failed\.|errorCode=3 Resource not found\b)|(?:status code |HTTP |The response status is not successful\. status=)(?:400|401|403|404|410)(?!\d)/i.test(lastErrorMsg)) break;
       } finally {
         // end() only schedules flushing. Wait for the Windows file handle to
         // close before this attempt is reported finished or another one starts.
@@ -3326,16 +2444,17 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
     }
 
     // Integrity errors never enter the network retry/fallback path: retain all bytes.
-    if (downloadSuccess) {
-      try { await checkIntegrity(); }
+    if (downloadSuccess && !qtransVerified) {
+      try { if (bioGuard) await bioGuard.transportFinished(); await checkIntegrity(); }
       catch (error) { downloadSuccess = false; lastErrorMsg = error.message; }
     }
 
     if (downloadSuccess) {
-      if (usingStaging) {
+      if (usingStaging && !tailAdopted) {
         sendStatus({ index: fileIndex, status: 'downloading', phase: 'delivering', savePath, speed: '正在交付到最终目录…' });
         activeIntegrityChecks.set(fileIndex, { wake: () => {} });
         try { await require('./src/main/staging-delivery').deliver(savePath, finalSavePath, checkControl); }
+        catch (error) { if (error.publishedPath === finalSavePath) savePath = finalSavePath; throw require('./src/main/staging-outcome').annotateDeliveryFailure(error, finalSavePath); }
         finally { activeIntegrityChecks.delete(fileIndex); }
         savePath = finalSavePath;
         await downloadFiles.persistVerification(savePath, file.url, verification);
@@ -3343,38 +2462,15 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       }
       pausedAxelFiles.delete(fileIndex); // 任务成功后清理暂停/取消标记,防止残留影响后续同下标任务
       cancelledFiles.delete(fileIndex);
-      if (!file.isUpdate && !directDownload && !nativeResult?.receiptAccounts?.includes(nativeReceiptKey(token))) {
-        try {
-          // 上报【实际下载字节数】(落盘文件大小)而非预估 file.size——直链未知大小时 file.size=0 会漏计;
-          // 更新包(isUpdate)与"检验下载大小"均不走此处,故只有真实数据下载计费,与服务端 /speedup 闸门统一。
-          let consumedBytes = file.size || 0;
-          try {
-            const st = fs.statSync(savePath);
-            if (st && st.size > 0) consumedBytes = st.size;
-          } catch (e) {}
-          console.log(`Download success. Reporting consumed bytes: ${consumedBytes} (预估 file.size=${file.size})`);
-          const consumed = await axios.post(`${BACKEND_BASE_URL}/api/user/consume`, {
-            token, bytes: consumedBytes, ...(nativeResult ? { dedupeKey: 'native:' + nativeResult.transferId } : {})
-          });
-          if (nativeResult && consumed.data?.success) await acknowledgeNativeDownload(savePath, nativeResult.transferId, token);
-        } catch (e) {
-          console.error('Failed to report traffic consume:', e.message);
-        }
-      } else if (file.isUpdate) {
-        try {
-          shell.showItemInFolder(savePath);
-        } catch (e) {
-          console.error('Failed to show update package in folder:', e.message);
-        }
-      }
-
+      const completedSize = Number.isSafeInteger(verification?.actualSize) && verification.actualSize >= 0
+        ? verification.actualSize : fs.statSync(savePath).size;
       sendStatus({
         index: fileIndex,
         fileName: file.name,
         status: 'completed',
         percentage: 100,
-        speed: file.isUpdate ? '已下载(更新包)' : verification.status === 'verified' ? '已保存（MD5 与参考值一致）' : verification.status === 'mismatch' ? '已保存（MD5 与参考值不一致，需核对）' : verification.status === 'unavailable' ? '已保存（MD5 未核验）' : verification.status === 'quick-checked' ? '已保存（快速检查通过）' : '已保存',
-        savePath, ...integrityFields()
+        speed: verification.status === 'verified' ? '已保存（MD5 与参考值一致）' : verification.status === 'mismatch' ? '已保存（MD5 与参考值不一致，需核对）' : verification.status === 'unavailable' ? '已保存（MD5 未核验）' : verification.status === 'quick-checked' ? '已保存（快速检查通过）' : '已保存',
+        savePath, ...integrityFields(), size: completedSize, receivedBytes: completedSize, totalBytes: completedSize
       });
     } else {
       const wasPaused = pausedAxelFiles.has(fileIndex) || lastErrorMsg === 'Paused';
@@ -3402,8 +2498,6 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
           failReason = '该 NCBI 动态导出链接(viewer.cgi?query_key)依赖浏览器检索会话,独立下载无法获取。建议改用 accession 编号(如 NM_007482.3)经 EFetch 下载,或在浏览器 Network 中 Copy as cURL 提取直链。';
         } else if (/返回网页|错误页|需登录/i.test(lastErrorMsg)) {
           failReason = '服务器返回网页而非文件(链接可能需登录/已失效/为动态地址)。';
-        } else if (/ECONNREFUSED/i.test(lastErrorMsg) && /43289/.test(lastErrorMsg)) {
-          failReason = '本地加速内核连接中断(可能被360/火绒/Defender拦截)，请在设置中重新开启加速器或添加杀软信任。';
         } else if (/status code 4\d\d|Bad Request|Forbidden|Not Found/i.test(lastErrorMsg)) {
           const code = (lastErrorMsg.match(/status code (\d+)/) || [])[1] || '4xx';
           failReason = `服务器拒绝该链接(HTTP ${code}):链接可能已失效、需登录或为动态生成地址。`;
@@ -3421,6 +2515,11 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       });
     }
     } catch (error) {
+      try { require('./src/main/direct-source-policy').acquireTransfer.recordThrottle?.(file.url, error); }
+      catch (storageError) {
+        recordDiagnostic({ type: 'cooldown-persistence-failed', sourceError: errorDetails(error), error: errorDetails(storageError) });
+        error = storageError;
+      }
       const wasCancelled = cancelled || cancelledFiles.has(fileIndex) || error.message === 'Cancelled';
       if (getSettings().loggingEnabled && !wasCancelled) {
         try {
@@ -3428,7 +2527,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
           fs.appendFileSync(diagnosticLogPath, pendingDiagnostics.splice(0).join('') + formatDiagnostic({ type: 'task-failed', version: app.getVersion(), fileName: file.name, error: errorDetails(error) }));
         } catch (_) {}
       }
-      sendStatus({ index: fileIndex, fileName: file.name, status: wasCancelled ? 'cancelled' : 'failed', speed: wasCancelled ? '已取消' : error.message, savePath, verification: { status: 'failed', reason: error.message }, size: file.size, md5: file.md5 || null, backupPath, engine: engineForFile, redownloadPrepared: Boolean(backupPath) });
+      sendStatus({ index: fileIndex, fileName: file.name, status: wasCancelled ? 'cancelled' : 'failed', speed: wasCancelled ? '已取消' : error.message, errorCode: error.code || null, savePath, verification: error.verification || (error.delivery ? verification : { status: 'failed', reason: error.message }), delivery: error.delivery || null, size: file.size, md5: file.md5 || null, backupPath, engine: engineForFile, redownloadPrepared: Boolean(backupPath) });
     } finally {
       if (bioGuard) await bioGuard.close().catch(error => console.warn('关闭分段保护失败:', error.message));
       if (getSettings().loggingEnabled) {
@@ -3450,20 +2549,83 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
     }
   }
 
+  // New-batch admission only; accepted/in-flight batches retain original control
+  // behavior. No await may separate this fence from synchronous registration.
+  assertDownloadAuthorization(downloadAuthorization);
+
+  // Reserve IDs synchronously after preparation, before launching any worker.
+  // Explicit renderer IDs are preserved; omitted CLI IDs use a separate range.
+  files = files.map(file => ({ ...file, originalIndex: file.originalIndex ?? nextHeadlessTransferId-- }));
+  const batchIds = files.map(file => file.originalIndex);
+  if (new Set(batchIds).size !== batchIds.length || batchIds.some(id => ownedTransferIds.has(id))) {
+    throw new Error('任务编号已被活动批次占用，请等待原任务结束后重试');
+  }
+  if (transferLiveView) {
+    // Validate the whole batch before retiring any old terminal record.
+    for (const file of files) transferLiveView.validateRegistration({ ...file, targetDir });
+    const replacements = files.filter(file => file.replacesTerminal).map(file => file.replacesTerminal);
+    const current = getTransfersData();
+    const claimed = new Set();
+    files = files.map(file => {
+      if (Object.hasOwn(file, 'predecessorTokens')) throw new Error('Invalid predecessor proof');
+      if (!file.liveToken) return file;
+      const old = current.active.find(row => row.liveToken === file.liveToken && row.url === file.url && row.targetDir === targetDir);
+      // Preserve the original single-page same-ID resubmit of a consumed paused
+      // snapshot after completion; it establishes no active predecessor proof.
+      if (!old && [...current.completed, ...current.failed].some(row => row.originalIndex === file.originalIndex && row.liveToken === file.liveToken && row.url === file.url && row.targetDir === targetDir)) {
+        const { liveToken, ...fresh } = file; return fresh;
+      }
+      if (!old || (old.live === true && !(old.status === 'paused' && old.originalIndex === file.originalIndex)) || claimed.has(old.liveToken)) throw new Error('Invalid predecessor active token');
+      claimed.add(old.liveToken);
+      // Only this server-authenticated history relation may retire a prior active
+      // generation. Never derive it from filename, restored ID, or client proof.
+      return { ...file, predecessorTokens: [...new Set([...(old.predecessorTokens || []), old.liveToken])] };
+    });
+    const matches = (a, b) => a && b && a.originalIndex === b.originalIndex && a.url === b.url && a.targetDir === b.targetDir && a.liveToken === b.liveToken && a.status === b.status;
+    for (const ack of replacements) {
+      if (!ack?.liveToken || ![...current.completed, ...current.failed].some(item => matches(ack, item))) throw new Error('Invalid terminal acknowledgement');
+    }
+    // Accept new task metadata and retire old terminals in one history commit,
+    // before workers launch. A failed save rolls back the in-memory projection.
+    transferLiveView.registerBatch(files.map(file => ({ ...file, targetDir })), () => {
+      const merged = transferLiveView.merge(current, replacements.map(item => item.liveToken));
+      for (const field of ['active', 'completed', 'failed']) merged[field] = merged[field].filter(item => !replacements.some(ack => matches(ack, item)));
+      transfersStore.save(merged, { expectedRevision: current.revision || null });
+    });
+    for (const ack of replacements) transferLiveView.forgetTerminal(ack);
+  }
+  // Replacement acknowledgements are one-shot commands, never task/checkpoint state.
+  files = files.map(({ replacesTerminal, ...file }) => file);
+  // Default desktop history remains renderer-owned. Only this opt-in accepted
+  // batch captures host generations for terminal evidence; never renderer tokens.
+  if (desktopTailHistory) for (const file of files) {
+    const captured = desktopTailHistory.captureTask(file, targetDir);
+    acceptedDesktopTasks.set(file.originalIndex, Object.freeze({ ...captured, ...(transferLiveView ? { liveToken: transferLiveView.get(file.originalIndex).liveToken } : {}) }));
+  }
+  for (const id of batchIds) { if (transferLiveView) acceptedGenerations.set(id, transferLiveView.get(id).liveToken); ownedTransferIds.add(id); transferStatusSenders.set(id, sendStatus); }
   // 开始并行执行队列池
   return new Promise((resolve) => {
-    let completedCount = 0;
+    let settled = false, resolveCancellation;
+    const cancellationDone = new Promise(done => { resolveCancellation = done; });
     function finish(result) {
-      event.sender.removeListener('cancel-all-downloads-signal', cancelAll);
-      resolve({ ...result, outcomes: [...outcomes.values()] });
+      if (settled) return;
+      settled = true;
+      activeBatchCancels.delete(cancelAll);
+      for (const id of batchIds) releaseTransfer(id);
+      const completed = [...outcomes.values()].filter(item => item.status === 'completed').length;
+      resolve({ ...result, completed, outcomes: [...outcomes.values()] });
+      resolveCancellation();
     }
 
     async function startNext() {
-      if (cancelled) return;
+      if (cancelled) {
+        if (activeCount === 0) finish({ success: true, cancelled: true });
+        return;
+      }
       
       if (fileIndexInQueue >= files.length) {
         if (activeCount === 0) {
-          finish({ success: true, completed: completedCount });
+          finish({ success: true });
         }
         return;
       }
@@ -3473,28 +2635,67 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       const fileIndex = file.originalIndex !== undefined ? file.originalIndex : fileIdx;
 
       activeCount++;
+      let releaseSource, releaseFile;
+      pendingSourceFiles.add(fileIndex);
       try {
+        releaseSource = await require('./src/main/direct-source-policy').acquireTransfer(file.url, () => cancelled || cancelledFiles.has(fileIndex) || pausedAxelFiles.has(fileIndex), notice => {
+          sendStatus({ index: fileIndex, fileName: file.name, status: 'waiting', ...notice,
+            speed: notice.phase === 'source-cooldown' ? 'CNCB 源站冷却中 · 可暂停或取消' : '等待 CNCB 同源任务 · 可暂停或取消' });
+        });
+        if (releaseSource) releaseFile = await downloadSlots.acquire(() => cancelled || cancelledFiles.has(fileIndex) || pausedAxelFiles.has(fileIndex));
+        pendingSourceFiles.delete(fileIndex);
+        if (!releaseFile) {
+          sendStatus({ index: fileIndex, status: !cancelled && !cancelledFiles.has(fileIndex) && pausedAxelFiles.has(fileIndex) ? 'paused' : 'cancelled', fileName: file.name });
+          return;
+        }
         await downloadSingleFile(file, fileIndex);
-        completedCount++;
       } catch (err) {
         console.error(`Task execution for ${file.name} finished:`, err.message);
+        if (!outcomes.has(fileIndex)) sendStatus({ index: fileIndex, fileName: file.name, status: 'failed', speed: err.message, errorCode: err.code || 'TASK_PREPARATION_FAILED' });
       } finally {
+        pendingSourceFiles.delete(fileIndex);
+        cancelledFiles.delete(fileIndex);
+        pausedAxelFiles.delete(fileIndex);
+        if (releaseFile) releaseFile();
+        if (releaseSource) releaseSource();
+        // Only after every task finalizer and lease release has finished may a
+        // paused/cancelled task be resubmitted while its siblings keep running.
+        releaseTransfer(fileIndex);
         activeCount--;
         startNext();
       }
     }
 
     // 注册全局取消钩子
-    async function cancelAll() {
+    let cancelPromise;
+    function cancelAll() {
+      if (cancelPromise) return cancelPromise;
       cancelled = true;
-      // 确保被杀进程不再触发重试/保底;清除暂停标记,避免被挂起的任务取消后误报 paused
-      for (const idx of [...activeAxelProcesses.keys(), ...activeNativeTransfers.keys()]) { cancelledFiles.add(idx); pausedAxelFiles.delete(idx); }
-      for (const check of activeIntegrityChecks.values()) check.wake();
-      await Promise.all([...activeNativeTransfers.values()].map(task => task.cancel()));
-      killAllAxelProcesses();
-      finish({ success: true, cancelled: true });
+      // Snapshot this batch's resources before any await. A later batch must
+      // never become a target of an older cancellation operation.
+      cancelPromise = cancellationDone;
+      // Unallocated items have no worker/finalizer; terminate them here.
+      for (let i = fileIndexInQueue; i < files.length; i++) {
+        const idx = files[i].originalIndex !== undefined ? files[i].originalIndex : i;
+        sendStatus({ index: idx, status: 'cancelled', fileName: files[i].name });
+        cancelledFiles.delete(idx); pausedAxelFiles.delete(idx);
+      }
+      const ids = files.slice(0, fileIndexInQueue).map((file, i) => file.originalIndex !== undefined ? file.originalIndex : i);
+      const nativeTasks = [];
+      for (const idx of ids) {
+        if (!ownsTransfer(idx)) continue;
+        cancelledFiles.add(idx); pausedAxelFiles.delete(idx);
+        activeIntegrityChecks.get(idx)?.cancel?.();
+        activeIntegrityChecks.get(idx)?.wake();
+        const task = activeNativeTransfers.get(idx); if (task) nativeTasks.push(task);
+        const proc = activeAxelProcesses.get(idx); if (proc) killProcess(proc);
+      }
+      Promise.all(nativeTasks.map(task => task.cancel())).catch(error => console.error('取消下载失败:', error.message));
+      if (activeCount === 0) finish({ success: true, cancelled: true });
+      return cancelPromise;
     }
-    event.sender.on('cancel-all-downloads-signal', cancelAll);
+    activeBatchCancels.add(cancelAll);
+    downloadSlots.setLimit(maxConcurrentCount);
 
     for (let w = 0; w < Math.min(maxConcurrentCount, files.length); w++) {
       startNext();
@@ -3503,12 +2704,18 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
 });
 
 ipcMain.handle('cancel-download', async (event, fileIndex) => {
+  const authorization = await captureControlAuthorization(event);
+  assertControlAuthorization(authorization);
   if (fileIndex !== undefined && fileIndex !== null) {
     // 标记取消:无论进程是否正在跑(排队中同样生效),重试循环与保底引擎见到标记立即终止
     pausedAxelFiles.delete(fileIndex);
     cancelledFiles.add(fileIndex);
-    if (activeIntegrityChecks.has(fileIndex)) activeIntegrityChecks.get(fileIndex).wake();
+    if (activeIntegrityChecks.has(fileIndex)) {
+      activeIntegrityChecks.get(fileIndex).cancel?.();
+      activeIntegrityChecks.get(fileIndex).wake();
+    }
     if (activeNativeTransfers.has(fileIndex)) await activeNativeTransfers.get(fileIndex).cancel();
+    assertControlAuthorization(authorization);
     const proc = activeAxelProcesses.get(fileIndex);
     if (proc) {
       console.log(`Cancelling single task at index: ${fileIndex}`);
@@ -3518,10 +2725,9 @@ ipcMain.handle('cancel-download', async (event, fileIndex) => {
     return true;
   } else {
     console.log('Cancelling all active downloads...');
-    for (const idx of [...activeAxelProcesses.keys(), ...activeIntegrityChecks.keys(), ...activeNativeTransfers.keys()]) cancelledFiles.add(idx);
-    for (const check of activeIntegrityChecks.values()) check.wake();
-    await Promise.all([...activeNativeTransfers.values()].map(task => task.cancel()));
-    killAllAxelProcesses();
+    const batches = [...activeBatchCancels];
+    await Promise.all(batches.map(cancel => cancel()));
+    assertControlAuthorization(authorization);
     return true;
   }
 });
@@ -3539,20 +2745,31 @@ async function resumeProcess(proc) {
 
 // 暂停单个下载任务:挂起 axel 进程(原地冻结,断点/连接全保留);排队/重试间隙的任务打标记,由重试循环检查点退出
 ipcMain.handle('pause-download', async (event, fileIndex) => {
+  const authorization = await captureControlAuthorization(event);
+  assertControlAuthorization(authorization);
   if (cancelledFiles.has(fileIndex)) return { success: false, error: '该任务正在取消' };
   if (activeNativeTransfers.has(fileIndex)) {
     pausedAxelFiles.add(fileIndex);
     await activeNativeTransfers.get(fileIndex).pause();
+    assertControlAuthorization(authorization);
+    transferStatusSenders.get(fileIndex)?.({ index: fileIndex, status: 'paused', speed: '' });
     return { success: true, suspended: true };
   }
   if (activeIntegrityChecks.has(fileIndex)) {
     pausedAxelFiles.add(fileIndex);
+    transferStatusSenders.get(fileIndex)?.({ index: fileIndex, status: 'paused', speed: '' });
     return { success: true, suspended: true };
   }
   const proc = activeAxelProcesses.get(fileIndex);
   if (proc && !proc.killed) {
-    if (!(await pauseProcess(proc))) return { success:false, error:'无法暂停下载进程，请重试' };
+    const owner = transferStatusSenders.get(fileIndex);
+    const controlled = await pauseProcess(proc);
+    assertControlAuthorization(authorization);
+    if (cancelledFiles.has(fileIndex)) return { success: false, error: '该任务正在取消' };
+    if (!owner || transferStatusSenders.get(fileIndex) !== owner || activeAxelProcesses.get(fileIndex) !== proc) return { success: false, error: '任务已结束或已被替换' };
+    if (!controlled) return { success:false, error:'无法暂停下载进程，请重试' };
     pausedAxelFiles.add(fileIndex);
+    transferStatusSenders.get(fileIndex)?.({ index: fileIndex, status: 'paused', speed: '' });
     return { success: true, suspended: true };
   }
   // 无运行中的进程(排队中或重试退避间隙):标记暂停,重试循环顶部检测到后回传 paused
@@ -3562,28 +2779,71 @@ ipcMain.handle('pause-download', async (event, fileIndex) => {
 
 // 恢复单个下载任务:优先唤醒被挂起的进程(原任务原地继续);无挂起进程时由渲染层重新发起下载走断点续传
 ipcMain.handle('resume-download', async (event, fileIndex) => {
+  const authorization = await captureControlAuthorization(event);
+  assertControlAuthorization(authorization);
+  if (cancelledFiles.has(fileIndex)) return { success: false, error: '该任务正在取消' };
   if (activeNativeTransfers.has(fileIndex)) {
     const resumed = activeNativeTransfers.get(fileIndex).resume();
-    if (resumed) pausedAxelFiles.delete(fileIndex);
+    if (resumed) {
+      pausedAxelFiles.delete(fileIndex);
+      transferStatusSenders.get(fileIndex)?.({ index: fileIndex, status: 'downloading', speed: '', phase: 'connecting' });
+    }
     return { success: resumed, resumed };
   }
   if (activeIntegrityChecks.has(fileIndex)) {
     pausedAxelFiles.delete(fileIndex);
     activeIntegrityChecks.get(fileIndex).wake();
+    transferStatusSenders.get(fileIndex)?.({ index: fileIndex, status: 'downloading', speed: '', phase: 'verifying' });
     return { success: true, resumed: true };
   }
   const proc = activeAxelProcesses.get(fileIndex);
   if (proc && !proc.killed) {
-    if (!(await resumeProcess(proc))) return { success:false, error:'无法恢复下载进程，请重试' };
+    const owner = transferStatusSenders.get(fileIndex);
+    const controlled = await resumeProcess(proc);
+    assertControlAuthorization(authorization);
+    if (cancelledFiles.has(fileIndex)) return { success: false, error: '该任务正在取消' };
+    if (!owner || transferStatusSenders.get(fileIndex) !== owner || activeAxelProcesses.get(fileIndex) !== proc) return { success: false, error: '任务已结束或已被替换' };
+    if (!controlled) return { success:false, error:'无法恢复下载进程，请重试' };
     pausedAxelFiles.delete(fileIndex);
+    transferStatusSenders.get(fileIndex)?.({ index: fileIndex, status: 'downloading', speed: '', phase: 'connecting' });
     return { success: true, resumed: true };
   }
   pausedAxelFiles.delete(fileIndex);
   return { success: true, resumed: false };
 });
 
+let activeCopyRepair = false;
+ipcMain.handle('repair-transfer-gzip', async (event, id) => {
+  if (!Number.isSafeInteger(id)) throw Error('无效任务编号');
+  if (activeCopyRepair) throw Error('已有文件正在校验修复');
+  activeCopyRepair = true;
+  try {
+    const authority = await captureDownloadAuthorization(event);
+    const readTask = () => {
+      const rows = transfersStore.read().completed.filter(row => row.originalIndex === id);
+      if (rows.length !== 1 || !rows[0].savePath) throw Error('任务记录已变化，请刷新后重试');
+      return rows[0];
+    };
+    const row = readTask();
+    const file = row.fileObj || {};
+    assertDownloadAuthorization(authority); // Consume the admission lease once, as for a new transfer.
+    const owner = await captureControlAuthorization(event);
+    const check = () => { assertControlAuthorization(owner); if (event.sender?.isDestroyed?.()) throw Error('校验窗口已关闭'); };
+    const controls = () => {
+      check();
+      const next = readTask();
+      if (next.url !== row.url || next.savePath !== row.savePath || next.liveToken !== row.liveToken) throw Error('原任务已变化');
+    };
+    controls();
+    const ref = row.verification || {};
+    return await require('./src/main/gzip-copy-repair').repairCopy({filename:row.savePath, sourceUrl:row.url,
+      size:ref.expectedSize || row.size || file.size, md5:ref.expectedMd5 || row.md5 || file.md5, sha256:ref.expectedSha256 || file.sha256,
+      storedEtag:row.etag || file.etag, check, checkTask:controls,
+      progress:data => event.sender?.send('gzip-copy-progress',{id,...data})});
+  } finally { activeCopyRepair = false; }
+});
 const manualMd5 = require('./src/main/manual-md5').createManualMd5(enaIntegrity.reference);
-ipcMain.handle('verify-transfer-md5', (event, payload) => manualMd5.verify(payload, data => {
+ipcMain.handle('verify-transfer-md5', (event, payload) => require('./src/main/manual-md5-history').verifyWithHistory({ manualMd5, store: transfersStore, liveView: transferLiveView }, payload, data => {
   if (!event.sender.isDestroyed?.()) event.sender.send('md5-verification-progress', data);
 }));
 ipcMain.handle('cancel-transfer-md5', (_event, id) => manualMd5.cancel(id));
@@ -3615,6 +2875,18 @@ ipcMain.handle('open-downloads-folder', (event, folderPath) => {
 ipcMain.handle('delete-transfer-file', (event, filePath) => {
   if (!filePath || typeof filePath !== 'string') return { success: false, error: '文件路径为空' };
   try {
+    const resolvedTarget = path.resolve(filePath);
+    if (transferLiveView) {
+      const history = getTransfersData();
+      const references = [...history.active, ...history.completed];
+      const referenced = references.some(item => {
+        const candidate = item.savePath || (item.targetDir && item.name ? path.join(item.targetDir, sanitizePathSegment(item.folder) || '', sanitizePathSegment(item.name) || 'download') : null);
+        return candidate && require('./src/main/transfer-path-reference').pathsReferToSameFile(candidate, resolvedTarget);
+      });
+      if (referenced) return { success: false, error: '该路径仍被活动任务或完成记录引用，请先核对并移除对应记录', code: 'TRANSFER_FILE_REFERENCED' };
+    }
+    // Resolve once and verify references before deleting this exact target.
+    filePath = resolvedTarget;
     let deletedCount = 0;
     // 1. 删除主文件(如果存在)
     if (fs.existsSync(filePath)) {
@@ -3699,7 +2971,7 @@ async function downloadNcbiPaginated(parsed, saveDir, send, shouldCancel) {
   // 1) 总数探针:越界 retstart 让 NCBI 自报总数;失败则改用增量分页(进度不显示总数)
   let total = 0;
   try {
-    const probe = await axios.get(buildEfetchUrl({ db, queryKey, webEnv, rettype, retstart: 999999999, retmax: 1 }), { headers: reqHeaders, timeout: 60000, validateStatus: () => true, maxRedirects: 5 });
+    const probe = await axios.get(buildEfetchUrl({ db, queryKey, webEnv, rettype, retstart: 999999999, retmax: 1 }), { proxy: false, headers: reqHeaders, timeout: 60000, validateStatus: () => true, maxRedirects: 5 });
     const body = typeof probe.data === 'string' ? probe.data : String(probe.data || '');
     const m = body.match(/History\s+includes\s+([\d,]+)/i) || body.match(/(\d[\d,]*)\s*(?:identifiers?|sequences?|records?|IDs?)/i);
     if (m) total = parseInt(m[1].replace(/,/g, ''), 10) || 0;
@@ -3715,16 +2987,16 @@ async function downloadNcbiPaginated(parsed, saveDir, send, shouldCancel) {
     let lastErr = null;
     for (let attempt = 1; attempt <= 5; attempt++) {
       try {
-        const resp = await axios.get(buildEfetchUrl({ db, queryKey, webEnv, rettype, retstart, retmax: PAGE }), { headers: reqHeaders, timeout: 600000, validateStatus: () => true, maxRedirects: 5 });
+        const resp = await axios.get(buildEfetchUrl({ db, queryKey, webEnv, rettype, retstart, retmax: PAGE }), { proxy: false, headers: reqHeaders, timeout: 600000, validateStatus: () => true, maxRedirects: 5 });
         const text = typeof resp.data === 'string' ? resp.data : String(resp.data || '');
         if (resp.status >= 400) {
-          if (/error|invalid|out of range|cannot|empty|no items/i.test(text.slice(0, 400))) return null; // 越界/空集 → 正常结束
-          lastErr = new Error('HTTP ' + resp.status); await sleep(3000); continue;
+          const error = new Error('NCBI 分页 HTTP ' + resp.status + '；未确认完整导出，不能以错误页作为正常结束');
+          error.stopExport = true; throw error;
         }
         if (!text || text.length < 2) return null;
         if (/^<\?xml|<!doctype|<html/i.test(text.slice(0, 80)) && !/^LOCUS|^>/.test(text)) { lastErr = new Error('返回非数据(会话可能过期)'); await sleep(3000); continue; }
         return text;
-      } catch (e) { lastErr = e; await sleep(3000 * attempt); }
+      } catch (e) { if (e.stopExport) throw e; lastErr = e; await sleep(3000 * attempt); }
     }
     throw lastErr || new Error('分页下载失败 retstart=' + retstart);
   };
@@ -3759,13 +3031,16 @@ async function downloadNcbiPaginated(parsed, saveDir, send, shouldCancel) {
     const finalName = `${base}.${ext}`;
     const finalPath = path.join(saveDir, finalName);
     await new Promise((resolve, reject) => {
-      const ws = fs.createWriteStream(finalPath);
-      ws.on('error', reject);
+      // Session exports never overwrite an existing result (or an unfinished
+      // previous export). A failed merge leaves its partial file for inspection.
+      const ws = fs.createWriteStream(finalPath, { flags: 'wx' });
+      let activeReader;
+      ws.on('error', error => { activeReader?.destroy(); reject(error); });
       let i = 0;
       const pipeNext = () => {
         if (i >= chunkFiles.length) { ws.end(); return; }
-        const rs = fs.createReadStream(chunkFiles[i++]);
-        rs.on('error', reject);
+        const rs = fs.createReadStream(chunkFiles[i++]); activeReader = rs;
+        rs.on('error', error => { ws.destroy(); reject(error); });
         rs.pipe(ws, { end: false });
         rs.on('end', pipeNext);
       };
@@ -3774,7 +3049,7 @@ async function downloadNcbiPaginated(parsed, saveDir, send, shouldCancel) {
     });
 
     let warn = '';
-    if (total > 0 && isGenbankLike && records !== total) warn = ` 警告:记录数 ${records} ≠ 官方总数 ${total},请核查。`;
+    if (total > 0 && isGenbankLike && records !== total) throw new Error(`导出记录数 ${records} ≠ 官方总数 ${total}；文件保留，未标记完成`);
     cleanup();
     const size = fs.statSync(finalPath).size;
     send({ status: 'completed', name: finalName, savePath: finalPath, downloaded: size, warn });
@@ -3799,10 +3074,14 @@ ipcMain.handle('parse-curl', (event, { text }) => {
 });
 
 ipcMain.handle('download-curl', async (event, { parsed, saveDir }) => {
-  const send = (d) => { try { mainWindow.webContents.send('curl-download-progress', d); } catch (e) {} };
+  const send = (d) => { try { event.sender.send('curl-download-progress', d); } catch (e) {} };
   try {
     if (!parsed || !parsed.url) throw new Error('缺少解析结果');
+    const downloadAuthorization = await captureDownloadAuthorization(event);
     const dir = saveDir || app.getPath('downloads');
+    // No await between final session/lease + installation fence and admission.
+    // Gate the entire entry, before mkdir, ordinary HTTP or NCBI's first probe.
+    assertDownloadAuthorization(downloadAuthorization);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
     // NCBI 会话式导出链接:转换为 efetch 分页下载(稳健、可逐页重试),而非直接拉一次性大流
@@ -3815,6 +3094,7 @@ ipcMain.handle('download-curl', async (event, { parsed, saveDir }) => {
     if (parsed.cookie) headers['Cookie'] = parsed.cookie;
 
     const axiosOptions = {
+      proxy: false,
       url: parsed.url,
       method: (parsed.method || 'GET').toUpperCase(),
       headers,
@@ -3827,7 +3107,10 @@ ipcMain.handle('download-curl', async (event, { parsed, saveDir }) => {
 
     send({ status: 'progress', percentage: 0, speed: '连接中…' });
     const response = await axios(axiosOptions);
-    if (response.status >= 400) throw new Error(`服务器返回 HTTP ${response.status}(会话可能已失效或链接无效)`);
+    if (response.status !== 200) {
+      response.data.destroy();
+      throw new Error(`服务器返回 HTTP ${response.status}（完整会话下载需要 200；不会将未核对的分段当作全文）`);
+    }
 
     // 文件名:优先 Content-Disposition,否则从 URL 取,最后清洗非法字符
     let name = '';
@@ -3839,15 +3122,17 @@ ipcMain.handle('download-curl', async (event, { parsed, saveDir }) => {
     const savePath = path.join(dir, name);
 
     const total = parseInt(response.headers['content-length'] || '0', 10) || 0;
-    const writer = fs.createWriteStream(savePath);
+    const writer = fs.createWriteStream(savePath, { flags: 'wx' });
     return await new Promise((resolve, reject) => {
       let downloaded = 0, lastB = 0, timer = null, firstChunk = true, done = false;
       const finish = (err) => {
         if (done) return; done = true;
         if (timer) clearInterval(timer);
         try { writer.destroy(); } catch (e) {}
+        try { response.data.destroy(); } catch (e) {}
         if (err) {
-          try { fs.unlinkSync(savePath); } catch (e) {}
+          // Never unlink a user file on EEXIST, nor destroy partial evidence.
+          // Exclusive creation ensures this attempt could not overwrite it.
           send({ status: 'failed', message: err.message });
           reject(err);
         } else {
@@ -3886,491 +3171,21 @@ ipcMain.handle('download-curl', async (event, { parsed, saveDir }) => {
   }
 });
 
-// ============================================================================
-// 【2.0.0 引导式提取 (User-Guided Extraction)】
-// 内置浏览器(webview 独立分区会话) + 下载拦截 + 资源嗅探 + 代码框。
-// 拦截/嗅探到的真实下载统一交给本程序下载引擎(带 Cookie、断点续传),
-// 并通过 'extraction-event' 回传到渲染进程的「传输列表」与侧边栏。
-// ============================================================================
-const BROWSER_PARTITION = 'persist:biodl-browser';
-let browserSessionReady = false;
-let extractionJobSeq = 1;
-const extractionAborters = new Map(); // id -> AbortController(支持暂停引导式提取下载)
-const extractionNativeDownloads = new Map(); // id -> DownloadItem(原生下载引擎接管,支持原生暂停/恢复)
-const extractionCancelled = new Set(); // 用户手动取消的提取任务 id:回传 cancelled 状态并清理未完成文件,不计入失败列表
-
-function getBrowserSession() {
-  return session.fromPartition(BROWSER_PARTITION);
-}
-
-// 站点适配器:把某类 URL 判定为「重要资源」(侧边栏加粗红色置顶)
-function classifyResource(url) {
-  const u = String(url || '');
-  if (/ncbi\.nlm\.nih\.gov/i.test(u)) {
-    if (/efetch\.fcgi|viewer\.cgi|\/sendto|query_key=/i.test(u)) return { site: 'ncbi', important: true, label: 'NCBI 批量导出' };
-    return { site: 'ncbi', important: false, label: 'NCBI' };
-  }
-  if (/singlecell\.broadinstitute\.org/i.test(u)) {
-    if (/bulk_download|generate_curl_config|\/download/i.test(u)) return { site: 'broad', important: true, label: 'Broad 单细胞批量下载' };
-    return { site: 'broad', important: false, label: 'Broad Single Cell' };
-  }
-  return { site: 'generic', important: false, label: '' };
-}
-
-function sendExtraction(payload) {
-  const send = (w) => { try { if (w && !w.isDestroyed()) w.webContents.send('extraction-event', payload); } catch (e) {} };
-  send(mainWindow);       // 传输列表(下载事件)
-  send(extractionWindow); // 嗅探侧边栏/拦截提示(资源/日志事件)
-}
-
-// 内置浏览器代理:加速器开启时走 mihomo,否则直连。Chromium 不读 http_proxy 环境变量,必须对分区会话显式 setProxy,否则境外站点(如 NCBI/Broad)全部打不开
-function setExtractionProxy() {
-  try {
-    // 注意:Chromium 的 proxyRules 是 PAC 风格,不能带 scheme://。
-    // 直连必须用 "direct"(不是 "direct://"),否则整个 webview 会话请求会被代理层卡死→任何网站白屏。
-    const rules = (clashProcess !== null) ? 'http=127.0.0.1:43289;https=127.0.0.1:43289' : 'direct';
-    writeClashLog('[extraction] setExtractionProxy rules=' + rules);
-    getBrowserSession().setProxy({ proxyRules: rules }).catch((e) => writeClashLog('[extraction] setProxy error: ' + e.message));
-  } catch (e) { writeClashLog('[extraction] setExtractionProxy throw: ' + e.message); }
-}
-
-// 【2.0.7】引导式提取改用原生 BrowserView 内嵌网页(替代 <webview> 标签)。
-// <webview> 在本窗口始终无法生成 guest 进程(即便无 partition,getWebContentsId 仍抛
-// 'must be attached',导致任何网站白屏)。BrowserView 是 Electron 官方受支持的页面嵌入方式,
-// 且同样使用 persist:biodl-browser 分区会话,下载拦截/资源嗅探/代理等既有 hook 自动生效。
-let extractionBrowserView = null; // 当前弹窗对应的 BrowserView
-
-function openExtractionWindow() {
-  if (extractionWindow && !extractionWindow.isDestroyed()) { extractionWindow.focus(); return; }
-
-  // 1. 先创建"壳窗口"(放地址栏/侧边栏/代码框),webPreferences 不再依赖 webviewTag
-  extractionWindow = new BrowserWindow({
-    width: 1180, height: 800, minWidth: 920, minHeight: 620,
-    title: '引导式提取 · User-Guided Extraction',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
-    backgroundColor: '#f0f4f8'
-  });
-  extractionWindow.loadFile('extraction.html');
-  extractionWindow.on('closed', () => {
-    if (extractionBrowserView) { try { extractionBrowserView.destroy(); } catch (e) {} extractionBrowserView = null; }
-    extractionWindow = null;
-  });
-
-  // 2. 创建内嵌浏览器视图,使用既有分区会话(下载拦截/嗅探/代理自动生效)
-  extractionBrowserView = new BrowserView({
-    webPreferences: { partition: 'persist:biodl-browser', contextIsolation: true, nodeIntegration: false, sandbox: false }
-  });
-  extractionWindow.setBrowserView(extractionBrowserView);
-
-  // 3. 首次显示:先放到壳窗口右下区域(避免遮挡),渲染进程就绪后会通过 IPC 告知精确位置
-  const [sw, sh] = extractionWindow.getSize();
-  extractionBrowserView.setBounds({ x: 0, y: 0, width: Math.max(100, sw - 320), height: Math.max(100, sh) });
-
-  const bv = extractionBrowserView.webContents;
-  // 接管 target="_blank" 或 window.open 弹窗请求：阻止打开独立窗口，改为在当前内嵌视图直接导航
-  bv.setWindowOpenHandler((details) => {
-    if (details.url && details.url !== 'about:blank') {
-      setImmediate(() => {
-        try { bv.loadURL(details.url); } catch (e) {}
-      });
-    }
-    return { action: 'deny' };
-  });
-
-  // 4. 同步导航/加载状态回壳窗口(渲染进程经 IPC 查询或事件推送)
-  const emitNav = () => {
-    try { extractionWindow.webContents.send('extraction-nav', { url: bv.getURL(), title: bv.getTitle() }); } catch (e) {}
-  };
-  bv.on('did-navigate', emitNav);
-  bv.on('did-navigate-in-page', emitNav);
-  bv.on('page-title-updated', emitNav);
-  bv.on('did-fail-load', (e, code, desc, url) => {
-    if (code !== -3) {
-      const hint = (code === -105 || code === -106 || code === -118 || code === -102) ? ' 境外站点请确认主窗口「加速器」已开启。' : '';
-      try { extractionWindow.webContents.send('extraction-nav', { url, failed: true, desc: desc + hint, code }); } catch (err) {}
-    }
-  });
-
-  // 5. 默认加载起始页(about:blank),用户点击站点/输入网址后由渲染进程经 IPC 导航
-  bv.loadURL('about:blank');
-}
-
-// 渲染进程 → 主进程:导航请求 / 尺寸更新 / 前进后退刷新
-ipcMain.handle('extraction-browser-nav', (event, { url }) => {
-  const bv = extractionBrowserView;
-  if (!bv) return { success: false, error: 'no browser view' };
-  try { bv.webContents.loadURL(url); return { success: true }; } catch (e) { return { success: false, error: e.message }; }
-});
-ipcMain.handle('extraction-browser-resize', (event, { width, height, x, y }) => {
-  const bv = extractionBrowserView;
-  if (!bv) return false;
-  try { bv.setBounds({ x: Math.max(0, x || 0), y: Math.max(0, y || 0), width: Math.max(80, width || 100), height: Math.max(80, height || 100) }); return true; } catch (e) { return false; }
-});
-ipcMain.handle('extraction-browser-control', (event, { action }) => {
-  const bv = extractionBrowserView;
-  if (!bv) return false;
-  try {
-    if (action === 'back') { if (bv.webContents.canGoBack()) bv.webContents.goBack(); }
-    else if (action === 'forward') { if (bv.webContents.canGoForward()) bv.webContents.goForward(); }
-    else if (action === 'reload') bv.webContents.reload();
-    else if (action === 'stop') bv.webContents.stop();
-    else if (action === 'home') bv.webContents.loadURL('about:blank');
-    return true;
-  } catch (e) { return false; }
-});
-
-// 应用菜单:File 提供「添加链接 / 打开引导式提取」;保留标准 Edit(否则输入框 Cmd+C/V 失效)
 function buildAppMenu() {
   const tpl = [
     { label: app.name, submenu: [ { role: 'about' }, { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' } ] },
     { label: 'File', submenu: [
       { label: '添加链接…', accelerator: 'CmdOrCtrl+N', click: () => { if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.show(); mainWindow.focus(); mainWindow.webContents.send('menu-add-link'); } } },
-      { label: '打开引导式提取', accelerator: 'CmdOrCtrl+E', click: () => openExtractionWindow() },
       { type: 'separator' },
       { role: 'close' }
     ] },
     { label: 'Edit', submenu: [ { role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' } ] },
     { label: 'View', submenu: [ { role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' } ] },
     { label: 'Window', submenu: [ { role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' } ] },
-    { label: 'Help', submenu: [ { label: '官方网站', click: () => shell.openExternal('https://biodown.ye.aimeals.cn/') } ] }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(tpl));
 }
 
-// 取内置浏览器分区会话里某 URL 的 Cookie 串
-async function cookiesForUrl(url) {
-  try {
-    const list = await getBrowserSession().cookies.get({ url });
-    return (list || []).map((c) => `${c.name}=${c.value}`).join('; ');
-  } catch (e) { return ''; }
-}
-
-// 通用流式下载(带 Cookie/请求头 + 断点续传),进度经 extraction-event 回传
-async function streamDownloadToDisk({ id, url, name, headers, cookie, saveDir, sizeHint }) {
-  const dir = saveDir || app.getPath('downloads');
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  const reqHeaders = Object.assign({}, headers || {});
-  if (cookie) reqHeaders['Cookie'] = cookie;
-  if (!reqHeaders['User-Agent']) reqHeaders['User-Agent'] = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
-
-  let finalName = sanitizePathSegment(name || fileNameFromUrl(url)) || ('download_' + Date.now());
-  let savePath = path.join(dir, finalName);
-  // 断点续传:已有部分文件则从断点续传
-  let start = 0;
-  try { const st = fs.statSync(savePath); if (st && st.size > 0) start = st.size; } catch (e) {}
-  if (start > 0) reqHeaders['Range'] = 'bytes=' + start + '-';
-
-  sendExtraction({ type: 'download', id, status: 'progress', percentage: 0, speed: '连接中…' });
-  // 与主下载器一致:加速器开启且目标为境外站时走 mihomo 代理(否则直连,境外数据会被限速到几十 KB/s)
-  const proxy = shouldUseProxy(url) && clashProcess
-    ? { protocol: 'http', host: '127.0.0.1', port: 43289 }
-    : false;
-  // 暂停支持:注册中止控制器,暂停时中断流但保留已下载部分(下次经 Range 断点续传)
-  const ac = new AbortController();
-  extractionAborters.set(id, ac);
-  let response;
-  try {
-    response = await axios({ url, method: 'GET', headers: reqHeaders, responseType: 'stream', maxRedirects: 8, timeout: 30 * 60 * 1000, validateStatus: () => true, proxy, signal: ac.signal });
-  } catch (err) {
-    extractionAborters.delete(id);
-    if (err && err.name === 'CanceledError') {
-      if (extractionCancelled.has(id)) {
-        // 用户取消:删除未完成的部分文件,抛出取消标记(渲染层移除卡片,不进失败列表)
-        try { if (fs.existsSync(savePath)) fs.unlinkSync(savePath); } catch (e) {}
-        const e = new Error('CANCELLED');
-        e.isCancelled = true;
-        throw e;
-      }
-      // 用户暂停:保留已下载部分,抛出明确标记(渲染层把状态置为"已暂停")
-      const e = new Error('PAUSED');
-      e.isPaused = true;
-      throw e;
-    }
-    throw err;
-  }
-  if (response.status >= 400) { extractionAborters.delete(id); throw new Error(`服务器返回 HTTP ${response.status}(链接无效或会话已失效)`); }
-
-  const resumed = (start > 0 && response.status === 206); // 服务器支持断点
-  if (!resumed) start = 0;                                // 否则从头覆盖
-
-  // 文件名:Content-Disposition 优先(仅当调用方未显式命名)
-  if (!name) {
-    const cd = String(response.headers['content-disposition'] || '');
-    const mcd = cd.match(/filename\*?=(?:UTF-8''|")?([^";]+)"?/i) || cd.match(/filename="?([^";]+)"?/i);
-    if (mcd) { try { finalName = sanitizePathSegment(decodeURIComponent(mcd[1].trim())) || finalName; } catch (e) {} savePath = path.join(dir, finalName); }
-  }
-
-  const contentRange = String(response.headers['content-range'] || '');
-  const crTotal = contentRange.match(/\/(\d+)\s*$/);
-  const total = (crTotal ? parseInt(crTotal[1], 10) : (parseInt(response.headers['content-length'] || '0', 10) + start)) || (sizeHint || 0);
-
-  sendExtraction({ type: 'download', id, status: 'progress', name: finalName, saveDir: dir, received: start, total });
-
-  const writer = fs.createWriteStream(savePath, { flags: resumed ? 'a' : 'w' });
-  return await new Promise((resolve, reject) => {
-    let downloaded = start, lastB = start, timer = null, firstChunk = true, done = false;
-    const finish = (err) => {
-      if (done) return; done = true;
-      if (timer) clearInterval(timer);
-      extractionAborters.delete(id); // 结束即注销,避免内存泄漏
-      try { writer.destroy(); } catch (e) {}
-      if (err) {
-        sendExtraction({ type: 'download', id, status: 'failed', message: err.message });
-        reject(err);
-      } else {
-        sendExtraction({ type: 'download', id, status: 'completed', name: finalName, savePath, size: downloaded });
-        resolve({ success: true, savePath, name: finalName, size: downloaded });
-      }
-    };
-    writer.on('error', finish);
-    response.data.on('error', finish);
-    timer = setInterval(() => {
-      const diff = downloaded - lastB; lastB = downloaded;
-      const bps = diff / 0.5;
-      const speedStr = bps > 1048576 ? (bps / 1048576).toFixed(2) + ' MB/s' : bps > 1024 ? (bps / 1024).toFixed(1) + ' KB/s' : Math.round(bps) + ' B/s';
-      const pct = total > 0 ? Math.min(99, Math.floor(downloaded / total * 100)) : null;
-      // received/total/speedBps 为数值字段,供渲染层计算剩余时间(ETA)
-      sendExtraction({ type: 'download', id, status: 'progress', percentage: pct, received: downloaded, total, speedBps: Math.round(bps), speed: speedStr });
-    }, 500);
-    response.data.on('data', (chunk) => {
-      downloaded += chunk.length;
-      if (firstChunk) {
-        firstChunk = false;
-        const head = chunk.slice(0, 1024).toString('utf8').trimStart().toLowerCase();
-        if ((head.startsWith('<!doctype html') || head.startsWith('<html')) && !/\.(html?|xhtml)$/i.test(finalName)) {
-          return finish(new Error('服务器返回网页(错误页/会话失效),非可下载文件。请刷新页面或重新获取链接。'));
-        }
-      }
-    });
-    response.data.pipe(writer);
-    writer.on('finish', () => {
-      if (total > 0 && downloaded < total) return finish(new Error(`下载不完整 ${downloaded}/${total} 字节,请重试(支持断点续传)`));
-      finish(null);
-    });
-  });
-}
-
-// 统一入口:把一个资源(拦截/嗅探点击/代码框解析)交给下载引擎,并回传传输列表
-async function runExtractionDownload({ url, name, headers, cookie, saveDir, size, replacesId }, jobTitle) {
-  const id = 'ex' + (extractionJobSeq++);
-  const dir = saveDir || app.getPath('downloads');
-  const cookieStr = cookie || (await cookiesForUrl(url));
-  sendExtraction({ type: 'download', id, status: 'started', url, name: name || fileNameFromUrl(url), size: size || 0, saveDir: dir, replacesId, title: jobTitle || '' });
-  try {
-    // NCBI 会话式链接 → efetch 分页下载(逐页重试 + 记录数完整性校验)
-    if (isSessionBoundNcbiLink(url) && queryParam(url, 'query_key') && extractCookieValue(cookieStr, 'WebEnv')) {
-      const parsed = { url, method: 'GET', headers: headers || [], cookie: cookieStr, data: null };
-      const send2 = (d) => sendExtraction(Object.assign({ type: 'download', id }, d));
-      return await downloadNcbiPaginated(parsed, dir, send2, () => extractionCancelled.has(id));
-    }
-    return await streamDownloadToDisk({ id, url, name, headers: headers || {}, cookie: cookieStr, saveDir: dir, sizeHint: size || 0 });
-  } catch (e) {
-    if (e && e.isCancelled) {
-      extractionCancelled.delete(id);
-      sendExtraction({ type: 'download', id, status: 'cancelled' });
-      return { success: false, cancelled: true };
-    }
-    sendExtraction({ type: 'download', id, status: 'failed', message: e.message });
-    return { success: false, error: e.message };
-  }
-}
-
-// Broad singlecell「curl -K 配置」批量下载(含断点续传)
-async function downloadBroadConfig(code, saveDir) {
-  const dir = saveDir || app.getPath('downloads');
-  // 1) 取出 generate_curl_config 链接
-  const m = String(code).match(/https?:\/\/[^\s"']+generate_curl_config[^\s"']*/i);
-  if (!m) throw new Error('未识别到 generate_curl_config 链接,请粘贴完整的 Broad 下载代码。');
-  const configUrl = m[0].replace(/["']+$/, '');
-  const cookie = await cookiesForUrl(configUrl);
-  sendExtraction({ type: 'log', message: '正在获取 Broad 下载配置…' });
-  const cfgResp = await axios.get(configUrl, { headers: cookie ? { Cookie: cookie } : {}, timeout: 60000, validateStatus: () => true, maxRedirects: 5 });
-  if (cfgResp.status === 401 || cfgResp.status === 403) throw new Error('auth_code 已过期或无效:请回到网页重新点 Download,重新复制代码。');
-  if (cfgResp.status >= 400) throw new Error('获取配置失败 HTTP ' + cfgResp.status);
-  const cfgText = typeof cfgResp.data === 'string' ? cfgResp.data : String(cfgResp.data || '');
-  // 2) 解析 curl -K 配置:成对的 url="..." 与 output/-o "..."
-  const lines = cfgText.split(/\r?\n/);
-  const jobs = [];
-  let cur = null;
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const mu = line.match(/^(?:-{1,2}url|url)\s*=?\s*"?([^"\s]+)"?/i) || (/^https?:\/\//i.test(line) ? [null, line.replace(/^"?|"?$/g, '')] : null);
-    if (mu) { if (cur) jobs.push(cur); cur = { url: mu[1].trim(), name: '' }; continue; }
-    const mo = line.match(/^(?:-{1,2}output|output|-o)\s*=?\s*"?([^"\s]+)"?/i);
-    if (mo && cur) cur.name = mo[1].trim();
-  }
-  if (cur) jobs.push(cur);
-  if (!jobs.length) throw new Error('配置里未解析到任何下载条目。');
-  sendExtraction({ type: 'log', message: `Broad 配置解析到 ${jobs.length} 个文件,开始下载…` });
-  // 3) 逐个下载(各自断点续传);单个失败不中断整批,auth 过期则提前终止
-  const results = [];
-  for (let i = 0; i < jobs.length; i++) {
-    const j = jobs[i];
-    const id = 'ex' + (extractionJobSeq++);
-    const nm = j.name || fileNameFromUrl(j.url);
-    sendExtraction({ type: 'download', id, status: 'started', url: j.url, name: nm, size: 0, saveDir: dir, title: `Broad ${i + 1}/${jobs.length}` });
-    try {
-      results.push(await streamDownloadToDisk({ id, url: j.url, name: nm, headers: {}, cookie, saveDir: dir, sizeHint: 0 }));
-    } catch (e) {
-      results.push({ success: false, name: nm, error: e.message });
-      if (/HTTP (401|403)/.test(e.message)) throw new Error('auth_code 已过期:请回到网页重新点 Download 并重新复制代码。');
-    }
-  }
-  return { success: true, count: results.filter((r) => r && r.success).length, total: jobs.length, results };
-}
-
-// 初始化:分区会话 + 下载拦截 + 资源嗅探
-function setupExtractionBrowser() {
-  if (browserSessionReady) return;
-  browserSessionReady = true;
-  const bs = getBrowserSession();
-
-  bs.setPermissionRequestHandler((wc, permission, callback) => callback(true));
-
-  // 初始化内置浏览器代理(随加速器状态在 clash-start/stop 中刷新)
-  setExtractionProxy();
-
-  // 下载拦截:取消 Electron 原生保存,改用本程序下载引擎(多线程/断点/进传输列表)
-  // 下载拦截(2.0.10):不再取消+重放,而是用 Electron 原生下载引擎接管同一请求。
-  // 关键:网页里的签名直链(如 Box zip_download)是一次性 token,若 cancel 后用 axios 重放会失效 → 必失败。
-  // 原生 item 继续用浏览器那次有效请求,天然带上 cookie/签名;进度/暂停/恢复走原生 API。
-  bs.on('will-download', (event, item) => {
-    const url = item.getURL();
-    const name = item.getFilename() || fileNameFromUrl(url);
-    const size = (item.getTotalBytes && item.getTotalBytes()) || 0;
-    // 不 preventDefault —— 让原生下载继续,但我们接管保存路径与状态上报
-    const id = 'ex' + (extractionJobSeq++);
-    const saved = getSettings() || {};
-    const saveDir = saved.defaultDir || resolveDefaultDownloadDir();
-    const savePath = path.join(saveDir, sanitizePathSegment(name) || ('download_' + Date.now()));
-    try { item.setSavePath(savePath); } catch (e) { writeClashLog('[will-download] setSavePath err: ' + e.message); }
-    sendExtraction({ type: 'download', id, status: 'started', url, name, size, saveDir, title: '网页拦截' });
-
-    item.on('updated', () => {
-      try {
-        const recv = item.getReceivedBytes();
-        const total = item.getTotalBytes() || size || 0;
-        const pct = total > 0 ? Math.min(99, Math.floor(recv / total * 100)) : null;
-        const speed = (item.getCurrentSpeed && item.getCurrentSpeed()) || 0;
-        const speedStr = speed > 1048576 ? (speed / 1048576).toFixed(2) + ' MB/s' : speed > 1024 ? (speed / 1024).toFixed(1) + ' KB/s' : Math.round(speed) + ' B/s';
-        // received/total/speedBps 为数值字段,供渲染层计算剩余时间(ETA)
-        sendExtraction({ type: 'download', id, status: 'progress', percentage: pct, received: recv, total, speedBps: Math.round(speed), speed: speedStr });
-      } catch (e) {}
-    });
-    item.once('done', (e, state) => {
-      try {
-        if (state === 'completed') {
-          sendExtraction({ type: 'download', id, status: 'completed', name: item.getFilename() || name, savePath, size: item.getReceivedBytes() });
-        } else if (state === 'cancelled' || extractionCancelled.has(id)) {
-          // 用户主动取消:回传 cancelled,渲染层直接移除卡片(不进失败列表)
-          extractionCancelled.delete(id);
-          sendExtraction({ type: 'download', id, status: 'cancelled' });
-        } else {
-          sendExtraction({ type: 'download', id, status: 'failed', message: state === 'interrupted' ? '下载中断(可重试续传)' : '下载失败' });
-        }
-      } catch (err) {}
-    });
-    extractionNativeDownloads.set(id, item);
-    item.once('done', () => extractionNativeDownloads.delete(id));
-  });
-
-  // 资源嗅探:按类型/站点分类后回传侧边栏(重要资源加粗红字置顶)
-  const seen = new Set();
-  bs.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
-    try {
-      const rt = details.resourceType;
-      const url = details.url;
-      const cls = classifyResource(url);
-      const isMedia = (rt === 'image' || rt === 'media');
-      // 通用"文件样"URL(带扩展名)
-      const looksFile = /\.(gz|zip|tar|fastq|fq|fasta|fa|gb|gff|csv|tsv|txt|h5|h5ad|loom|bam|cram|sra|pdf|mp4|png|jpe?g)(\?|$)/i.test(url);
-      // 常见网盘/分享站的"直链/签名下载"导航(如 Box zip_download、带 download/authcode/hmac 的链接)
-      const looksDownloadNav = /zip_download|dl\.boxcloud|\/download|authcode|hmac|auth_code|download=1|response-content-disposition|alt=media|download\.box/i.test(url);
-      // 子资源一律按原有规则;mainFrame/subFrame 仅当它是"文件样/下载样"导航才收录(否则是普通网页跳转,不嗅探)
-      const isNav = (rt === 'mainFrame' || rt === 'subFrame');
-      if (!isNav && (isMedia || cls.important || looksFile)) {
-        const key = url.slice(0, 300);
-        if (!seen.has(key) && seen.size < 2000) {
-          seen.add(key);
-          sendExtraction({ type: 'resource', url, resourceType: rt, important: cls.important, site: cls.site, label: cls.label, name: fileNameFromUrl(url) });
-        }
-      } else if (isNav && (looksFile || looksDownloadNav)) {
-        // 文件/直链导航:收进嗅探列表(点击即下),但 webview 仍正常跳转,由用户选择
-        const key = url.slice(0, 300);
-        if (!seen.has(key) && seen.size < 2000) {
-          seen.add(key);
-          sendExtraction({ type: 'resource', url, resourceType: 'download-link', important: true, site: cls.site, label: '直链下载', name: fileNameFromUrl(url) });
-        }
-      }
-    } catch (e) {}
-    callback({});
-  });
-}
-
-// ---- 引导式提取 IPC ----
-ipcMain.handle('open-extraction', () => { openExtractionWindow(); return true; });
-ipcMain.handle('extraction-sync-proxy', () => { setExtractionProxy(); return true; });
-ipcMain.handle('extraction-pause', (event, { id }) => {
-  // 原生下载引擎拦截的 → 原生暂停/恢复
-  const item = extractionNativeDownloads.get(id);
-  if (item) {
-    try {
-      if (item.isPaused()) item.resume();
-      else item.pause();
-      return { success: true, paused: item.isPaused() };
-    } catch (e) { return { success: false, error: e.message }; }
-  }
-  // axios 流式下载的 → 中断流(保留断点)
-  const ac = extractionAborters.get(id);
-  if (!ac) return { success: false, error: 'no active download' };
-  ac.abort();
-  return { success: true };
-});
-ipcMain.handle('extraction-cancel', (event, { id }) => {
-  // 取消提取下载任务:原生下载走 item.cancel();axios/NCBI 走 abort/标记。未完成的部分文件一并删除
-  extractionCancelled.add(id);
-  const item = extractionNativeDownloads.get(id);
-  if (item) {
-    let savePath = '';
-    try { savePath = item.getSavePath(); } catch (e) {}
-    try { item.cancel(); } catch (e) {}
-    try { if (savePath && fs.existsSync(savePath)) fs.unlinkSync(savePath); } catch (e) {}
-    extractionNativeDownloads.delete(id);
-    return { success: true };
-  }
-  const ac = extractionAborters.get(id);
-  if (ac) {
-    try { ac.abort(); } catch (e) {}
-    return { success: true };
-  }
-  // NCBI 分页下载无 AbortController:标记位会在每页循环开头被检查;这里不删除标记,由任务结束时清理
-  return { success: true };
-});
-ipcMain.handle('extraction-download', async (event, { url, name, headers, cookie, saveDir, size, replacesId }) => {
-  return await runExtractionDownload({ url, name, headers: headers || {}, cookie, saveDir, size, replacesId }, '嗅探下载');
-});
-ipcMain.handle('extraction-run-code', async (event, { code, saveDir }) => {
-  const dir = saveDir || app.getPath('downloads');
-  try {
-    if (/generate_curl_config|bulk_download/i.test(code)) {
-      const r = await downloadBroadConfig(code, dir);
-      sendExtraction({ type: 'log', message: `Broad 批量下载完成 ${r.count}/${r.total}` });
-      return { success: true, mode: 'broad', count: r.count, total: r.total };
-    }
-    // 否则按 cURL 解析(自动识别 NCBI 会话链接 → efetch 分页)
-    const parsed = parseCurlCommand(code);
-    const r = await runExtractionDownload({ url: parsed.url, headers: parsed.headers, cookie: parsed.cookie, saveDir: dir }, '代码框');
-    return { success: !!(r && r.success), mode: 'curl' };
-  } catch (e) {
-    sendExtraction({ type: 'log', message: '代码框执行失败:' + e.message });
-    return { success: false, error: e.message };
-  }
-});
-ipcMain.handle('extraction-cookies-for', async (event, { url }) => ({ cookie: await cookiesForUrl(url) }));
-ipcMain.handle('extraction-clear-session', async () => {
-  try { await getBrowserSession().clearStorageData(); return { success: true }; } catch (e) { return { success: false, error: e.message }; }
-});
 
 // ==========================================
 // 【诊断测速与日志管理 IPC 接口 (v1.4.5)】
@@ -4380,27 +3195,12 @@ ipcMain.handle('extraction-clear-session', async () => {
 ipcMain.handle('test-node-connection', async () => {
   const testUrl = 'https://www.ncbi.nlm.nih.gov/';
   
-  // 1. 代理诊断
-  let proxyOk = false;
-  let proxyTime = 0;
-  try {
-    const start = Date.now();
-    await axios.get(testUrl, {
-      timeout: 5000,
-      proxy: { protocol: 'http', host: '127.0.0.1', port: 43289 }
-    });
-    proxyTime = Date.now() - start;
-    proxyOk = true;
-  } catch (e) {
-    console.warn('Proxy node diagnostics failed:', e.message);
-  }
-
   // 2. 直连诊断
   let directOk = false;
   let directTime = 0;
   try {
     const start = Date.now();
-    await axios.get(testUrl, { timeout: 5000 });
+    await axios.get(testUrl, { timeout: 5000, proxy: false });
     directTime = Date.now() - start;
     directOk = true;
   } catch (e) {
@@ -4408,7 +3208,6 @@ ipcMain.handle('test-node-connection', async () => {
   }
 
   return {
-    proxy: { ok: proxyOk, time: proxyTime },
     direct: { ok: directOk, time: directTime }
   };
 });
@@ -4469,31 +3268,20 @@ ipcMain.handle('delete-log', async (event, filename) => {
   }
 });
 
-// 上传日志到数据库
-ipcMain.handle('upload-log-content', async (event, { token, filename, content }) => {
-  try {
-    const res = await axios.post(`${BACKEND_BASE_URL}/api/user/upload-log`, {
-      token,
-      filename,
-      content
-    }, { timeout: 10000 });
-    return res.data;
-  } catch (err) {
-    console.error('Failed to upload log to server:', err.message);
-    return { success: false, error: err.response?.data?.error || err.message };
-  }
-});
-
 // ==========================================
 // 【导出无头服务调度器 (支持 Web Server & CLI 100% 逻辑复用)】
 // ==========================================
 module.exports = {
+  disposeSpeedtestOwner: speedtestSessions.dispose,
+  installTailEvidenceRuntime,
+  createTailInspectionResolver,
+  inspectTailTransactions,
+  installLiteIdentityRuntime,
   isElectron,
   eventBus,
   headlessHandlers,
   headlessListeners,
   ensureBinaries,
-  ensureClashDataFiles,
   callIpcHandler: async (channel, payload) => {
     const fn = headlessHandlers[channel];
     if (!fn) throw new Error(`Handler not found for channel: ${channel}`);

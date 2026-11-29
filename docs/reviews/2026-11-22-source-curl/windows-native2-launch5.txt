@@ -1,0 +1,7 @@
+launcherExit=3221225794
+{
+    "explorerPid":  11580,
+    "root":  "C:\\Users\\we\\AppData\\Local\\Temp\\biodl-native-20261123-0738-a41d8f",
+    "user":  "THEY\\we",
+    "launcherPid":  53540
+}

@@ -1,0 +1,26 @@
+{
+  "OwnedProcesses": [],
+  "Pro": [
+    {
+      "Id": 7472,
+      "Path": "C:\\Users\\we\\AppData\\Local\\Programs\\BioDownloader\\BioDownloader.exe"
+    },
+    {
+      "Id": 24968,
+      "Path": "C:\\Users\\we\\AppData\\Local\\Programs\\BioDownloader\\BioDownloader.exe"
+    },
+    {
+      "Id": 25104,
+      "Path": "C:\\Users\\we\\AppData\\Local\\Programs\\BioDownloader\\BioDownloader.exe"
+    },
+    {
+      "Id": 27512,
+      "Path": "C:\\Users\\we\\AppData\\Local\\Programs\\BioDownloader\\BioDownloader.exe"
+    }
+  ],
+  "RootAbsent": true,
+  "TaskAbsent": true,
+  "FixtureListenerAbsent": true,
+  "CandidateListenerAbsent": true,
+  "proPidNote": "Four formal Pro processes remain, but PIDs differ from initial snapshot; reason not investigated. This QA did not stop or launch Pro."
+}

@@ -1,0 +1,48 @@
+[
+    {
+        "Name":  "build-exit.txt",
+        "Length":  3
+    },
+    {
+        "Name":  "build.log",
+        "Length":  3354
+    },
+    {
+        "Name":  "build.ps1",
+        "Length":  2278
+    },
+    {
+        "Name":  "build2.log",
+        "Length":  23142
+    },
+    {
+        "Name":  "launch-record.json",
+        "Length":  352
+    },
+    {
+        "Name":  "launch.ps1",
+        "Length":  618
+    },
+    {
+        "Name":  "manifest.json",
+        "Length":  26791
+    },
+    {
+        "Name":  "resource-verification.json",
+        "Length":  231
+    },
+    {
+        "Name":  "settings.cjs",
+        "Length":  2955
+    },
+    {
+        "Name":  "source.zip",
+        "Length":  6148600
+    },
+    {
+        "Name":  "verify.cjs",
+        "Length":  1348
+    }
+]
+
+[exit code: 0]

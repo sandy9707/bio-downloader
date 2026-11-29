@@ -33,6 +33,7 @@ function parseEnaReport(rows) {
       const identity = enaIdentity(url);
       if (!identity || (row.run_accession && row.run_accession !== identity.run)) return;
       files.push({
+        ...(row.library_layout ? { libraryLayout: String(row.library_layout).toUpperCase() } : {}),
         name: url.slice(url.lastIndexOf('/') + 1),
         url: `http://${identity.key}`, folder: identity.run,
         // Do not shift positions when a field is empty or a list is malformed.
@@ -46,11 +47,11 @@ function parseEnaReport(rows) {
 
 function createEnaResolver(fetchRows) {
   const cache = new Map();
-  function list(run, { refresh = false } = {}) {
+  function list(run, { refresh = false, singleAttempt = false } = {}) {
     const cached = cache.get(run);
     if (cached && (cached.expires === Infinity || (!refresh && cached.expires > Date.now()))) return cached.promise;
     const entry = { expires: Infinity };
-    entry.promise = Promise.resolve().then(() => fetchRows(run)).then(rows => {
+    entry.promise = Promise.resolve().then(() => fetchRows(run, { singleAttempt })).then(rows => {
       const files = parseEnaReport(rows);
       entry.expires = Date.now() + 5 * 60 * 1000;
       return files;
@@ -84,7 +85,8 @@ function createEnaResolver(fetchRows) {
   return { list, reference };
 }
 
-async function verifyFile(filename, reference, { deep = false, computeWithoutReference = false, checkControl = () => {}, onProgress = () => {} } = {}) {
+async function verifyFile(filename, reference, { deep = false, computeWithoutReference = false, safeOpen = false, checkControl = () => {}, onProgress = () => {} } = {}) {
+  reference = { ...reference, expectedMd5: validMd5(reference.expectedMd5) || reference.expectedMd5 };
   await checkControl();
   const before = await fs.promises.stat(filename);
   await checkControl();
@@ -93,20 +95,23 @@ async function verifyFile(filename, reference, { deep = false, computeWithoutRef
     expectedMd5: reference.expectedMd5, actualMd5: null, reason: reference.reason || null,
     method: deep ? 'md5' : 'quick', sampledBytes: 0
   };
-  function fail(message) {
+  function fail(message, code) {
     result.status = 'failed';
     const error = new Error(`${message}；原文件已保留，请核对后选择其他目录重下或手动处理`);
+    if (code) error.code = code;
     error.verification = result;
     throw error;
   }
   if (!before.isFile()) fail('目标不是普通文件');
   if ((fs.existsSync(filename + '.st') || fs.existsSync(filename + '.aria2'))) fail('下载断点状态仍存在，暂不能确认文件已完成');
   if (reference.expectedSize && before.size !== reference.expectedSize) {
-    fail(`文件大小不符：应为 ${reference.expectedSize} 字节，实际 ${before.size} 字节`);
+    result.sizeDiagnosis = require('./repair-size-policy').diagnoseRepairSize({ actualSize: before.size, expectedSize: reference.expectedSize });
+    fail(`文件大小不符：应为 ${reference.expectedSize} 字节，实际 ${before.size} 字节；未确认损坏位置，不自动补尾或截断`, 'FILE_SIZE_MISMATCH');
   }
   if (reference.gzip) {
     if (before.size < 18) fail('gzip 文件过短，缺少必要的头部或尾部');
-    const handle = await fs.promises.open(filename, 'r');
+    const handle = safeOpen ? await require('./fastq-tail-open').openTailSource(filename, before) : await fs.promises.open(filename, 'r');
+    let headerError;
     try {
       const header = Buffer.alloc(10), trailer = Buffer.alloc(8);
       const headRead = await handle.read(header, 0, 10, 0);
@@ -118,7 +123,8 @@ async function verifyFile(filename, reference, { deep = false, computeWithoutRef
       // These fields describe only the last gzip member. Merely reading them does
       // NOT validate CRC, decompression, or the middle of a multi-member file.
       result.gzipTrailer = { crc32: trailer.readUInt32LE(0).toString(16).padStart(8, '0'), isizeModulo32: trailer.readUInt32LE(4) };
-    } finally { await handle.close(); }
+    } catch (error) { headerError = error; throw error; }
+    finally { try { await handle.close(); } catch (error) { if (headerError) headerError.cleanupErrors = [...(headerError.cleanupErrors || []), error]; else throw error; } }
     await checkControl();
     const after = await fs.promises.stat(filename);
     if (after.size !== before.size || after.mtimeMs !== before.mtimeMs) fail('检查期间文件被修改，请重新检查');
@@ -128,15 +134,23 @@ async function verifyFile(filename, reference, { deep = false, computeWithoutRef
     let bytes = 0;
     onProgress(0, before.size);
     await checkControl();
-    const stream = fs.createReadStream(filename, { highWaterMark: 1024 * 1024 });
+    const safeHandle = safeOpen ? await require('./fastq-tail-open').openTailSource(filename, before) : null;
+    let streamError, stream;
     try {
+      stream = safeHandle ? safeHandle.createReadStream({ highWaterMark: 1024 * 1024, autoClose: false }) : fs.createReadStream(filename, { highWaterMark: 1024 * 1024 });
       for await (const chunk of stream) {
         await checkControl();
         hash.update(chunk);
         bytes += chunk.length;
         onProgress(bytes, before.size);
       }
-    } finally { stream.destroy(); }
+    } catch (error) { streamError = error; throw error; }
+    finally {
+      stream?.destroy();
+      if (safeHandle) try { await safeHandle.close(); } catch (error) {
+        if (streamError) streamError.cleanupErrors = [...(streamError.cleanupErrors || []), error]; else throw error;
+      }
+    }
     await checkControl();
     const after = await fs.promises.stat(filename);
     await checkControl();

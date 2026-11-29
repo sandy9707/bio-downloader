@@ -1,0 +1,3 @@
+保存传输记录失败: 传输记录已更新，请重新读取后再保存
+NATIVE_ACTUAL_LOADER_EVENTS_OK: live ID/status retained, completion consumed, stale token rejected, disk-only remains paused
+NATIVE_HISTORY_RECOVERY_OK: real bridge conflict, live projection, native recovery, unconfirmed task fence, manual MD5 acknowledgement/reload and unrelated tasks

@@ -1,0 +1,20 @@
+{
+  "BioDownloader-Lite-0.2.3-preview.1-arm64.dmg": {
+    "url": "https://pan.baidu.com/s/1UB9h_J8xT0lFwKGVbFgWyw?pwd=e161",
+    "bytes": 36695053,
+    "verifiedMd5": "5f88f59c77b02c2f365a05d354b4bf0b",
+    "readbackSha256": "656ee3b7685133d9ac52f5a908c961777de8fd853ab42d441ce89ea72f330de8"
+  },
+  "BioDownloader-Lite-Setup-0.2.3-preview.1-x64.exe": {
+    "url": "https://pan.baidu.com/s/17mmsY7jnn-kRfLOp7IyqAg?pwd=e161",
+    "bytes": 37797891,
+    "verifiedMd5": "457feb97fe151be6d53e42f77dfe3e6a",
+    "readbackSha256": "5ce2a1f9929ac065ff8ba3d838bb7a5c18bbccc64db63c18e075a793d2e90861"
+  },
+  "biodownloader-lite_0.2.3-preview.1_amd64.deb": {
+    "url": "https://pan.baidu.com/s/13W3SCTWbFpK1FiyvfWsEKg?pwd=e161",
+    "bytes": 34412588,
+    "verifiedMd5": "36140f62462adf93a930ce872e30e132",
+    "readbackSha256": "24ec85d7c80041782b7c4dbbdd61f279988f5c08e88789e6150c46c0edfe8f53"
+  }
+}

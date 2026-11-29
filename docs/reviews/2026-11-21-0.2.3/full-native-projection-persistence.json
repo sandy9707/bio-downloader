@@ -1,0 +1,52 @@
+{
+  "active": 0,
+  "completed": 3,
+  "records": [
+    {
+      "name": "qa-transfer.bin",
+      "originalIndex": 1795237318639,
+      "verification": {
+        "actualMd5": "e06888832b83d4f381e885edebd1d782",
+        "actualSize": 16777216,
+        "checkedAt": "2026-11-21T06:12:25.002Z",
+        "expectedMd5": null,
+        "expectedSize": 16777216,
+        "method": "md5",
+        "reason": "\u6ca1\u6709\u53ef\u7528\u7684\u53c2\u8003 MD5\uff1b\u5df2\u8ba1\u7b97\u672c\u5730 MD5\uff0c\u5c1a\u672a\u5b8c\u6210\u6bd4\u5bf9",
+        "sampledBytes": 0,
+        "status": "computed"
+      }
+    },
+    {
+      "name": "qa-final-small.bin",
+      "originalIndex": 1795239511381,
+      "verification": {
+        "actualMd5": "c35cc7d8d91728a0cb052831bc4ef372",
+        "actualSize": 1048576,
+        "checkedAt": "2026-11-21T06:12:25.018Z",
+        "expectedMd5": null,
+        "expectedSize": 1048576,
+        "method": "md5",
+        "reason": "\u6ca1\u6709\u53ef\u7528\u7684\u53c2\u8003 MD5\uff1b\u5df2\u8ba1\u7b97\u672c\u5730 MD5\uff0c\u5c1a\u672a\u5b8c\u6210\u6bd4\u5bf9",
+        "sampledBytes": 0,
+        "status": "computed"
+      }
+    },
+    {
+      "name": "qa-projection-final.bin",
+      "originalIndex": 1795241410377,
+      "verification": {
+        "actualMd5": "d19215b1d714757e1fdb0060c52fd4c8",
+        "actualSize": 262144,
+        "checkedAt": "2026-11-21T06:12:25.035Z",
+        "expectedMd5": null,
+        "expectedSize": 262144,
+        "method": "md5",
+        "reason": "\u6ca1\u6709\u53ef\u7528\u7684\u53c2\u8003 MD5\uff1b\u5df2\u8ba1\u7b97\u672c\u5730 MD5\uff0c\u5c1a\u672a\u5b8c\u6210\u6bd4\u5bf9",
+        "sampledBytes": 0,
+        "status": "computed"
+      }
+    }
+  ],
+  "unchangedAfterNormalQuitReopen": true
+}

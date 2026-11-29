@@ -1,0 +1,19 @@
+[Downloader] native, attempt 1: CRR1.fastq.gz
+Binary is already executable: /usr/bin/curl
+[Downloader] aria2, attempt 1: CRR2.fastq.gz
+Successfully copied binary axel to user space
+Successfully copied binary aria2c to user space
+Binary is already executable: /private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/qtrans-route-policy-OTO85i/profile/bin/aria2c
+[Downloader] aria2, attempt 1: CRR3.fastq.gz
+Binary is already executable: /private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/qtrans-route-policy-OTO85i/profile/bin/aria2c
+[Downloader] native, attempt 1: CRR4.fastq.gz
+Binary is already executable: /usr/bin/curl
+[Downloader] native, attempt 1: explicit-https.gz
+Binary is already executable: /usr/bin/curl
+[Downloader] aria2, attempt 1: explicit-ftp.gz
+Binary is already executable: /private/var/folders/nd/plrkhgh524q5ftrdcgtym3z00000gn/T/qtrans-route-policy-OTO85i/profile/bin/aria2c
+[Downloader] native, attempt 1: revoked.gz
+Binary is already executable: /usr/bin/curl
+Attempt 1 for revoked.gz failed: HRA 访问授权已变更，请重新查询文件；现有数据已保留
+PASS actual host default curl/custom aria/task aria/HRA protocol choices and live source revocation; QTrans cannot steal plan
+Cancelling all active downloads...

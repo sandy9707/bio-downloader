@@ -1,0 +1,316 @@
+AXApplication|BioDownloader Lite||
+AXWindow|BioDownloader Lite||
+AXGroup|||
+AXGroup|||
+AXScrollArea|||
+AXWebArea||BioDownloader Lite - 生信数据直连下载器|
+AXImage||Logo|
+AXStaticText|||BioDownloader 
+AXStaticText|||Lite
+AXStaticText|||v0.2.3
+AXStaticText|||下载中心
+AXStaticText|||传输列表
+AXButton|会员商店||
+AXButton|我的||
+AXStaticText|||扩展插件
+AXStaticText|||设置
+AXStaticText|||实时总速度
+AXStaticText|||0 B/s
+AXButton|🌙 夜间模式||
+AXGroup|||
+AXStaticText|||下载中心
+AXButton|使用指引||
+AXButton|🚀 测速||
+AXButton|BioProject||
+AXButton|SRA||
+AXButton|EBI||
+AXButton|GEO||
+AXButton|直链下载||
+AXButton|其他数据源||
+AXStaticText|||按项目查询
+AXStaticText|||按项目查询
+AXTextField|按项目查询||PRJNA727404
+AXGroup|||
+AXButton|查询项目||
+AXGroup|||
+AXStaticText|||PRJNA727404 · CNCB / GSA 已校验 8 个 Run，可将选中项加入队列。
+AXButton|全选||
+AXButton|取消全选||
+AXButton|反选||
+AXStaticText|||已选 8 / 8 个 Run
+AXButton|上一页||
+AXStaticText|||第 1 / 1 页
+AXButton|下一页||
+AXTable|||
+AXRow|||
+AXCell|||
+AXStaticText|||Run 编号
+AXCell|||
+AXStaticText|||CNCB / GSA
+AXStaticText|||推荐
+AXCell|||
+AXStaticText|||AWS / SRA
+AXCell|||
+AXStaticText|||EBI / ENA
+AXRow|||
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424777||
+AXStaticText|||SRR14424777
+AXCell||SRR14424777.sra · SRA · 23034800447 bytes · MD5 未提供|
+AXStaticText|||21.45 GB · SRA
+AXStaticText|||核验 7302 ms
+AXCell||SRR14424777.sra · SRA · 23034800447 bytes · MD5 未提供|
+AXStaticText|||21.45 GB · SRA
+AXStaticText|||核验 1493 ms
+AXCell||SRR14424777.fastq.gz · FASTQ · 27284312167 bytes · MD5 bb5dcc8179450719c34c618e424fad81|
+AXStaticText|||25.41 GB · FASTQ
+AXStaticText|||核验 1668 ms
+AXRow|||
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424778||
+AXStaticText|||SRR14424778
+AXCell||SRR14424778.sra · SRA · 12992719902 bytes · MD5 未提供|
+AXStaticText|||12.1 GB · SRA
+AXStaticText|||核验 8663 ms
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXRow|||
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424779||
+AXStaticText|||SRR14424779
+AXCell||SRR14424779.sra · SRA · 10100996435 bytes · MD5 未提供|
+AXStaticText|||9.41 GB · SRA
+AXStaticText|||核验 7697 ms
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXRow|||
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424780||
+AXStaticText|||SRR14424780
+AXCell||SRR14424780.sra · SRA · 16567572409 bytes · MD5 未提供|
+AXStaticText|||15.43 GB · SRA
+AXStaticText|||核验 9739 ms
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXRow|||
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424781||
+AXStaticText|||SRR14424781
+AXCell||SRR14424781.sra · SRA · 20219539614 bytes · MD5 未提供|
+AXStaticText|||18.83 GB · SRA
+AXStaticText|||核验 10808 ms
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXRow|||
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424782||
+AXStaticText|||SRR14424782
+AXCell||SRR14424782.sra · SRA · 10398885946 bytes · MD5 未提供|
+AXStaticText|||9.68 GB · SRA
+AXStaticText|||核验 4112 ms
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXRow|||
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424783||
+AXStaticText|||SRR14424783
+AXCell||SRR14424783.sra · SRA · 10534281073 bytes · MD5 未提供|
+AXStaticText|||9.81 GB · SRA
+AXStaticText|||核验 4141 ms
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXRow|||
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424784||
+AXStaticText|||SRR14424784
+AXCell||SRR14424784.sra · SRA · 22890988351 bytes · MD5 未提供|
+AXStaticText|||21.32 GB · SRA
+AXStaticText|||核验 4202 ms
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXRow|||
+AXCell|||
+AXCell|||
+AXGroup|||
+AXStaticText|||已核 8 / 8 · 待核 0 可用 8 · 未获文件 0
+AXButton|校验完成||
+AXButton|加入队列 (8)||
+AXCell|||
+AXGroup|||
+AXStaticText|||已核 1 / 8 · 待核 7 可用 1 · 未获文件 0
+AXButton|校验整列||
+AXButton|加入队列 (1)||
+AXCell|||
+AXGroup|||
+AXStaticText|||已核 1 / 8 · 待核 7 可用 1 · 未获文件 0
+AXButton|校验整列||
+AXButton|加入队列 (1)||
+AXColumn|||
+AXCell|||
+AXStaticText|||Run 编号
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424777||
+AXStaticText|||SRR14424777
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424778||
+AXStaticText|||SRR14424778
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424779||
+AXStaticText|||SRR14424779
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424780||
+AXStaticText|||SRR14424780
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424781||
+AXStaticText|||SRR14424781
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424782||
+AXStaticText|||SRR14424782
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424783||
+AXStaticText|||SRR14424783
+AXCell|||
+AXGroup|||
+AXCheckBox|SRR14424784||
+AXStaticText|||SRR14424784
+AXCell|||
+AXColumn|||
+AXCell|||
+AXStaticText|||CNCB / GSA
+AXStaticText|||推荐
+AXCell||SRR14424777.sra · SRA · 23034800447 bytes · MD5 未提供|
+AXStaticText|||21.45 GB · SRA
+AXStaticText|||核验 7302 ms
+AXCell||SRR14424778.sra · SRA · 12992719902 bytes · MD5 未提供|
+AXStaticText|||12.1 GB · SRA
+AXStaticText|||核验 8663 ms
+AXCell||SRR14424779.sra · SRA · 10100996435 bytes · MD5 未提供|
+AXStaticText|||9.41 GB · SRA
+AXStaticText|||核验 7697 ms
+AXCell||SRR14424780.sra · SRA · 16567572409 bytes · MD5 未提供|
+AXStaticText|||15.43 GB · SRA
+AXStaticText|||核验 9739 ms
+AXCell||SRR14424781.sra · SRA · 20219539614 bytes · MD5 未提供|
+AXStaticText|||18.83 GB · SRA
+AXStaticText|||核验 10808 ms
+AXCell||SRR14424782.sra · SRA · 10398885946 bytes · MD5 未提供|
+AXStaticText|||9.68 GB · SRA
+AXStaticText|||核验 4112 ms
+AXCell||SRR14424783.sra · SRA · 10534281073 bytes · MD5 未提供|
+AXStaticText|||9.81 GB · SRA
+AXStaticText|||核验 4141 ms
+AXCell||SRR14424784.sra · SRA · 22890988351 bytes · MD5 未提供|
+AXStaticText|||21.32 GB · SRA
+AXStaticText|||核验 4202 ms
+AXCell|||
+AXGroup|||
+AXStaticText|||已核 8 / 8 · 待核 0 可用 8 · 未获文件 0
+AXButton|校验完成||
+AXButton|加入队列 (8)||
+AXColumn|||
+AXCell|||
+AXStaticText|||AWS / SRA
+AXCell||SRR14424777.sra · SRA · 23034800447 bytes · MD5 未提供|
+AXStaticText|||21.45 GB · SRA
+AXStaticText|||核验 1493 ms
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXCell|||
+AXGroup|||
+AXStaticText|||已核 1 / 8 · 待核 7 可用 1 · 未获文件 0
+AXButton|校验整列||
+AXButton|加入队列 (1)||
+AXColumn|||
+AXCell|||
+AXStaticText|||EBI / ENA
+AXCell||SRR14424777.fastq.gz · FASTQ · 27284312167 bytes · MD5 bb5dcc8179450719c34c618e424fad81|
+AXStaticText|||25.41 GB · FASTQ
+AXStaticText|||核验 1668 ms
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXCell||待核验|
+AXStaticText|||—
+AXCell|||
+AXGroup|||
+AXStaticText|||已核 1 / 8 · 待核 7 可用 1 · 未获文件 0
+AXButton|校验整列||
+AXButton|加入队列 (1)||
+AXGroup|||
+AXCell|||
+AXStaticText|||Run 编号
+AXCell|||
+AXStaticText|||CNCB / GSA
+AXStaticText|||推荐
+AXCell|||
+AXStaticText|||AWS / SRA
+AXCell|||
+AXStaticText|||EBI / ENA
+AXStaticText|||下载目标位置
+AXStaticText|||下载目标位置
+AXTextField|||/Volumes/lev/users/lev/Downloads
+AXGroup|||
+AXButton|选择文件夹||
+AXButton|开始下载||
+AXStaticText|||文件队列
+AXStaticText|||共 0 字节
+AXGroup|||
+AXStaticText|||📁
+AXGroup|||
+AXStaticText|||查询项目后，勾选文件或 Run，在需要的列点击“加入队列”。
+AXButton|||
+AXButton|||
+AXGroup|||
+AXGroup|||
+AXButton|||
+AXStaticText|||BioDownloader Lite

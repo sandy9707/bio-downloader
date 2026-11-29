@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta content="width=device-width, initial-scale=1, shrink-to-fit=no" name="viewport">
+  <link rel="icon" href="/downloads/lite/brand/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="/downloads/lite/brand/icon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/downloads/lite/brand/touch-180.png">
+  <title>0.2.3 预览版下载 · BioDownloader Lite</title>
+
+  <!-- General CSS Files -->
+  <link rel="stylesheet" href="/theme/vendor/bootstrap-4.1.3.min.css">
+  <link rel="stylesheet" href="/theme/vendor/fontawesome-5.8.2/css/all.min.css">
+
+  <!-- Template CSS -->
+  <link rel="stylesheet" href="/theme/malio/css/style-purple-local-20261014.css">
+  <link rel="stylesheet" href="/theme/malio/assets/css/components.css">
+
+  <style>
+    body { background: #f4f6f9; }
+    .main-navbar { padding-left: 24px; padding-right: 24px; }
+    /* 无侧边栏页面: 覆盖 Malio 假设有侧边栏的偏移 */
+    .navbar { left: 0; right: 0; padding-left: 24px; padding-right: 24px; }
+    .main-content { padding-left: 24px; padding-right: 24px; padding-top: 80px; }
+    .navbar-bg { height: 70px; }
+    .section { padding-top: 0; }
+    .nav-brand-dl {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 800; font-size: 18px; color: #34395e; text-decoration: none;
+    }
+    .nav-brand-dl img { width: 32px; height: 32px; border-radius: 8px; }
+    .dl-hero {
+      background: linear-gradient(135deg, #6777ef 0%, #3b82f6 100%);
+      border-radius: 12px; color: #fff; padding: 32px 28px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 16px; margin: 10px 0 24px;
+      box-shadow: 0 6px 20px rgba(103,119,239,.3);
+    }
+    .dl-hero h1 { font-size: 26px; font-weight: 800; margin-bottom: 6px; color: #fff; }
+    .dl-hero p { margin: 0; opacity: .92; font-size: 14px; }
+    .dl-hero .btn-light { background: #fff; color: #6777ef; font-weight: 700; border: none; }
+    .dl-hero .btn-outline-light { border-color: rgba(255,255,255,.6); color: #fff; }
+    .card { border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.04); }
+    .card-header h4 { margin: 0; font-size: 16px; color: #34395e; font-weight: 700; }
+    .dl-method {
+      display: flex; gap: 14px; align-items: flex-start;
+      border-radius: 12px; padding: 22px 20px; margin-bottom: 14px;
+      color: #fff; transition: all .25s; position: relative; overflow: hidden;
+      box-shadow: 0 4px 14px rgba(0,0,0,.08);
+    }
+    .dl-method::after {
+      content: ''; position: absolute; top: -40px; right: -40px;
+      width: 140px; height: 140px; border-radius: 50%;
+      background: rgba(255,255,255,.12); pointer-events: none;
+    }
+    .dl-method:hover { transform: translateY(-3px); box-shadow: 0 8px 24px rgba(0,0,0,.14); }
+    .dl-method .dl-ico {
+      width: 46px; height: 46px; border-radius: 12px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; background: rgba(255,255,255,.2); color: #fff;
+      backdrop-filter: blur(4px);
+    }
+    .dl-method .dl-tag {
+      display: inline-block; font-size: 12px; font-weight: 700; color: #fff;
+      background: rgba(255,255,255,.22); border-radius: 999px; padding: 2px 10px;
+    }
+    .dl-method h5 { font-size: 16px; font-weight: 700; color: #fff; margin: 8px 0 4px; }
+    .dl-method p { color: rgba(255,255,255,.9); font-size: 13px; margin-bottom: 12px; }
+    /* 多彩卡片配色 (SSPanel 风格) */
+    .dl-method.dl-green { background: linear-gradient(135deg, #47c363, #26ad5f); }
+    .dl-method.dl-purple { background: linear-gradient(135deg, #6777ef, #3b82f6); }
+    .dl-method.dl-blue { background: linear-gradient(135deg, #3abaf4, #379bf0); }
+    .dl-method.dl-red { background: linear-gradient(135deg, #fc544b, #e63757); }
+    /* 彩色卡片内按钮 & 提取码 chip */
+    .dl-method .btn { border: none; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+    .dl-method .btn-light { background: #fff; color: #34395e; }
+    .dl-method .btn-outline-light { border: 1px solid rgba(255,255,255,.7); background: transparent; color: #fff; }
+    .dl-method .btn-outline-light:hover { background: rgba(255,255,255,.2); }
+    .dl-method .code-chip {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.3);
+      border-radius: 6px; padding: 4px 10px; font-size: 13px; color: #fff;
+    }
+    .dl-method .code-chip .code-chip__label { color: rgba(255,255,255,.75); }
+    .dl-method .code-chip .code-chip__val { font-weight: 700; color: #fff; letter-spacing: .05em; cursor: text; }
+    .dl-method .mini-copy-btn {
+      background: rgba(255,255,255,.25); border: 1px solid rgba(255,255,255,.4);
+      color: #fff; border-radius: 4px; padding: 2px 10px; font-size: 12px; cursor: pointer;
+    }
+    .dl-method .mini-copy-btn:hover { background: rgba(255,255,255,.4); }
+    .code-chip {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px;
+      padding: 4px 10px; font-size: 13px;
+    }
+    .code-chip .code-chip__val { font-weight: 700; color: #6777ef; letter-spacing: .05em; cursor: text; }
+    .mini-copy-btn {
+      background: #fff; border: 1px solid #dee2e6; color: #98a6ad;
+      border-radius: 4px; padding: 2px 10px; font-size: 12px; cursor: pointer;
+    }
+    .mini-copy-btn:hover { color: #6777ef; border-color: #6777ef; }
+    .step-line {
+      display: flex; align-items: flex-start; gap: 12px; padding: 12px 0;
+      border-bottom: 1px dashed #eee;
+    }
+    .step-line:last-child { border-bottom: none; }
+    .step-line .step-num {
+      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+      background: #6777ef; color: #fff; font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; margin-top: 2px;
+    }
+    .step-line .step-content { font-size: 14px; color: #525a73; line-height: 1.6; }
+    .step-line .step-content strong { color: #34395e; }
+    pre.cmd {
+      background: #34395e; color: #fff; padding: 12px 14px; border-radius: 6px;
+      font-size: 13px; margin: 10px 0 0; white-space: pre-wrap; word-break: break-all;
+    }
+    .footer-note {
+      text-align: center; color: #98a6ad; font-size: 13px;
+      padding: 24px 0 30px;
+    }
+    body.guide-embed .navbar-bg, body.guide-embed .main-navbar, body.guide-embed .dl-hero,
+    body.guide-embed #download, body.guide-embed #usage-guide ~ .footer-note { display:none !important; }
+    body.guide-embed .container > .card:not(#usage-guide) { display:none !important; }
+    body.guide-embed .main-content { padding:12px !important; }
+    body.guide-embed .container { max-width:none !important; padding:0 !important; }
+    body.guide-embed #usage-guide { margin-top:0 !important; box-shadow:none; }
+    .network-notice { margin: 10px 0 24px; padding: 20px 24px; border: 1px solid #efd7a0; border-left: 4px solid #d99018; border-radius: 10px; background: #fff9ec; color: #624615; }
+    .network-notice__heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; }
+    .network-notice h2 { margin: 0; font-size: 18px; line-height: 1.5; color: #624615; }
+    .network-notice time { font-size: 13px; white-space: nowrap; }
+    .network-notice p { margin: 8px 0 0; font-size: 14px; line-height: 1.8; }
+    body.guide-embed .network-notice { display: none; }
+    @media (max-width: 640px) { .network-notice { padding: 16px; } }
+  .bd-download .dl-method { padding: 1.3rem; align-items: flex-start; gap:.65rem; }
+    .bd-download .dl-method .btn { display:block; margin-top:.55rem; width:100%; }
+    .bd-download .dl-method h5 { font-size:1.35rem; }
+    .bd-download pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+    .pan-actions {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:.45rem;}
+    .pan-actions .btn {min-width:0;padding-inline:.25rem;}
+    .download-channels { display:grid; gap:.5rem; margin:1rem 0 .5rem; }
+</style>
+  
+  <link rel="stylesheet" href="/theme/site/site.css?v=20261025">
+  <style>
+    .bd-download .download-section-title { margin: 0; color: var(--color-ink); font-size: 1.15rem; font-weight: 700; line-height: 1.5; }
+    #server-downloads { scroll-margin-top: 6rem; }
+    .package-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .package-card { min-width: 0; display: grid; grid-template-rows: auto 1fr repeat(4, auto); gap: .5rem; padding: clamp(1rem, 1.7vw, 1.5rem); color: var(--color-ink); background: var(--color-surface); border: 1px solid var(--color-rule); border-radius: var(--radius-input); }
+    .package-head { display: flex; align-items: center; gap: .75rem; }
+    .package-head > i { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: var(--radius-input); background: var(--color-accent-soft); color: var(--color-accent); font-size: 1.1rem; }
+    .package-format { margin-left: auto; font-size: .75rem; font-weight: 600; letter-spacing: .045em; color: var(--color-ink-muted); }
+    .package-spec { display: flex; align-items: baseline; gap: .55rem; }
+    .package-size { padding-left: .55rem; border-left: 1px solid var(--color-rule); }
+    .package-head h3 { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.4; color: inherit; }
+    .package-info { margin: .25rem 0 .65rem; }
+    .package-info p { margin: 0; font-size: .875rem; color: var(--color-ink-muted); line-height: 1.6; }
+    .package-info p:last-child { font-variant-numeric: tabular-nums; }
+    .package-link, .copy-code { min-width: 0; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: .5rem; padding: .45rem .5rem; border: 1px solid var(--color-rule); border-radius: var(--radius-input); background: var(--color-surface); color: var(--color-ink); font: inherit; font-size: .875rem; font-weight: 600; line-height: 1.4; text-decoration: none; }
+    .bd-site .package-link:not(.mirror-link) { color: var(--color-ink); }
+    .package-jump { display: none; }
+    .package-card { scroll-margin-top: 5.5rem; }
+    .bd-site .package-link:not(.mirror-link):hover, .package-link:hover, .copy-code:hover { color: var(--color-accent); border-color: var(--color-accent); background: var(--color-accent-soft); text-decoration: none; }
+    .package-link:focus-visible, .copy-code:focus-visible, #tutorialTabs .nav-link:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+    #server-downloads a.package-link.mirror-link { justify-content: space-between; gap: .25rem; padding-inline: .8rem; background: var(--color-accent); border-color: var(--color-accent); color: white !important; }
+    #server-downloads a.mirror-link:hover, #server-downloads a.mirror-link:active { background: var(--color-accent-hover); color: white; }
+    .mirror-link i { font-size: .8em; margin-right: .15rem; }
+    .mirror-tag { white-space: nowrap; padding: .1rem .35rem; font-size: .72rem; border: 1px solid currentColor; border-radius: .25rem; }
+    .package-pan { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+    .copy-code { padding-inline: .6rem; color: var(--color-ink-muted); cursor: pointer; }
+    .migration-note { margin: 1rem 0 0; color: var(--color-ink-muted); font-size: .875rem; line-height: 1.65; }
+    .migration-note strong { color: var(--color-ink); margin-right: .35rem; }
+    @media(max-width: 920px) { .package-grid { grid-template-columns: 1fr; } }
+    @media(min-width: 601px) and (max-width: 920px) {
+      .package-card { grid-template-columns: minmax(130px, .95fr) repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, auto); column-gap: .65rem; }
+      .package-head { grid-area: 1 / 1; }
+      .package-info { grid-area: 2 / 1; margin: 0; align-self: start; }
+      .package-link.mirror-link { grid-area: 1 / 2; }
+      .package-pan { grid-area: 2 / 3; }
+      .package-pan .package-link, .package-pan .copy-code { font-size: .78rem; padding-inline: .25rem; gap: .2rem; }
+      .package-pan .copy-code i { display: none; }
+    }
+    @media(max-width: 600px) {
+      .package-jump { display: flex; gap: .45rem; margin-bottom: .75rem; }
+      .package-jump a { display: inline-flex; align-items: center; justify-content: center; flex: 1; min-height: 44px; font-size: .82rem; font-weight: 600; border-radius: var(--radius-input); background: var(--color-accent-soft); }
+      .bd-download #tutorialTabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px; padding: 0; }
+      .bd-download #tutorialTabs .nav-link { display: grid; place-items: center; min-height: 44px; white-space: nowrap; padding: .4rem .15rem; font-size: .85rem; }
+      .bd-download #tutorialTabs .nav-link i { display: none; }
+      .bd-download #download > .card-body, .bd-download #usage-guide > .card-body { padding: .875rem; }
+    }
+  </style>
+  <script src="/downloads/lite/lite-page-shell.js" defer></script>
+</head>
+<body class="bd-site bd-download" data-site-page="download">
+  <div data-site-header><noscript><nav aria-label="官网导航"><a href="/">首页</a> · <a href="/downloads/lite/download.html">下载与教程</a> · <a href="/downloads/lite/updates.html">更新日志</a> · <a href="/downloads/lite/user.html">用户中心</a></nav></noscript></div>
+  <script>if (new URLSearchParams(location.search).get('embed') === 'guide') document.body.classList.add('guide-embed');</script>
+  <div class="main-wrapper">
+
+    <!-- 顶部导航 -->
+
+
+    <div class="main-content" id="site-main" tabindex="-1">
+      <section class="section">
+        <div class="container">
+
+          <!-- 首屏 -->
+          <div class="dl-hero">
+            <div>
+              <h1>BioDownloader Lite 0.2.3 预览版</h1>
+              <p>此页保留 0.2.3-preview.1。<a href="/download">0.2.3 正式版已发布</a>，已安装此预览版的桌面用户可在「设置 → 检查更新」升级。</p>
+            </div>
+            <div>
+              <a href="#download" class="btn btn-light btn-lg"><i class="fas fa-download"></i> 下载预览版</a>
+              <a href="/download" class="btn btn-outline-light btn-lg">返回正式版</a>
+            </div>
+          </div>
+
+          <!-- 下载区 -->
+          <div class="card" id="download">
+            <div class="card-header"><h2 class="download-section-title">选择操作系统</h2></div>
+            <div class="card-body">
+
+              <nav class="package-jump" aria-label="跳到对应系统的下载方式"><a href="#download-mac">macOS</a><a href="#download-windows">Windows</a><a href="#download-linux">Linux</a></nav>
+              <div class="package-grid" id="server-downloads">
+                <article class="package-card" id="download-mac" aria-labelledby="package-apple">
+                  <header class="package-head"><i class="fab fa-apple" aria-hidden="true"></i><h3 id="package-apple">macOS</h3><span class="package-format">DMG</span></header>
+                  <div class="package-info"><p>Apple 芯片（M 系列）</p><p class="package-spec"><span>ARM64</span><span class="package-size" data-arch="ARM64">35.00 MiB</span></p></div>
+                  <a class="package-link mirror-link" href="https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3-preview.1/BioDownloader-Lite-0.2.3-preview.1-arm64.dmg"><span><i class="fas fa-download" aria-hidden="true"></i> GitHub 镜像下载</span><span class="mirror-tag">推荐</span></a>
+                  <a class="package-link" href="https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3-preview.1/BioDownloader-Lite-0.2.3-preview.1-arm64.dmg">GitHub 原始地址下载</a>
+                  <a class="package-link" href="/downloads/lite/previews/0.2.3-preview.1/BioDownloader-Lite-0.2.3-preview.1-arm64.dmg">服务器备用下载</a>
+                  <div class="package-pan"><a class="package-link" href="https://pan.baidu.com/s/1UB9h_J8xT0lFwKGVbFgWyw?pwd=e161" target="_blank" rel="noopener noreferrer">百度网盘下载</a><button type="button" class="copy-code" title="复制提取码" aria-label="复制提取码 e161" aria-live="polite" onclick="copyToClipboard('e161', this)"><i class="far fa-copy" aria-hidden="true"></i> 提取码 e161</button></div>
+                </article>
+                <article class="package-card" id="download-windows" aria-labelledby="package-windows">
+                  <header class="package-head"><i class="fab fa-windows" aria-hidden="true"></i><h3 id="package-windows">Windows</h3><span class="package-format">EXE</span></header>
+                  <div class="package-info"><p>64 位桌面客户端</p><p class="package-spec"><span>x64</span><span class="package-size" data-arch="x64">36.05 MiB</span></p></div>
+                  <a class="package-link mirror-link" href="https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3-preview.1/BioDownloader-Lite-Setup-0.2.3-preview.1-x64.exe"><span><i class="fas fa-download" aria-hidden="true"></i> GitHub 镜像下载</span><span class="mirror-tag">推荐</span></a>
+                  <a class="package-link" href="https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3-preview.1/BioDownloader-Lite-Setup-0.2.3-preview.1-x64.exe">GitHub 原始地址下载</a>
+                  <a class="package-link" href="/downloads/lite/previews/0.2.3-preview.1/BioDownloader-Lite-Setup-0.2.3-preview.1-x64.exe">服务器备用下载</a>
+                  <div class="package-pan"><a class="package-link" href="https://pan.baidu.com/s/17mmsY7jnn-kRfLOp7IyqAg?pwd=e161" target="_blank" rel="noopener noreferrer">百度网盘下载</a><button type="button" class="copy-code" title="复制提取码" aria-label="复制提取码 e161" aria-live="polite" onclick="copyToClipboard('e161', this)"><i class="far fa-copy" aria-hidden="true"></i> 提取码 e161</button></div>
+                </article>
+                <article class="package-card" id="download-linux" aria-labelledby="package-linux">
+                  <header class="package-head"><i class="fab fa-linux" aria-hidden="true"></i><h3 id="package-linux">Linux</h3><span class="package-format">DEB</span></header>
+                  <div class="package-info"><p>Ubuntu 22.04 / Debian 12</p><p class="package-spec"><span>amd64</span><span class="package-size" data-arch="amd64">32.82 MiB</span></p></div>
+                  <a class="package-link mirror-link" href="https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3-preview.1/biodownloader-lite_0.2.3-preview.1_amd64.deb"><span><i class="fas fa-download" aria-hidden="true"></i> GitHub 镜像下载</span><span class="mirror-tag">推荐</span></a>
+                  <a class="package-link" href="https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.3-preview.1/biodownloader-lite_0.2.3-preview.1_amd64.deb">GitHub 原始地址下载</a>
+                  <a class="package-link" href="/downloads/lite/previews/0.2.3-preview.1/biodownloader-lite_0.2.3-preview.1_amd64.deb">服务器备用下载</a>
+                  <div class="package-pan"><a class="package-link" href="https://pan.baidu.com/s/13W3SCTWbFpK1FiyvfWsEKg?pwd=e161" target="_blank" rel="noopener noreferrer">百度网盘下载</a><button type="button" class="copy-code" title="复制提取码" aria-label="复制提取码 e161" aria-live="polite" onclick="copyToClipboard('e161', this)"><i class="far fa-copy" aria-hidden="true"></i> 提取码 e161</button></div>
+                </article>
+              </div>
+              <aside class="migration-note"><strong>后续更新</strong> Windows 和 Mac 可在「设置 → 高级模式」接收后续预览更新。Linux 可重新下载 DEB，按下方教程覆盖安装。</aside>
+            </div>
+          </div>
+
+          <!-- 安装教程 -->
+          <div class="card mt-3" id="usage-guide">
+            <div class="card-header"><h4><i class="fas fa-book text-primary"></i> 安装教程</h4></div>
+            <div class="card-body">
+              <ul class="nav nav-tabs" id="tutorialTabs" role="tablist">
+                <li class="nav-item">
+                  <a class="nav-link active" data-toggle="tab" href="#tut-mac" role="tab"><i class="fab fa-apple"></i> macOS</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" data-toggle="tab" href="#tut-win" role="tab"><i class="fab fa-windows"></i> Windows</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" data-toggle="tab" href="#tut-linux" role="tab"><i class="fab fa-linux"></i> Linux</a>
+                </li>
+              </ul>
+
+              <div class="tab-content pt-3">
+<div class="tab-pane fade show active" id="tut-mac" role="tabpanel"><div class="step-line"><span class="step-num">1</span><div class="step-content">在苹果菜单中选择「关于本机」，确认「芯片」一栏为 Apple 芯片（M 系列），再下载并打开 DMG。本版适用于 Apple 芯片 Mac。</div></div><div class="step-line"><span class="step-num">2</span><div class="step-content">将 BioDownloader Lite 拖到「应用程序」。</div></div><div class="step-line"><span class="step-num">3</span><div class="step-content">在「应用程序」中打开 BioDownloader Lite。</div></div>
+                  <hr>
+                  <h5 class="font-weight-bold text-dark mb-3">提示「无法验证开发者」时，怎么打开？</h5>
+                  <p>如果你已把从本官网下载的 BioDownloader Lite 拖入「应用程序」，打开 Mac 自带的「终端」，复制下面的命令并按回车。</p>
+                  <pre class="cmd">sudo xattr -rd com.apple.quarantine /Applications/BioDownloader\ Lite.app</pre>
+                  <p>出现 <code>Password:</code> 时，输入这台 Mac 的管理员登录密码并按回车。输入时屏幕不会显示字符。然后回到「应用程序」，双击打开 BioDownloader Lite。</p>
+                </div><div class="tab-pane fade " id="tut-win" role="tabpanel"><div class="step-line"><span class="step-num">1</span><div class="step-content">下载 Windows x64 EXE。</div></div><div class="step-line"><span class="step-num">2</span><div class="step-content">双击安装程序。首次安装若提示缺少 Microsoft Edge WebView2 Runtime，请联网按提示安装。也可从 <a href="https://developer.microsoft.com/microsoft-edge/webview2/" target="_blank" rel="noopener">Microsoft 官网</a>安装 Evergreen Runtime（x64），然后重新启动 BioDownloader Lite。</div></div><div class="step-line"><span class="step-num">3</span><div class="step-content">从开始菜单启动 BioDownloader Lite。</div></div></div><div class="tab-pane fade " id="tut-linux" role="tabpanel"><div class="step-line"><span class="step-num">1</span><div class="step-content">在 Ubuntu 22.04 或 Debian 12 的 amd64 服务器上，以日常账号登录。下载并解包到自己的主目录，无需管理员权限。<pre class="cmd">mkdir -p "$HOME/.local/share/biodownloader-lite"
+cd "$HOME/.local/share/biodownloader-lite"
+curl -fL https://biodown.ye.aimeals.cn/downloads/lite/previews/0.2.3-preview.1/biodownloader-lite_0.2.3-preview.1_amd64.deb -o lite.deb
+dpkg-deb -x lite.deb .</pre></div></div><div class="step-line"><span class="step-num">2</span><div class="step-content">启动 Web 服务并保持这个终端打开。<pre class="cmd">"$HOME/.local/share/biodownloader-lite/opt/bio-downloader-lite/biodl" start --port 43281</pre></div></div><div class="step-line"><span class="step-num">3</span><div class="step-content">若软件安装在远程服务器，在自己电脑的新终端运行以下命令并保持连接。若安装在本机，直接打开下一步的网址。<pre class="cmd">ssh -L 43281:127.0.0.1:43281 用户名@服务器地址</pre>在自己电脑的浏览器访问 <a href="http://127.0.0.1:43281/" target="_blank" rel="noopener">http://127.0.0.1:43281/</a>，在下载中心选择来源、保存目录，勾选文件后开始下载。</div></div></div></div></div></div><div class="card mt-3"><div class="card-header"><h4>第一次下载</h4></div><div class="card-body"><ol><li>打开下载中心，选择来源，输入项目编号或数据直链。</li><li>查看解析结果，勾选文件，指定本地保存目录后开始下载。</li><li>在传输列表查看进度、暂停或继续任务。遇到错误时记下来源、编号和错误信息。</li></ol></div></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/theme/vendor/jquery-3.3.1.min.js"></script>
+  <script src="/theme/vendor/bootstrap-4.1.3.min.js"></script>
+  <script>
+    function selectText(el) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    async function copyToClipboard(text, btn) {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const field = document.createElement('textarea');
+        field.value = text;
+        field.style.position = 'fixed';
+        field.style.opacity = '0';
+        document.body.appendChild(field);
+        field.select();
+        let copied = false;
+        try { copied = document.execCommand('copy'); } catch { /* Offer manual selection below. */ }
+        field.remove();
+        btn.focus({ preventScroll: true });
+        if (!copied) { window.prompt('请复制百度网盘提取码', text); return; }
+      }
+      flashCopy(btn);
+    }
+    function flashCopy(btn) {
+      clearTimeout(btn.copyReset);
+      const orig = btn.dataset.copyOriginal || (btn.dataset.copyOriginal = btn.innerHTML);
+      btn.textContent = '已复制';
+      btn.copyReset = setTimeout(() => { btn.innerHTML = orig; }, 1500);
+    }
+  </script>
+  
+  
+  <div data-site-footer></div>
+</body>
+</html>
