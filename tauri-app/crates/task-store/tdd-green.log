@@ -1,0 +1,34 @@
+   Compiling task-store v3.0.0 (/Volumes/lev/Documents/app/闲鱼业务/20260712_生信原始数据下载器/.agents/consent-client-20261024/tauri-app/crates/task-store)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.83s
+     Running unittests src/lib.rs (/Volumes/lev/Documents/app/闲鱼业务/20260712_生信原始数据下载器/.agents/pro-tauri-3.0.0-20261121/target-store/debug/build/task-store/0be7713386e4a359/out/task_store-0be7713386e4a359)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/store.rs (/Volumes/lev/Documents/app/闲鱼业务/20260712_生信原始数据下载器/.agents/pro-tauri-3.0.0-20261121/target-store/debug/build/task-store/dacdad5becffb39f/out/store-dacdad5becffb39f)
+
+running 14 tests
+test corrupt_database_is_not_overwritten ... ok
+test empty_is_revision_zero_and_paths_are_explicit ... ok
+test metadata_has_only_typed_network_mode_and_no_token_slot ... ok
+test duplicate_ids_reject_atomically ... ok
+test invalid_record_fields_reject_without_writes ... ok
+test integer_overflow_and_invalid_bytes_reject_atomically ... ok
+test future_schema_and_foreign_database_are_not_overwritten ... ok
+test failed_sql_insert_rolls_back_deletion_and_revision ... ok
+test revision_overflow_cannot_destroy_snapshot ... ok
+test stale_two_connections_never_overwrite ... ok
+test malformed_owned_payload_and_future_owned_schema_fail_closed ... ok
+test concurrent_connections_have_exactly_one_cas_winner ... ok
+test startup_recovery_is_explicit_durable_and_idempotent ... ok
+test save_load_preserves_metadata_order_and_durable_transitions ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+   Doc-tests task_store
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

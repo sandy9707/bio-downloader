@@ -1,0 +1,21 @@
+[package]
+name = "source-resolver"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+
+[workspace]
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+scraper = "0.24"
+regex = "1"
+calamine = "0.31"
+futures-util = "0.3"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["net", "io-util", "rt-multi-thread"] }

@@ -1,0 +1,9 @@
+[package]
+name = "transfer-core"
+version = "3.0.14"
+edition = "2021"
+rust-version = "1.70"
+publish = false
+
+[lib]
+path = "src/lib.rs"

@@ -1,0 +1,142 @@
+    Updating crates.io index
+     Locking 43 packages to highest compatible versions
+      Adding rusqlite v0.32.1 (available: v0.43.0)
+ Downloading crates ...
+  Downloaded fallible-streaming-iterator v0.1.9
+  Downloaded hashlink v0.9.1
+  Downloaded pkg-config v0.3.34
+  Downloaded ahash v0.8.12
+  Downloaded fallible-iterator v0.3.0
+  Downloaded rusqlite v0.32.1
+  Downloaded hashbrown v0.14.5
+  Downloaded vcpkg v0.2.15
+  Downloaded zerocopy v0.8.64
+  Downloaded libsqlite3-sys v0.30.1
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling zerocopy v0.8.64
+   Compiling cfg-if v1.0.5
+   Compiling version_check v0.9.5
+   Compiling once_cell v1.21.4
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling libc v0.2.191
+   Compiling pkg-config v0.3.34
+   Compiling serde_core v1.0.229
+   Compiling ahash v0.8.12
+   Compiling cc v1.11.3
+   Compiling vcpkg v0.2.15
+   Compiling bitflags v2.13.2
+   Compiling zmij v1.0.23
+   Compiling getrandom v0.4.3
+   Compiling thiserror v2.0.21
+   Compiling serde v1.0.229
+   Compiling syn v3.0.10
+   Compiling rustix v1.1.6
+   Compiling serde_json v1.0.154
+   Compiling libsqlite3-sys v0.30.1
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling errno v0.3.15
+   Compiling memchr v2.8.3
+   Compiling fallible-iterator v0.3.0
+   Compiling smallvec v1.16.6
+   Compiling itoa v1.0.19
+   Compiling fastrand v2.5.0
+   Compiling serde_derive v1.0.229
+   Compiling thiserror-impl v2.0.21
+   Compiling tempfile v3.27.0
+   Compiling hashbrown v0.14.5
+   Compiling hashlink v0.9.1
+   Compiling rusqlite v0.32.1
+   Compiling task-store v3.0.0 (/Volumes/lev/Documents/app/闲鱼业务/20260712_生信原始数据下载器/.agents/consent-client-20261024/tauri-app/crates/task-store)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 25.37s
+     Running unittests src/lib.rs (/Volumes/lev/Documents/app/闲鱼业务/20260712_生信原始数据下载器/.agents/pro-tauri-3.0.0-20261121/target-store/debug/build/task-store/0be7713386e4a359/out/task_store-0be7713386e4a359)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/store.rs (/Volumes/lev/Documents/app/闲鱼业务/20260712_生信原始数据下载器/.agents/pro-tauri-3.0.0-20261121/target-store/debug/build/task-store/dacdad5becffb39f/out/store-dacdad5becffb39f)
+
+running 10 tests
+test concurrent_connections_have_exactly_one_cas_winner ... FAILED
+test empty_is_revision_zero_and_paths_are_explicit ... FAILED
+test revision_overflow_cannot_destroy_snapshot ... FAILED
+test save_load_preserves_metadata_order_and_durable_transitions ... FAILED
+test integer_overflow_and_invalid_bytes_reject_atomically ... FAILED
+test duplicate_ids_reject_atomically ... FAILED
+test corrupt_database_is_not_overwritten ... FAILED
+test stale_two_connections_never_overwrite ... FAILED
+test startup_recovery_is_explicit_durable_and_idempotent ... FAILED
+test future_schema_and_foreign_database_are_not_overwritten ... FAILED
+
+failures:
+
+---- concurrent_connections_have_exactly_one_cas_winner stdout ----
+
+thread 'concurrent_connections_have_exactly_one_cas_winner' (159445967) panicked at src/lib.rs:41:60:
+not yet implemented
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- empty_is_revision_zero_and_paths_are_explicit stdout ----
+
+thread 'empty_is_revision_zero_and_paths_are_explicit' (159445970) panicked at src/lib.rs:41:60:
+not yet implemented
+
+---- revision_overflow_cannot_destroy_snapshot stdout ----
+
+thread 'revision_overflow_cannot_destroy_snapshot' (159445973) panicked at src/lib.rs:41:60:
+not yet implemented
+
+---- save_load_preserves_metadata_order_and_durable_transitions stdout ----
+
+thread 'save_load_preserves_metadata_order_and_durable_transitions' (159445974) panicked at src/lib.rs:41:60:
+not yet implemented
+
+---- integer_overflow_and_invalid_bytes_reject_atomically stdout ----
+
+thread 'integer_overflow_and_invalid_bytes_reject_atomically' (159445972) panicked at src/lib.rs:41:60:
+not yet implemented
+
+---- duplicate_ids_reject_atomically stdout ----
+
+thread 'duplicate_ids_reject_atomically' (159445969) panicked at src/lib.rs:41:60:
+not yet implemented
+
+---- corrupt_database_is_not_overwritten stdout ----
+
+thread 'corrupt_database_is_not_overwritten' (159445968) panicked at src/lib.rs:41:60:
+not yet implemented
+
+---- stale_two_connections_never_overwrite stdout ----
+
+thread 'stale_two_connections_never_overwrite' (159445975) panicked at src/lib.rs:41:60:
+not yet implemented
+
+---- startup_recovery_is_explicit_durable_and_idempotent stdout ----
+
+thread 'startup_recovery_is_explicit_durable_and_idempotent' (159445976) panicked at src/lib.rs:41:60:
+not yet implemented
+
+---- future_schema_and_foreign_database_are_not_overwritten stdout ----
+
+thread 'future_schema_and_foreign_database_are_not_overwritten' (159445971) panicked at src/lib.rs:41:60:
+not yet implemented
+
+
+failures:
+    concurrent_connections_have_exactly_one_cas_winner
+    corrupt_database_is_not_overwritten
+    duplicate_ids_reject_atomically
+    empty_is_revision_zero_and_paths_are_explicit
+    future_schema_and_foreign_database_are_not_overwritten
+    integer_overflow_and_invalid_bytes_reject_atomically
+    revision_overflow_cannot_destroy_snapshot
+    save_load_preserves_metadata_order_and_durable_transitions
+    stale_two_connections_never_overwrite
+    startup_recovery_is_explicit_durable_and_idempotent
+
+test result: FAILED. 0 passed; 10 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test store`

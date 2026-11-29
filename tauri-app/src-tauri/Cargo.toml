@@ -1,0 +1,57 @@
+[package]
+name = "biodownloader-pro"
+version = "3.0.15"
+edition = "2021"
+publish = false
+
+[lib]
+name = "biodownloader_pro"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[features]
+default = []
+custom-protocol = ["tauri/custom-protocol"]
+native-ui-validation = []
+experimental-publication-unix = ["http-transfer/stream-publication-unix"]
+experimental-segmented-publication-host = ["experimental-publication-unix", "http-transfer/segment-staging-writer-unix"]
+experimental-compatibility-migration = ["legacy-import/compatibility-commit-experiment"]
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+yaml-rust2 = { version = "=0.10.4", default-features = false }
+rusqlite = { version = "0.32", features = ["bundled"] }
+transfer-core = { path = "../crates/transfer-core" }
+http-transfer = { path = "../crates/http-transfer" }
+tokio = { version = "1", features = ["rt", "time", "net", "fs", "io-util", "macros"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+fs2 = "0.4"
+flate2 = "1"
+md-5 = "0.10"
+crc32fast = "1"
+sha2 = "0.10"
+reqwest = { version = "=0.12.28", default-features = false, features = ["rustls-tls", "stream"] }
+retry-policy = { path = "../crates/retry-policy" }
+rustls = { version = "0.23", default-features = false, features = ["std"] }
+hyper = { version = "1", default-features = false }
+source-resolver = { path = "../crates/source-resolver" }
+task-store = { path = "../crates/task-store" }
+legacy-import = { path = "../crates/legacy-import" }
+
+account-client = { path = "../crates/account-client" }
+
+[dev-dependencies]
+account-client = { path = "../crates/account-client", features = ["local-test-fixture"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", default-features = false }
+block2 = { version = "0.6", default-features = false }

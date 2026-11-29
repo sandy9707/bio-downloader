@@ -1,0 +1,148 @@
+   Compiling task-store v3.0.0 (/Volumes/lev/Documents/app/闲鱼业务/20260712_生信原始数据下载器/.agents/consent-client-20261024/tauri-app/crates/task-store)
+error[E0432]: unresolved imports `task_store::StoredSource`, `task_store::AUTHORIZATION_REQUIRED_LABEL`
+ --> tests/store.rs:7:60
+  |
+7 | use task_store::{NetworkMode, Snapshot, Store, StoreError, StoredSource, StoredTask, TaskState, AUTHORIZATION_REQUIRED_LABEL};
+  |                                                            ^^^^^^^^^^^^                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `AUTHORIZATION_REQUIRED_LABEL` in the root
+  |                                                            |
+  |                                                            no `StoredSource` in the root
+
+error[E0560]: struct `StoredTask` has no field named `source`
+  --> tests/store.rs:15:9
+   |
+15 |         source: StoredSource::PublicUrl("https://example.invalid/file.fastq.gz".into()),
+   |         ^^^^^^ `StoredTask` does not have this field
+   |
+   = note: available fields are: `url`, `received_bytes`
+
+error[E0560]: struct `StoredTask` has no field named `coverage_bytes`
+  --> tests/store.rs:19:9
+   |
+19 |         coverage_bytes: 0,
+   |         ^^^^^^^^^^^^^^ `StoredTask` does not have this field
+   |
+   = note: available fields are: `url`, `received_bytes`
+
+error[E0560]: struct `StoredTask` has no field named `received_network_bytes`
+  --> tests/store.rs:20:9
+   |
+20 |         received_network_bytes: 0,
+   |         ^^^^^^^^^^^^^^^^^^^^^^ `StoredTask` does not have this field
+   |
+   = note: available fields are: `url`, `received_bytes`
+
+error[E0609]: no field `received_network_bytes` on type `StoredTask`
+  --> tests/store.rs:63:18
+   |
+63 |         tasks[0].received_network_bytes = 42;
+   |                  ^^^^^^^^^^^^^^^^^^^^^^ unknown field
+   |
+   = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `received_network_bytes` on type `StoredTask`
+   --> tests/store.rs:149:7
+    |
+149 |     t.received_network_bytes = i64::MAX as u64;
+    |       ^^^^^^^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `received_network_bytes` on type `StoredTask`
+   --> tests/store.rs:158:22
+    |
+158 |             _ => bad.received_network_bytes = u64::MAX,
+    |                      ^^^^^^^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `coverage_bytes` on type `StoredTask`
+   --> tests/store.rs:167:9
+    |
+167 |     bad.coverage_bytes = 101;
+    |         ^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `received_network_bytes` on type `StoredTask`
+   --> tests/store.rs:234:11
+    |
+234 |         t.received_network_bytes = 23;
+    |           ^^^^^^^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `source` on type `StoredTask`
+   --> tests/store.rs:265:22
+    |
+265 |             1 => bad.source = StoredSource::PublicUrl(String::new()),
+    |                      ^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `received_network_bytes` on type `StoredTask`
+   --> tests/store.rs:277:18
+    |
+277 |     unknown_size.received_network_bytes = 101;
+    |                  ^^^^^^^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `coverage_bytes` on type `StoredTask`
+   --> tests/store.rs:342:7
+    |
+342 |     t.coverage_bytes = 80;
+    |       ^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `received_network_bytes` on type `StoredTask`
+   --> tests/store.rs:343:7
+    |
+343 |     t.received_network_bytes = 250;
+    |       ^^^^^^^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `coverage_bytes` on type `StoredTask`
+   --> tests/store.rs:346:7
+    |
+346 |     t.coverage_bytes = 101;
+    |       ^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `coverage_bytes` on type `StoredTask`
+   --> tests/store.rs:348:7
+    |
+348 |     t.coverage_bytes = u64::MAX;
+    |       ^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `source` on type `StoredTask`
+   --> tests/store.rs:359:36
+    |
+359 |         let mut t = task("bad"); t.source = StoredSource::PublicUrl(url.into());
+    |                                    ^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `source` on type `StoredTask`
+   --> tests/store.rs:372:7
+    |
+372 |     t.source = StoredSource::NeedsAuthorization {
+    |       ^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+error[E0609]: no field `source` on type `StoredTask`
+   --> tests/store.rs:378:11
+    |
+378 |         t.source = StoredSource::NeedsAuthorization { display_label: label.into(), source_identity: identity };
+    |           ^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `url`, `destination` ... and 5 others
+
+Some errors have detailed explanations: E0432, E0560, E0609.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `task-store` (test "store") due to 18 previous errors

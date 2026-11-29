@@ -1,0 +1,14 @@
+{
+  "bundle": {
+    "resources": {
+      "resources/legacy-aria2/bin/aria2c": "legacy-aria2/bin/aria2c",
+      "resources/legacy-aria2/lib/libcares.2.dylib": "legacy-aria2/lib/libcares.2.dylib",
+      "resources/legacy-aria2/lib/libcrypto.3.dylib": "legacy-aria2/lib/libcrypto.3.dylib",
+      "resources/legacy-aria2/lib/libintl.8.dylib": "legacy-aria2/lib/libintl.8.dylib",
+      "resources/legacy-aria2/lib/libsqlite3.dylib": "legacy-aria2/lib/libsqlite3.dylib",
+      "resources/legacy-aria2/lib/libssh2.1.dylib": "legacy-aria2/lib/libssh2.1.dylib",
+      "resources/legacy-aria2/lib/libssl.3.dylib": "legacy-aria2/lib/libssl.3.dylib",
+      "resources/legacy-aria2/README.md": "legacy-aria2/README.md"
+    }
+  }
+}

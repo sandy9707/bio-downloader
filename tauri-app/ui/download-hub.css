@@ -1,0 +1,185 @@
+#download-hub .hub-form { display: flex; flex-direction: column; gap: 0.55rem; }
+#download-hub .hub-form p:empty, #download-hub .status-line:empty { display: none; }
+#download-hub .hub-options {
+  margin-top: 0.55rem;
+  padding: 0.65rem 0.9rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+#download-hub .hub-options[open] .options-row {
+  display: flex;
+  gap: 1.25rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+#download-hub #hub-results {
+  margin-top: 0.75rem;
+  padding: 0.95rem 1rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+#download-hub .hub-result {
+  display: grid;
+  grid-template-columns: auto minmax(0, 2fr) minmax(8rem, 1.1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.25rem;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.83rem;
+}
+#download-hub .hub-result:last-child { border-bottom: none; }
+#download-hub .hub-result span { overflow-wrap: anywhere; }
+#download-hub .hub-result select { padding: 0.35rem 0.5rem; font-size: 0.8rem; }
+#download-hub .queue-container:has(#draft-empty:not([hidden])) :is(.toolbar, table, .queue-footer) {
+  display: none;
+}
+#download-hub .format-toggle-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+}
+#download-hub .format-toggle-bar .format-label {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+#download-hub .format-toggle-bar button {
+  padding: 0.32rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+#download-hub .format-toggle-bar button.selected {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 600;
+}
+#download-hub .project-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+#download-hub .project-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.81rem;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+#download-hub .project-table th,
+#download-hub .project-table td {
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: top;
+}
+#download-hub .project-table :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--border-color);
+}
+#download-hub .project-table thead th {
+  background: var(--bg-secondary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+#download-hub .project-table th:first-child,
+#download-hub .project-table td:first-child {
+  width: 148px;
+  min-width: 136px;
+  white-space: nowrap;
+}
+#download-hub .project-table .col-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+#download-hub .project-table .col-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+#download-hub .project-table .col-stats {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+#download-hub .project-table .row-label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+#download-hub .project-table .cell-source-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+#download-hub .project-table .cell-source-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.12rem;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.78rem;
+}
+#download-hub .project-table .cell-source-btn.is-active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--bg-card));
+}
+#download-hub .project-table .cell-source-btn.is-failed {
+  opacity: 0.6;
+}
+#download-hub .project-table .cell-title {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  word-break: break-all;
+}
+#download-hub .project-table .fmt-badge {
+  display: inline-block;
+  padding: 0.05rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: var(--border-color);
+  color: var(--text-main);
+}
+#download-hub .project-table .fmt-badge.fmt-sra {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+#download-hub .project-table .fmt-badge.fmt-fastq {
+  background: #dcfce7;
+  color: #166534;
+}
+#download-hub .project-table .cell-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+#download-hub .project-table tfoot td {
+  background: var(--bg-secondary);
+  border-bottom: none;
+}
+@media (max-width: 680px) {
+  #download-hub .hub-result { grid-template-columns: auto minmax(0, 1fr); }
+  #download-hub .hub-result select { grid-column: 2; }
+}

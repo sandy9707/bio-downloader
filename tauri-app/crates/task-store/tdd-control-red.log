@@ -1,0 +1,132 @@
+   Compiling task-store v3.0.0 (/Volumes/lev/Documents/app/闲鱼业务/20260712_生信原始数据下载器/.agents/consent-client-20261024/tauri-app/crates/task-store)
+error[E0432]: unresolved imports `task_store::DesiredControl`, `task_store::Verification`
+ --> tests/store.rs:8:5
+  |
+8 |     DesiredControl, Verification, NetworkMode, Snapshot, Store, StoreError, StoredSource, StoredTask, TaskState,
+  |     ^^^^^^^^^^^^^^  ^^^^^^^^^^^^ no `Verification` in the root
+  |     |
+  |     no `DesiredControl` in the root
+
+error[E0560]: struct `StoredTask` has no field named `desired_control`
+  --> tests/store.rs:18:9
+   |
+18 |         desired_control: DesiredControl::Continue,
+   |         ^^^^^^^^^^^^^^^ `StoredTask` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `StoredTask` has no field named `observed_total`
+  --> tests/store.rs:19:9
+   |
+19 |         observed_total: None,
+   |         ^^^^^^^^^^^^^^ `StoredTask` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `StoredTask` has no field named `verification`
+  --> tests/store.rs:20:9
+   |
+20 |         verification: Verification::Unchecked,
+   |         ^^^^^^^^^^^^ `StoredTask` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0609]: no field `desired_control` on type `StoredTask`
+   --> tests/store.rs:465:84
+    |
+465 |             let mut t = task(&tasks.len().to_string()); t.state = state.clone(); t.desired_control = control;
+    |                                                                                    ^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `source`, `destination` ... and 6 others
+
+error[E0609]: no field `desired_control` on type `&StoredTask`
+   --> tests/store.rs:474:26
+    |
+474 |         } else if before.desired_control == DesiredControl::Cancel { TaskState::Cancelled } else { TaskState::Paused };
+    |                          ^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `source`, `destination` ... and 6 others
+
+error[E0609]: no field `desired_control` on type `&StoredTask`
+   --> tests/store.rs:475:61
+    |
+475 |         assert_eq!(after.state, expected); assert_eq!(after.desired_control, DesiredControl::Continue);
+    |                                                             ^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `source`, `destination` ... and 6 others
+
+error[E0609]: no field `observed_total` on type `StoredTask`
+   --> tests/store.rs:485:33
+    |
+485 |     let mut t = task("meta"); t.observed_total = Some(90); t.coverage_bytes = 80;
+    |                                 ^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `source`, `destination` ... and 6 others
+
+error[E0609]: no field `verification` on type `StoredTask`
+   --> tests/store.rs:486:7
+    |
+486 |     t.verification = Verification::Md5Verified { digest: "abcdef0123456789abcdef0123456789".into() };
+    |       ^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `source`, `destination` ... and 6 others
+
+error[E0609]: no field `observed_total` on type `StoredTask`
+   --> tests/store.rs:489:32
+    |
+489 |     assert_eq!(before.tasks[0].observed_total, Some(90));
+    |                                ^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `source`, `destination` ... and 6 others
+
+error[E0609]: no field `observed_total` on type `StoredTask`
+   --> tests/store.rs:492:31
+    |
+492 |         match case { 0 => bad.observed_total = Some(u64::MAX), 1 => bad.observed_total = Some(79),
+    |                               ^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `source`, `destination` ... and 6 others
+
+error[E0609]: no field `observed_total` on type `StoredTask`
+   --> tests/store.rs:492:73
+    |
+492 |         match case { 0 => bad.observed_total = Some(u64::MAX), 1 => bad.observed_total = Some(79),
+    |                                                                         ^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `source`, `destination` ... and 6 others
+
+error[E0609]: no field `verification` on type `StoredTask`
+   --> tests/store.rs:493:22
+    |
+493 |             _ => bad.verification = Verification::Md5Verified { digest: "bad".into() } }
+    |                      ^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `source`, `destination` ... and 6 others
+
+error[E0609]: no field `desired_control` on type `StoredTask`
+   --> tests/store.rs:505:23
+    |
+505 |     assert_eq!(loaded.desired_control, DesiredControl::Continue);
+    |                       ^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `source`, `destination` ... and 6 others
+
+error[E0609]: no field `observed_total` on type `StoredTask`
+   --> tests/store.rs:506:23
+    |
+506 |     assert_eq!(loaded.observed_total, None);
+    |                       ^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `source`, `destination` ... and 6 others
+
+error[E0609]: no field `verification` on type `StoredTask`
+   --> tests/store.rs:507:23
+    |
+507 |     assert_eq!(loaded.verification, Verification::Unchecked);
+    |                       ^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `generation`, `state`, `source`, `destination` ... and 6 others
+
+Some errors have detailed explanations: E0432, E0560, E0609.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `task-store` (test "store") due to 16 previous errors

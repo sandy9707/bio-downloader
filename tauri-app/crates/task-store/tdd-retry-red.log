@@ -1,0 +1,211 @@
+   Compiling task-store v3.0.0 (/Volumes/lev/Documents/app/闲鱼业务/20260712_生信原始数据下载器/.agents/consent-client-20261024/tauri-app/crates/task-store)
+error[E0422]: cannot find struct, variant or union type `StoredRetry` in this scope
+  --> tests/retry.rs:11:21
+   |
+11 |         retry: Some(StoredRetry {
+   |                     ^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `StoredRetryBudget` in this scope
+  --> tests/retry.rs:12:21
+   |
+12 |             budget: StoredRetryBudget { attempts: 2, max_attempts: 5, waited_ms: 1000, max_wait_ms: 10000 },
+   |                     ^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `RetryReservation` in this scope
+  --> tests/retry.rs:13:31
+   |
+13 |             reservation: Some(RetryReservation { reservation_id: "123e4567-e89b-42d3-a456-426614174000".into(), delay_ms: 1000,
+   |                               ^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `StoredRetry` in this scope
+  --> tests/retry.rs:85:38
+   |
+85 |     assert!(serde_json::from_value::<StoredRetry>(value).is_err());
+   |                                      ^^^^^^^^^^^ not found in this scope
+   |
+help: you might be missing a type parameter
+   |
+82 | fn retry_serialization_rejects_raw_fields_and_unknown_codes<StoredRetry>() {
+   |                                                            +++++++++++++
+
+error[E0425]: cannot find type `StoredRetry` in this scope
+  --> tests/retry.rs:87:38
+   |
+87 |     assert!(serde_json::from_value::<StoredRetry>(value).is_err());
+   |                                      ^^^^^^^^^^^ not found in this scope
+   |
+help: you might be missing a type parameter
+   |
+82 | fn retry_serialization_rejects_raw_fields_and_unknown_codes<StoredRetry>() {
+   |                                                            +++++++++++++
+
+error[E0425]: cannot find type `StoredRetry` in this scope
+  --> tests/retry.rs:89:38
+   |
+89 |     assert!(serde_json::from_value::<StoredRetry>(value).is_err());
+   |                                      ^^^^^^^^^^^ not found in this scope
+   |
+help: you might be missing a type parameter
+   |
+82 | fn retry_serialization_rejects_raw_fields_and_unknown_codes<StoredRetry>() {
+   |                                                            +++++++++++++
+
+error[E0425]: cannot find type `SafeFailureCode` in this scope
+  --> tests/retry.rs:90:36
+   |
+90 |     assert!(serde_json::from_str::<SafeFailureCode>("\"raw_transport_error\"").is_err());
+   |                                    ^^^^^^^^^^^^^^^ not found in this scope
+   |
+help: you might be missing a type parameter
+   |
+82 | fn retry_serialization_rejects_raw_fields_and_unknown_codes<SafeFailureCode>() {
+   |                                                            +++++++++++++++++
+
+error[E0560]: struct `StoredTask` has no field named `retry`
+  --> tests/store.rs:19:9
+   |
+19 |         retry: None,
+   |         ^^^^^ `StoredTask` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0599]: no variant, associated function, or constant named `RetryWaiting` found for enum `task_store::TaskState` in the current scope
+ --> tests/retry.rs:6:70
+  |
+6 |         id: "retry-fixture".into(), generation: 7, state: TaskState::RetryWaiting,
+  |                                                                      ^^^^^^^^^^^^ variant, associated function, or constant not found in `task_store::TaskState`
+
+error[E0560]: struct `task_store::StoredTask` has no field named `retry`
+  --> tests/retry.rs:11:9
+   |
+11 |         retry: Some(StoredRetry {
+   |         ^^^^^ `task_store::StoredTask` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0433]: cannot find type `RetryReservationStatus` in this scope
+  --> tests/retry.rs:14:60
+   |
+14 |                 not_before_unix_ms: 1700000001000, status: RetryReservationStatus::Waiting }),
+   |                                                            ^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `RetryReservationStatus`
+
+error[E0433]: cannot find type `SafeFailureCode` in this scope
+  --> tests/retry.rs:15:32
+   |
+15 |             last_failure: Some(SafeFailureCode::Timeout),
+   |                                ^^^^^^^^^^^^^^^ use of undeclared type `SafeFailureCode`
+
+error[E0609]: no field `retry` on type `task_store::StoredTask`
+  --> tests/retry.rs:25:54
+   |
+25 |         let mut bad = valid.clone(); let retry = bad.retry.as_mut().unwrap();
+   |                                                      ^^^^^ unknown field
+   |
+   = note: available fields are: `id`, `generation`, `state`, `desired_control`, `observed_total` ... and 9 others
+
+error[E0609]: no field `retry` on type `task_store::StoredTask`
+  --> tests/retry.rs:52:39
+   |
+52 |     let mut missing = task(); missing.retry = None;
+   |                                       ^^^^^ unknown field
+   |
+   = note: available fields are: `id`, `generation`, `state`, `desired_control`, `observed_total` ... and 9 others
+
+error[E0599]: no variant, associated function, or constant named `RetryWaiting` found for enum `task_store::TaskState` in the current scope
+  --> tests/retry.rs:59:41
+   |
+59 |     for (state, status) in [(TaskState::RetryWaiting, RetryReservationStatus::Waiting),
+   |                                         ^^^^^^^^^^^^ variant, associated function, or constant not found in `task_store::TaskState`
+
+error[E0433]: cannot find type `RetryReservationStatus` in this scope
+  --> tests/retry.rs:59:55
+   |
+59 |     for (state, status) in [(TaskState::RetryWaiting, RetryReservationStatus::Waiting),
+   |                                                       ^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `RetryReservationStatus`
+
+error[E0433]: cannot find type `RetryReservationStatus` in this scope
+  --> tests/retry.rs:60:29
+   |
+60 |         (TaskState::Queued, RetryReservationStatus::Queued), (TaskState::Running, RetryReservationStatus::Queued),
+   |                             ^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `RetryReservationStatus`
+
+error[E0433]: cannot find type `RetryReservationStatus` in this scope
+  --> tests/retry.rs:60:83
+   |
+60 |         (TaskState::Queued, RetryReservationStatus::Queued), (TaskState::Running, RetryReservationStatus::Queued),
+   |                                                                                   ^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `RetryReservationStatus`
+
+error[E0433]: cannot find type `RetryReservationStatus` in this scope
+  --> tests/retry.rs:61:29
+   |
+61 |         (TaskState::Paused, RetryReservationStatus::Suspended)] {
+   |                             ^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `RetryReservationStatus`
+
+error[E0609]: no field `retry` on type `task_store::StoredTask`
+  --> tests/retry.rs:65:15
+   |
+65 |             t.retry.as_mut().unwrap().reservation.as_mut().unwrap().status = status.clone();
+   |               ^^^^^ unknown field
+   |
+   = note: available fields are: `id`, `generation`, `state`, `desired_control`, `observed_total` ... and 9 others
+
+error[E0609]: no field `retry` on type `task_store::StoredTask`
+  --> tests/retry.rs:70:28
+   |
+70 |             assert_eq!(got.retry.as_ref().unwrap().budget, t.retry.as_ref().unwrap().budget);
+   |                            ^^^^^ unknown field
+   |
+   = note: available fields are: `id`, `generation`, `state`, `desired_control`, `observed_total` ... and 9 others
+
+error[E0609]: no field `retry` on type `task_store::StoredTask`
+  --> tests/retry.rs:70:62
+   |
+70 |             assert_eq!(got.retry.as_ref().unwrap().budget, t.retry.as_ref().unwrap().budget);
+   |                                                              ^^^^^ unknown field
+   |
+   = note: available fields are: `id`, `generation`, `state`, `desired_control`, `observed_total` ... and 9 others
+
+error[E0609]: no field `retry` on type `task_store::StoredTask`
+  --> tests/retry.rs:73:37
+   |
+73 |             if cancel { assert!(got.retry.unwrap().reservation.is_none()); }
+   |                                     ^^^^^ unknown field
+   |
+   = note: available fields are: `id`, `generation`, `state`, `desired_control`, `observed_total` ... and 9 others
+
+error[E0609]: no field `retry` on type `task_store::StoredTask`
+  --> tests/retry.rs:74:35
+   |
+74 |             else { assert_eq!(got.retry.unwrap().reservation.unwrap().status, RetryReservationStatus::Suspended); }
+   |                                   ^^^^^ unknown field
+   |
+   = note: available fields are: `id`, `generation`, `state`, `desired_control`, `observed_total` ... and 9 others
+
+error[E0433]: cannot find type `RetryReservationStatus` in this scope
+  --> tests/retry.rs:74:79
+   |
+74 |             else { assert_eq!(got.retry.unwrap().reservation.unwrap().status, RetryReservationStatus::Suspended); }
+   |                                                                               ^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `RetryReservationStatus`
+
+error[E0609]: no field `retry` on type `task_store::StoredTask`
+  --> tests/retry.rs:83:24
+   |
+83 |     let retry = task().retry.unwrap(); let mut value = serde_json::to_value(&retry).unwrap();
+   |                        ^^^^^ unknown field
+   |
+   = note: available fields are: `id`, `generation`, `state`, `desired_control`, `observed_total` ... and 9 others
+
+error[E0609]: no field `retry` on type `task_store::StoredTask`
+  --> tests/retry.rs:93:66
+   |
+93 |     assert!(serde_json::from_value::<StoredTask>(value).unwrap().retry.is_none());
+   |                                                                  ^^^^^ unknown field
+   |
+   = note: available fields are: `id`, `generation`, `state`, `desired_control`, `observed_total` ... and 9 others
+
+Some errors have detailed explanations: E0422, E0425, E0433, E0560, E0599, E0609.
+For more information about an error, try `rustc --explain E0422`.
+For more information about this error, try `rustc --explain E0560`.
+error: could not compile `task-store` (test "retry") due to 26 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `task-store` (test "store") due to 1 previous error

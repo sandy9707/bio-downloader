@@ -1,0 +1,13 @@
+target/
+**/target/
+node_modules/
+releases/
+toolchain/
+*.dmg
+*.exe
+*.msi
+*.zip
+*.asar
+*.tar.gz
+*.sqlite*
+.DS_Store
