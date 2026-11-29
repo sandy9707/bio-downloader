@@ -17,66 +17,64 @@
   <link rel="stylesheet" href="/theme/vendor/bootstrap-4.1.3.min.css">
   <link rel="stylesheet" href="/theme/vendor/fontawesome-5.8.2/css/all.min.css">
 
-  <!-- Template CSS -->
+  <!-- Template CSS (1:1 Aligned with Pro User Center) -->
   <link rel="stylesheet" href="/theme/malio/css/style-purple-local-20261014.css">
   <link rel="stylesheet" href="/theme/malio/assets/css/components.css">
 
   <style>
-    /* 登录页居中卡片覆盖 */
     body.login-body { background: #f4f6f9; }
-    .login-box {
-      max-width: 400px; margin: 8vh auto 0; padding: 0 15px;
-    }
+    .login-box { max-width: 440px; margin: 6vh auto; padding: 0 15px; }
     .login-card {
-      background: #fff; border-radius: 10px;
-      box-shadow: 0 2px 10px rgba(0,0,0,.06);
-      padding: 35px;
+      background: #fff; border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.06);
+      padding: 32px;
     }
-    .login-brand { text-align: center; margin-bottom: 25px; }
-    .login-brand img { width: 60px; height: 60px; border-radius: 15px; box-shadow: 0 4px 16px rgba(103,119,239,.4); }
+    .login-brand { text-align: center; margin-bottom: 22px; }
+    .login-brand img { width: 60px; height: 60px; border-radius: 15px; box-shadow: 0 4px 16px rgba(38,173,95,.32); }
     .login-brand h4 { margin-top: 12px; color: #34395e; font-weight: 700; }
-    .login-brand p { color: #98a6ad; font-size: 13px; }
+    .login-brand p { color: #98a6ad; font-size: 13px; margin-bottom: 0; }
     .card-statistic-2 .card-icon { line-height: 50px !important; }
     .cursor-pointer { cursor: pointer; }
-    .shop-card {
-      border: 1px solid #eee; border-radius: 10px; overflow: hidden;
-      transition: all .3s; background: #fff; margin-bottom: 20px;
+    .lite-badge {
+      display: inline-block; padding: 2px 7px; border-radius: 6px;
+      background: linear-gradient(135deg, #26ad5f, #10b981); color: #fff;
+      font-size: 11px; font-weight: 800; letter-spacing: .04em; vertical-align: middle;
     }
-    .shop-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.08); transform: translateY(-2px); }
+    .shop-card {
+      border: 1px solid #e6e8f1; border-radius: 12px; overflow: hidden;
+      transition: all .25s; background: #fff; margin-bottom: 20px; height: calc(100% - 20px);
+      display: flex; flex-direction: column;
+    }
+    .shop-card:hover { box-shadow: 0 6px 20px rgba(0,0,0,.08); transform: translateY(-2px); }
     .shop-card .shop-header {
-      padding: 15px 20px; color: #fff; font-weight: 700;
-      font-size: 16px; text-align: center;
+      padding: 14px 18px; color: #fff; font-weight: 700; font-size: 16px; text-align: center;
+      background: linear-gradient(135deg, #6777ef, #3b82f6);
     }
     .shop-card.perm .shop-header { background: linear-gradient(135deg, #47c363, #26ad5f) !important; }
-    .shop-card .shop-body { padding: 20px; }
+    .shop-card .shop-body { padding: 18px; flex: 1; }
     .shop-card .shop-price { font-size: 28px; font-weight: 700; color: #34395e; text-align: center; }
-    .shop-card .shop-price small { font-size: 14px; color: #98a6ad; }
-    .shop-card .shop-desc { color: #98a6ad; font-size: 13px; text-align: center; margin-top: 5px; }
+    .shop-card .shop-price small { font-size: 14px; color: #98a6ad; font-weight: 500; }
+    .shop-card .shop-desc { color: #67748e; font-size: 13px; text-align: center; margin-top: 6px; }
     .shop-card .shop-qty {
       display: flex; align-items: center; justify-content: center; gap: 8px;
       margin-top: 12px; padding: 8px; background: #f8f9fa; border: 1px solid #eee; border-radius: 8px;
     }
-    .shop-card .shop-qty span { font-size: 13px; color: #98a6ad; }
-    .shop-card .shop-actions { padding: 0 20px 20px; display: flex; gap: 8px; }
+    .shop-card .shop-qty span { font-size: 13px; color: #67748e; }
+    .shop-card .shop-actions { padding: 0 18px 18px; display: flex; gap: 8px; }
     .recharge-opt {
       border: 1px solid #dee2e6; border-radius: 8px; padding: 12px;
       text-align: center; cursor: pointer; transition: all .2s;
     }
-    .recharge-opt:hover { border-color: #6777ef; background: #f1f3ff; }
-    .recharge-opt.selected { border-color: #6777ef; background: #f1f3ff; box-shadow: 0 0 0 1px #6777ef; }
+    .recharge-opt:hover { border-color: #26ad5f; background: #eefcf4; }
+    .recharge-opt.selected { border-color: #26ad5f; background: #eefcf4; box-shadow: 0 0 0 1px #26ad5f; }
     .recharge-opt .amt { font-size: 20px; font-weight: 700; color: #34395e; }
-    .device-row {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 0; border-bottom: 1px solid #f2f2f2;
-    }
-    .device-row:last-child { border-bottom: none; }
     .info-line {
       display: flex; justify-content: space-between; align-items: center;
-      padding: 10px 0; border-bottom: 1px solid #f2f2f2; font-size: 14px;
+      padding: 12px 0; border-bottom: 1px solid #f2f2f2; font-size: 14px; gap: 16px; flex-wrap: wrap;
     }
     .info-line:last-child { border-bottom: none; }
-    .info-key { color: #98a6ad; }
-    .info-val { font-weight: 600; color: #34395e; }
+    .info-key { color: #67748e; white-space: nowrap; }
+    .info-val { font-weight: 600; color: #34395e; text-align: right; }
     .sub-link-row {
       display: flex; align-items: center; gap: 10px;
       padding: 10px 12px; background: #f8f9fa;
@@ -85,7 +83,6 @@
       color: #495057; word-break: break-all; flex-wrap: wrap;
     }
     .sub-link-row .link-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-    .section-header-breadcrumb .btn { box-shadow: none; }
     .toast {
       position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(20px);
       background: #34395e; color: #fff; padding: 12px 24px; border-radius: 8px;
@@ -95,36 +92,34 @@
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     .toast.error { background: #fc544b; }
-    .toast.success { background: #63ed7a; color: #1a1a1a; }
-    .hidden { display: none !important; }
-    [data-website-credential][hidden] { display:none !important; }
-    body.cd-embed .main-sidebar, body.cd-embed .main-navbar, body.cd-embed .navbar-bg, body.cd-embed .section-header { display:none !important; }
-    body.cd-embed .main-content { padding:18px !important; margin:0 !important; min-height:100vh; }
-    body.cd-embed .section-body, body.cd-embed .cd-workspace { max-width:none !important; }
+    .toast.success { background: #26ad5f; color: #fff; }
+    .hidden, [hidden] { display: none !important; }
+    .bd-user #appView .main-navbar #navLiteUser { display: inline-block !important; }
+    .bd-user .main-sidebar .sidebar-menu li a.active { background: #eafaf1; color: #1f8a52; font-weight: 650; }
+    .bd-header { z-index: 1050 !important; }
+
+    /* Cloud Workspace Styles (Identical to Pro) */
     .cd-workspace { max-width: 1180px; }
     .cd-project-box { padding: 16px; border: 1px solid #e7e9f5; background: #f8f9ff; border-radius: 10px; }
     .cd-project-row { display: flex; gap: 10px; align-items: stretch; }
     .cd-project-row .form-control { height: 44px; }
     .cd-project-row .btn { white-space: nowrap; min-width: 150px; }
-    #cdIds { min-height: 230px; resize: vertical; line-height: 1.65; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    #cdIds { min-height: 220px; resize: vertical; line-height: 1.65; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .cd-input-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; }
     .cd-run-result { margin-top: 12px; padding: 12px; border-radius: 8px; background:#fff; border:1px solid #e8eaf4; }
     .cd-run-preview { max-height: 130px; overflow:auto; font:12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color:#67748e; white-space:pre-wrap; word-break:break-all; }
     .cd-example { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:9px; padding:9px 11px; border-radius:8px; background:#f7f8fc; border:1px dashed #d9dcef; font-size:13px; }
     .cd-example code { color:#5661d7; word-break:break-all; white-space:normal; }
-    .cd-page-tabs, .cd-transfer-tabs { display:flex; gap:8px; margin-bottom:16px; overflow-x:auto; }
+    .cd-page-tabs, .cd-transfer-tabs { display:flex; gap:8px; margin-bottom:16px; overflow-x:auto; flex-wrap:wrap; }
     .cd-page-tab, .cd-transfer-tab { border:0; background:#eef0f8; color:#67748e; border-radius:9px; padding:10px 18px; font-weight:700; white-space:nowrap; cursor:pointer; }
-    .cd-page-tab.active, .cd-transfer-tab.active { background:#6777ef; color:#fff; box-shadow:0 5px 14px rgba(103,119,239,.25); }
-    /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · component: source navigation · theme: existing BioDownloader · responsive: pass */
+    .cd-page-tab.active, .cd-transfer-tab.active { background:#26ad5f; color:#fff; box-shadow:0 5px 14px rgba(38,173,95,.25); }
     .cd-source-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)); gap:8px; margin-bottom:12px; }
     .cd-source-card { border:1px solid #e4e7f2; background:#fff; border-radius:11px; padding:14px 12px; text-align:center; cursor:pointer; transition:.18s; color:#596174; white-space:nowrap; word-break:keep-all; overflow-wrap:normal; }
-    .cd-source-card:hover { transform:translateY(-1px); border-color:#aeb7f5; }
-    .cd-source-card.active { border-color:#6777ef; background:#f2f3ff; color:#4f5bd5; box-shadow:0 0 0 2px rgba(103,119,239,.1); }
+    .cd-source-card:hover { transform:translateY(-1px); border-color:#7be0a7; }
+    .cd-source-card.active { border-color:#26ad5f; background:#eefcf4; color:#1f8a52; box-shadow:0 0 0 2px rgba(38,173,95,.12); }
     .cd-history-task { border:1px solid #e6e8f1; border-radius:11px; margin-bottom:12px; overflow:hidden; background:#fff; }
-    .cd-history-head { display:flex; justify-content:space-between; gap:12px; padding:13px 15px; background:#fafbfe; cursor:pointer; }
+    .cd-history-head { display:flex; justify-content:space-between; gap:12px; padding:13px 15px; background:#fafbfe; cursor:pointer; align-items:center; flex-wrap:wrap; }
     .cd-history-files { padding:12px 15px; }
-    .cd-file-action { margin-left:8px; padding:2px 8px; font-size:11px; }
-    /* 移动端侧边栏遮罩 */
     .sidebar-overlay {
       position: fixed; top: 0; left: 0; width: 100%; height: 100%;
       background: rgba(0,0,0,.5); z-index: 879;
@@ -136,34 +131,28 @@
       .login-box { margin-top: 4vh; }
       .cd-project-row { flex-direction: column; }
       .cd-project-row .btn { width:100%; min-height:44px; }
-      #cdIds { min-height: 300px; font-size:16px; }
-      .cd-input-toolbar { align-items:flex-start; flex-direction:column; }
-      .cd-example { align-items:flex-start; flex-direction:column; }
-      .cd-example .btn { width:100%; min-height:40px; }
-      .cd-main-actions { display:grid !important; grid-template-columns:1fr; gap:10px !important; }
-      .cd-main-actions .btn { width:100%; min-height:44px; margin:0 !important; }
-      #cdResolveList { font-size:12px; }
+      #cdIds { min-height: 260px; font-size:16px; }
       .cd-source-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-      .cd-history-head { flex-direction:column; }
     }
   </style>
-  
+
   <link rel="stylesheet" href="/theme/site/site.css?v=20261025">
   <script src="/downloads/lite/lite-page-shell.js" defer></script>
-<style>[data-pioneer-badge]:not([hidden]){display:inline-block;padding:.22em .7em;border:1px solid #bd9140;border-radius:5px;background:#fff1c2;color:#674300;font-weight:700}[data-pioneer-badge][hidden]{display:none!important}</style></head>
+  <style>[data-pioneer-badge]:not([hidden]){display:inline-block;padding:.22em .7em;border:1px solid #bd9140;border-radius:5px;background:#fff1c2;color:#674300;font-weight:700;font-size:12px}[data-pioneer-badge][hidden]{display:none!important}</style>
+</head>
 
 <body class="bd-site bd-user" data-site-page="user">
   <div data-site-header><noscript><nav aria-label="官网导航"><a href="/">首页</a> · <a href="/downloads/lite/download.html">下载与教程</a> · <a href="/downloads/lite/updates.html">更新日志</a> · <a href="/downloads/lite/user.html">用户中心</a></nav></noscript></div>
-  <!-- ======== 登录页 ======== -->
   <div id="site-main" tabindex="-1"></div>
+
+  <!-- ======== 登录页 ======== -->
   <div id="authView">
     <div class="login-box">
       <div class="login-card">
         <div class="login-brand">
-          <a href="/"><img src="/downloads/lite/brand/touch-180.png" alt="BioDownloader"></a>
-          <h4>用户中心</h4>
-          <p>登录共用账号，查看 Lite 会员有效期和先锋称号。</p>
-          <details><summary>永久会员 · <span data-pioneer-price>以订单报价为准</span></summary><p data-pioneer-stock>正在查询先锋名额…</p><p>前 200 个成功付款购买 Lite 永久会员的账号可获先锋 VIP 称号。名额内 ¥39.80，满额后新订单 ¥99.00。未来可能获得额外福利。</p></details>
+          <a href="/downloads/lite/index.html"><img src="/downloads/lite/brand/touch-180.png" alt="BioDownloader Lite"></a>
+          <h4>BioDownloader <span class="lite-badge">LITE</span> · 用户中心</h4>
+          <p>登录共用账号，管理 Lite 会员、独立云下载与流量</p>
         </div>
         <ul class="nav nav-pills mb-3" id="authTabs" role="tablist">
           <li class="nav-item" style="flex:1; text-align:center;">
@@ -201,18 +190,1183 @@
             <button class="btn btn-primary btn-block" onclick="doRegister()">注 册</button>
           </div>
         </div>
-        <p id="authMessage" class="text-danger" role="status" aria-live="polite"></p>
+        <p id="authMessage" class="text-danger mt-2 mb-0" role="status" aria-live="polite"></p>
       </div>
     </div>
   </div>
 
-<main id="appView" hidden class="container py-4"><div class="section-header"><h1>我的账号</h1></div><div class="row"><section class="col-lg-6"><div class="card"><div class="card-header"><h4>共享账号</h4></div><div class="card-body"><strong data-pioneer-badge hidden></strong><p id="accountName"></p><button type="button" class="btn btn-outline-secondary" id="logoutButton">退出登录</button></div></div></section><section class="col-lg-6"><div class="card"><div class="card-header"><h4>Lite 会员状态</h4></div><div class="card-body"><p id="entitlement" role="status" aria-live="polite"></p><button type="button" class="btn btn-outline-primary" id="refreshButton">刷新权益</button></div></div></section></div>
-<section id="purchase" class="card mt-3" aria-labelledby="purchaseTitle"><div class="card-header"><h4 id="purchaseTitle">购买 Lite 会员</h4></div>
-<div class="card-body"><p><strong>Lite 永久会员</strong> · <b data-pioneer-price>以订单报价为准</b><br><span data-pioneer-stock aria-live="polite">正在查询先锋名额…</span></p><p>按成功付款顺序，前 200 个购买 Lite 永久会员的账号可获金色「先锋 VIP」称号。名额内 ¥39.80，满额后新订单 ¥99.00。先锋会员未来可能获得额外福利。</p><p id="purchaseOwner"></p><p id="purchaseEligibility" role="status" aria-live="polite" hidden></p><form id="purchaseForm">
-<label for="purchasePlan">会员套餐</label><select id="purchasePlan" class="form-control mb-3">
-<option value="month">月会员 · 30 天 · 首购 ¥6.80，后续 ¥9.80</option><option value="quarter">季会员 · 90 天 · ¥19.80</option><option value="year">年会员 · 365 天 · ¥39.80</option><option value="permanent">永久会员 · 以订单报价为准</option></select>
-<label for="purchaseChannel">支付方式</label><select id="purchaseChannel" class="form-control mb-3"><option value="alipay">支付宝</option><option value="wxpay">微信支付</option></select>
-<button id="purchaseCreate" type="submit" class="btn btn-primary" disabled>生成订单</button></form>
-<p id="purchaseState" class="mt-3" role="status" aria-live="polite"></p><a id="purchasePay" class="btn btn-primary" target="_blank" rel="noopener noreferrer" hidden>去付款</a>
-<button id="purchaseCheck" type="button" class="btn btn-outline-primary" hidden>查询支付结果</button> <button id="purchaseBack" type="button" class="btn btn-link" hidden>改选套餐</button>
-</div></section></main><div data-site-footer></div><script src="/theme/vendor/jquery-3.3.1.min.js"></script><script src="/theme/vendor/bootstrap-4.1.3.min.js"></script><script src="/downloads/lite/lite-account.js?v=member-guard-1"></script><script src="/downloads/lite/lite-purchase.js?v=member-guard-1"></script><script src="/downloads/lite/lite-pioneer.js?v=1"></script><script src="/downloads/lite/pioneer-view.js?v=1"></script></body></html>
+  <!-- ======== 应用主体（与 Pro 用户中心一致的 Stisla 分栏架构） ======== -->
+  <div id="appView" hidden>
+    <div id="app">
+      <div class="main-wrapper">
+        <div class="navbar-bg"></div>
+        <nav class="navbar navbar-expand-lg main-navbar">
+          <form class="form-inline mr-auto">
+            <ul class="navbar-nav mr-3">
+              <li><a href="#" data-toggle="sidebar" class="nav-link nav-link-lg" onclick="event.preventDefault();toggleLiteSidebar();"><i class="fas fa-bars"></i></a></li>
+            </ul>
+          </form>
+          <ul class="navbar-nav navbar-right">
+            <li class="dropdown">
+              <a href="#" data-toggle="dropdown" class="nav-link dropdown-toggle nav-link-lg nav-link-user">
+                <i class="fas fa-user-circle mr-1"></i>
+                <div class="d-sm-none d-lg-inline-block" id="navLiteUser">Hi, —</div>
+              </a>
+              <div class="dropdown-menu dropdown-menu-right">
+                <a href="?tab=cloud" class="dropdown-item has-icon" onclick="event.preventDefault();liteSwitchView('cloud')"><i class="fas fa-cloud-download-alt"></i> 云下载工作台</a>
+                <a href="?tab=shop" class="dropdown-item has-icon" onclick="event.preventDefault();liteSwitchView('shop')"><i class="fas fa-crown"></i> Lite 会员</a>
+                <a href="?tab=wallet" class="dropdown-item has-icon" onclick="event.preventDefault();liteSwitchView('wallet')"><i class="fas fa-wallet"></i> 余额充值</a>
+                <a href="?tab=settings" class="dropdown-item has-icon" onclick="event.preventDefault();liteSwitchView('settings')"><i class="fas fa-cog"></i> 账号设置</a>
+                <div class="dropdown-divider"></div>
+                <a href="#" id="logoutButton" class="dropdown-item has-icon text-danger"><i class="fas fa-sign-out-alt"></i> 退出登录</a>
+              </div>
+            </li>
+          </ul>
+        </nav>
+
+        <div class="main-sidebar sidebar-style-2">
+          <aside id="sidebar-wrapper">
+            <div class="sidebar-brand">
+              <a href="/downloads/lite/index.html">BioDownloader <span class="lite-badge ml-1">LITE</span></a>
+            </div>
+            <div class="sidebar-brand sidebar-brand-sm">
+              <a href="/downloads/lite/index.html">BD<sup style="font-size:9px;color:#26ad5f;font-weight:800;">LITE</sup></a>
+            </div>
+            <ul class="sidebar-menu">
+              <li><a class="nav-link active" href="?tab=home" data-lite-nav="home" onclick="event.preventDefault();liteSwitchView('home')"><i class="fab fa-fort-awesome"></i> <span>首页概览</span></a></li>
+              <li class="menu-header">云下载与权益</li>
+              <li><a class="nav-link" href="?tab=cloud" data-lite-nav="cloud" onclick="event.preventDefault();liteSwitchView('cloud')"><i class="fas fa-cloud-download-alt"></i> <span>云下载工作台</span></a></li>
+              <li><a class="nav-link" href="?tab=shop" data-lite-nav="shop" onclick="event.preventDefault();liteSwitchView('shop')"><i class="fas fa-crown"></i> <span>Lite 会员</span></a></li>
+              <li class="menu-header">资产与推广</li>
+              <li><a class="nav-link" href="?tab=wallet" data-lite-nav="wallet" onclick="event.preventDefault();liteSwitchView('wallet')"><i class="fas fa-wallet"></i> <span>我的钱包</span></a></li>
+              <li><a class="nav-link" href="?tab=invite" data-lite-nav="invite" onclick="event.preventDefault();liteSwitchView('invite')"><i class="fas fa-laugh-squint"></i> <span>邀请分享</span></a></li>
+              <li class="menu-header">官网与设置</li>
+              <li><a class="nav-link" href="/downloads/lite/download.html"><i class="fas fa-download"></i> <span>下载与教程</span></a></li>
+              <li><a class="nav-link" href="?tab=settings" data-lite-nav="settings" onclick="event.preventDefault();liteSwitchView('settings')"><i class="fas fa-cog"></i> <span>设置</span></a></li>
+            </ul>
+          </aside>
+        </div>
+
+        <div class="main-content">
+          <section class="section">
+            <div class="section-header">
+              <h1 id="litePageTitle">首页概览</h1>
+              <div class="section-header-breadcrumb">
+                <button type="button" id="refreshButton" class="btn btn-sm btn-outline-primary"><i class="fas fa-sync-alt mr-1"></i>刷新状态</button>
+              </div>
+            </div>
+
+            <div class="section-body">
+              <!-- ===== 1. 首页概览 ===== -->
+              <div id="lite-view-home" class="lite-view">
+                <div class="row">
+                  <div class="col-lg-3 col-md-6 col-sm-6">
+                    <div class="card card-statistic-2 cursor-pointer" onclick="liteSwitchView('shop')">
+                      <div class="card-icon shadow-success bg-success"><i class="fas fa-crown"></i></div>
+                      <div class="card-wrap">
+                        <div class="card-header"><h4>Lite 会员</h4></div>
+                        <div class="card-body" style="font-size:15px; line-height:1.45;">
+                          <div id="entitlement">正在查询…</div>
+                          <strong data-pioneer-badge hidden class="mt-1"></strong>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col-lg-3 col-md-6 col-sm-6">
+                    <div class="card card-statistic-2">
+                      <div class="card-icon shadow-primary bg-primary"><i class="fas fa-user"></i></div>
+                      <div class="card-wrap">
+                        <div class="card-header"><h4>共享账号</h4></div>
+                        <div class="card-body" style="font-size:16px; line-height:1.4;">
+                          <div id="accountName">—</div>
+                          <small class="text-muted" style="font-size:12px;">UID <span id="sharedUid">—</span></small>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col-lg-3 col-md-6 col-sm-6">
+                    <div class="card card-statistic-2 cursor-pointer" onclick="liteSwitchView('wallet')">
+                      <div class="card-icon shadow-warning bg-warning"><i class="fas fa-wallet"></i></div>
+                      <div class="card-wrap">
+                        <div class="card-header"><h4>账户余额</h4></div>
+                        <div class="card-body"><span id="sharedBalance">—</span></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col-lg-3 col-md-6 col-sm-6">
+                    <div class="card card-statistic-2 cursor-pointer" onclick="liteSwitchView('cloud')">
+                      <div class="card-icon shadow-info bg-info"><i class="fas fa-cloud"></i></div>
+                      <div class="card-wrap">
+                        <div class="card-header"><h4>云下载总剩余流量</h4></div>
+                        <div class="card-body" style="font-size:15px; line-height:1.4;">
+                          <div id="sharedTrafficRemain">—</div>
+                          <small class="text-muted" style="font-size:12px;">已用 <span id="sharedTrafficUsed">—</span></small>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="col-lg-6">
+                    <div class="card">
+                      <div class="card-header"><h4><i class="fas fa-bolt text-success mr-2"></i>快捷操作</h4></div>
+                      <div class="card-body">
+                        <div class="d-flex flex-wrap" style="gap:10px;">
+                          <button type="button" class="btn btn-success" onclick="liteSwitchView('cloud');cdSwitchMainTab('center')"><i class="fas fa-cloud-download-alt mr-1"></i> 新建云下载</button>
+                          <button type="button" class="btn btn-primary" onclick="liteSwitchView('cloud');cdSwitchMainTab('store')"><i class="fas fa-shopping-bag mr-1"></i> 购买云流量包</button>
+                          <button type="button" class="btn btn-outline-primary" onclick="liteSwitchView('shop')"><i class="fas fa-crown mr-1"></i> Lite 会员</button>
+                          <button type="button" class="btn btn-outline-secondary" onclick="liteSwitchView('wallet')"><i class="fas fa-coins mr-1"></i> 余额充值</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col-lg-6">
+                    <div class="card">
+                      <div class="card-header"><h4><i class="fas fa-info-circle text-primary mr-2"></i>Lite 独立闭环说明</h4></div>
+                      <div class="card-body text-muted" style="line-height:1.8; font-size:14px;">
+                        <p class="mb-2">1. <strong>独立云下载工作台</strong>：Lite 网页版已内置完整的云下载提交、传输监控、使用教程与流量商店，站内即可完成全部流程。</p>
+                        <p class="mb-0">2. <strong>统一账号与额度体系</strong>：账户余额、Lite 会员与云流量包全端通用（网页云下载按 2× 结算，客户端高速下载按 1× 结算）。</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ===== 2. 云下载工作台（与 Pro 100% 一致 + 并列流量商店） ===== -->
+              <div id="lite-view-cloud" class="lite-view cd-workspace hidden">
+                <div class="alert alert-success" role="status" id="cloudRetiredNotice">
+                  <strong>☁️ 云下载服务已重新上线（50G 仅需 10 元）</strong>
+                  <p class="mb-0">按 <strong>2 倍</strong>流量计费（100G 套餐 10 元 = 50G 实际云下载）。实测拉取速度：单文件约 <strong>6–7 GB/小时</strong>，多文件并发约 <strong>15–20 GB/小时</strong>（全天不限速；上传百度网盘实测约 <strong>10.8 MiB/s</strong>）。当前可用云下载额度：<strong id="cloudQuotaText">—</strong></p>
+                </div>
+
+                <div class="cd-page-tabs">
+                  <button type="button" class="cd-page-tab active" id="cdTabCenter" onclick="cdSwitchMainTab('center')">云下载中心</button>
+                  <button type="button" class="cd-page-tab" id="cdTabTransfers" onclick="cdSwitchMainTab('transfers')"><i class="fas fa-list-alt"></i> 云传输列表</button>
+                  <button type="button" class="cd-page-tab" id="cdTabTutorial" onclick="cdSwitchMainTab('tutorial')">使用教程</button>
+                  <button type="button" class="cd-page-tab" id="cdTabStore" onclick="cdSwitchMainTab('store')"><i class="fas fa-store"></i> 流量商店</button>
+                </div>
+
+                <!-- Tab 1: 云下载中心 -->
+                <div id="cdCenterPanel">
+                  <div class="card">
+                    <div class="card-header">
+                      <h4>云下载 <small class="text-muted">提交编号，由云端服务器核验并下载</small></h4>
+                    </div>
+                    <div class="card-body">
+                      <div class="alert alert-warning py-2 px-3 mb-3" style="font-size:13px; border-radius:8px; background:rgba(255,193,7,.12); border:1px solid rgba(255,193,7,.3); color:#b8860b;">
+                        <i class="fas fa-info-circle"></i> <strong>注意：</strong>云下载流量已下调为按实际下载量的 <strong>2 倍</strong>计费（即 <strong>50G 实际云下载 = 10 元</strong>）。提交时按预计大小冻结，取消后按实际下载量结算并返还剩余；重新上传不重复收费。实测速度：单文件拉取约 6–7 GB/小时，多文件并发约 15–20 GB/小时，上传网盘约 10.8 MiB/s。
+                      </div>
+                      <div class="form-group">
+                        <label>选择下载中心</label>
+                        <select class="form-control hidden" id="cdType"></select>
+                        <div class="cd-source-grid" id="cdSourceGrid"></div>
+                        <div class="cd-example hidden" id="cdOtherSources"><span>选择较少使用的数据源</span><div id="cdOtherSourceButtons"></div></div>
+                      </div>
+                      <div class="form-group cd-project-box" id="cdProjectBox">
+                        <label class="font-weight-bold mb-2"><i class="fas fa-project-diagram mr-1"></i> BioProject 编号查询</label>
+                        <div class="cd-project-row">
+                          <input class="form-control" id="cdProjectId" placeholder="例如 PRJNA727404 / PRJEB12345 / PRJDB12345" autocomplete="off">
+                          <button type="button" class="btn btn-primary" id="cdProjectQueryBtn" onclick="cdQueryProject()"><i class="fas fa-search"></i> 查询 Run 编号</button>
+                        </div>
+                        <small class="form-text text-muted">查询后只展开项目内全部 SRR/ERR/DRR；随后请明确选择校验 SRA 文件，或校验 EBI FASTQ 文件。</small>
+                        <div class="cd-example"><span>真实小型示例：<code>PRJNA727404</code>（8 个 Run）</span><button type="button" class="btn btn-sm btn-outline-primary" onclick="cdUseProjectExample()">填入示例</button></div>
+                        <div class="cd-run-result hidden" id="cdProjectResult"></div>
+                      </div>
+                      <div class="form-group">
+                        <div class="cd-input-toolbar">
+                          <label class="mb-0 font-weight-bold" id="cdIdsLabel">待下载 Run 编号</label>
+                          <small class="text-muted" id="cdIdsCount">0 项</small>
+                        </div>
+                        <textarea class="form-control" id="cdIds" rows="11" placeholder="每行一个编号，例如：&#10;SRR390728&#10;ERR123456" oninput="cdInputChanged()"></textarea>
+                        <div class="cd-example" id="cdExampleBox"><span id="cdExampleText"></span><button type="button" class="btn btn-sm btn-outline-primary" onclick="cdUseExample()">填入示例</button></div>
+                        <small class="form-text text-muted" id="cdNormalizeHint">会自动去除空项、合并重复编号并统一大小写。</small>
+                      </div>
+                      <div class="cd-main-actions" style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-primary" id="cdResolveBtn" onclick="cdResolve()"><i class="fas fa-search"></i> 核验文件与大小</button>
+                        <button type="button" class="btn btn-success" onclick="cdStart()" id="cdStartBtn" disabled><i class="fas fa-play"></i> 开始下载</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 核验结果 -->
+                  <div class="card hidden" id="cdResolveCard">
+                    <div class="card-header"><h4>核验结果 <small class="text-muted" id="cdResolveInfo"></small></h4></div>
+                    <div class="card-body p-0">
+                      <div class="table-responsive">
+                        <table class="table table-striped mb-0">
+                          <thead><tr><th style="width:30px;"></th><th>文件</th><th>大小</th><th>目录</th></tr></thead>
+                          <tbody id="cdResolveList"></tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Tab 2: 云传输列表 -->
+                <div id="cdTransfersPanel" class="hidden">
+                  <div class="cd-transfer-tabs">
+                    <button type="button" class="cd-transfer-tab active" data-filter="active" onclick="cdSetTransferFilter('active')">正在传输</button>
+                    <button type="button" class="cd-transfer-tab" data-filter="completed" onclick="cdSetTransferFilter('completed')">已完成</button>
+                    <button type="button" class="cd-transfer-tab" data-filter="failed" onclick="cdSetTransferFilter('failed')">失败</button>
+                    <button type="button" class="cd-transfer-tab" data-filter="all" onclick="cdSetTransferFilter('all')">全部</button>
+                  </div>
+                  <div id="cdHistoryList"><div class="card"><div class="card-body text-muted">正在加载传输记录…</div></div></div>
+
+                  <!-- 任务进度 -->
+                  <div class="card hidden" id="cdTaskCard">
+                    <div class="card-header"><h4>下载进度 <small class="text-muted" id="cdTaskInfo"></small></h4></div>
+                    <div class="card-body" id="cdTaskList"></div>
+                    <div class="card-footer hidden" id="cdTaskActions"></div>
+                  </div>
+                </div>
+
+                <!-- Tab 3: 使用教程 -->
+                <div id="cdTutorialPanel" class="hidden">
+                  <iframe title="云下载使用教程" src="/shared/cloud-guide.html" style="display:block;width:100%;height:calc(100vh - 190px);min-height:720px;border:0;border-radius:12px;background:#f4f6f9;"></iframe>
+                </div>
+
+                <!-- Tab 4: 流量商店（Lite 专属并列页，用于购买共用流量包） -->
+                <div id="cdStorePanel" class="hidden">
+                  <div class="alert alert-info mb-3" style="border-radius:10px;">
+                    <h6 class="mb-2 font-weight-bold"><i class="fas fa-lightbulb mr-1"></i> 云下载流量计费与账号通用说明</h6>
+                    <ul class="mb-0 pl-3" style="line-height:1.8; font-size:13.5px;">
+                      <li><strong>云下载计费方式</strong>：云下载服务按云端实际下载字节数的 <strong>2 倍</strong>扣除流量（例如购买 <strong>100G 套餐 = 50G 实际云下载额度</strong>，40G 下载扣除 80G 流量）；提交时按预计体积冻结，中途取消按实际下载量（2×）结算并自动退回剩余额度；若仅网盘上传失败，点击重试上传<strong>不重复扣费</strong>。</li>
+                      <li><strong>全端账号通用</strong>：此处购买的限时流量套餐与永久流量包统一计入当前账号，除用于网页云下载（2× 计费）外，也与客户端及历史兼容版本账号体系无缝互通（本地下载按 1× 正常流量计费）。</li>
+                    </ul>
+                  </div>
+
+                  <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center flex-wrap" style="gap:8px;">
+                      <h4 class="mb-0">限时流量套餐 <small class="text-muted">云下载与客户端通用</small></h4>
+                      <button type="button" class="btn btn-sm btn-outline-primary" onclick="liteSwitchView('wallet')"><i class="fas fa-wallet mr-1"></i> 前往充值余额</button>
+                    </div>
+                    <div class="card-body">
+                      <div class="row" id="cdLimitedPlans"><div class="col-12 text-muted">正在加载套餐…</div></div>
+                    </div>
+                  </div>
+
+                  <div class="card">
+                    <div class="card-header"><h4 class="mb-0">永久流量包 <small class="text-muted">永不过期 · 云下载通用</small></h4></div>
+                    <div class="card-body">
+                      <div class="row" id="cdPermPlans"><div class="col-12 text-muted">正在加载永久流量包…</div></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ===== 3. Lite 会员（整宽舒展排版，不挤不折行） ===== -->
+              <div id="lite-view-shop" class="lite-view hidden">
+                <section id="purchase" class="card" aria-labelledby="purchaseTitle">
+                  <div class="card-header">
+                    <h4 id="purchaseTitle"><i class="fas fa-crown text-warning mr-2"></i>Lite 会员开通与状态</h4>
+                  </div>
+                  <div class="card-body">
+                    <div id="purchasePromo" class="alert alert-light border">
+                      <p class="mb-1"><strong>Lite 永久会员</strong> · <b data-pioneer-price class="text-danger">以订单报价为准</b> · <span data-pioneer-stock class="text-muted" aria-live="polite">正在查询先锋名额…</span></p>
+                      <p class="mb-0 text-muted small">按成功付款顺序，前 200 个购买 Lite 永久会员的账号可获金色「先锋 VIP」称号。名额内 ¥39.80，满额后新订单 ¥99.00。</p>
+                    </div>
+                    <p id="purchaseOwner" class="font-weight-bold text-primary mb-2"></p>
+                    <div id="purchaseEligibility" class="alert alert-success mb-0" role="status" aria-live="polite" hidden></div>
+                    <form id="purchaseForm" class="mt-3" style="max-width:520px;">
+                      <div class="form-group">
+                        <label for="purchasePlan">会员套餐</label>
+                        <select id="purchasePlan" class="form-control">
+                          <option value="month">月会员 · 30 天 · 首购 ¥6.80，后续 ¥9.80</option>
+                          <option value="quarter">季会员 · 90 天 · ¥19.80</option>
+                          <option value="year">年会员 · 365 天 · ¥39.80</option>
+                          <option value="permanent">永久会员 · 以订单报价为准</option>
+                        </select>
+                      </div>
+                      <div class="form-group">
+                        <label for="purchaseChannel">支付方式</label>
+                        <select id="purchaseChannel" class="form-control">
+                          <option value="alipay">支付宝</option>
+                          <option value="wxpay">微信支付</option>
+                        </select>
+                      </div>
+                      <button id="purchaseCreate" type="submit" class="btn btn-primary" disabled>生成订单</button>
+                    </form>
+                    <p id="purchaseState" class="mt-3 mb-2" role="status" aria-live="polite"></p>
+                    <a id="purchasePay" class="btn btn-primary" target="_blank" rel="noopener noreferrer" hidden>去付款</a>
+                    <button id="purchaseCheck" type="button" class="btn btn-outline-primary" hidden>查询支付结果</button>
+                    <button id="purchaseBack" type="button" class="btn btn-link" hidden>改选套餐</button>
+                  </div>
+                </section>
+
+                <div class="card">
+                  <div class="card-header"><h4><i class="fas fa-th-list text-primary mr-2"></i>Lite 会员与共享权益明细</h4></div>
+                  <div class="card-body p-0">
+                    <div class="table-responsive">
+                      <table class="table table-hover mb-0">
+                        <thead>
+                          <tr>
+                            <th style="width:22%; white-space:nowrap;">项目</th>
+                            <th style="width:28%; white-space:nowrap;">适用范围</th>
+                            <th style="width:50%;">说明</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <td><strong>本地直连加速引擎</strong></td>
+                            <td>Lite 桌面客户端</td>
+                            <td>支持 aria2c 与自研 BioDownloader-Engine，国内环境免费/会员直连高速下载。</td>
+                          </tr>
+                          <tr>
+                            <td><strong>局部坏块修复 (repair)</strong></td>
+                            <td>Lite / Pro 通用</td>
+                            <td>基于 ETag 与 BGZF/FASTQ 分段校验，仅补下载损坏字节区间，无需整文件重下。</td>
+                          </tr>
+                          <tr>
+                            <td><strong>云下载代下服务</strong></td>
+                            <td>Lite 与 Pro 通用</td>
+                            <td>按实际下载量 <strong>2×</strong> 扣减云下载流量（可在「云下载工作台 → 流量商店」选购）。</td>
+                          </tr>
+                          <tr>
+                            <td><strong>Pro 完整全量体验</strong></td>
+                            <td>Pro 客户端与官网</td>
+                            <td>账号余额及流量包全端共享；购买流量包后登录 Pro 版即可体验全量海外专线加速。</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ===== 4. 我的钱包 ===== -->
+              <div id="lite-view-wallet" class="lite-view hidden">
+                <div class="card">
+                  <div class="card-header"><h4>我的钱包（Pro / Lite 共用余额）</h4></div>
+                  <div class="card-body">
+                    <div class="info-line">
+                      <span class="info-key">当前可用余额</span>
+                      <span class="info-val text-success" style="font-size:22px;" id="walletBalanceMirror">¥0.00</span>
+                    </div>
+                    <div class="row mt-3 mb-3" id="rechargeOptions">
+                      <div class="col-3 px-1"><div class="recharge-opt selected" data-amt="10"><div class="amt">¥10</div></div></div>
+                      <div class="col-3 px-1"><div class="recharge-opt" data-amt="20"><div class="amt">¥20</div></div></div>
+                      <div class="col-3 px-1"><div class="recharge-opt" data-amt="50"><div class="amt">¥50</div></div></div>
+                      <div class="col-3 px-1"><div class="recharge-opt" data-amt="100"><div class="amt">¥100</div></div></div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center" style="gap:10px;">
+                      <select id="rechargeChannel" class="form-control" style="width:150px;">
+                        <option value="alipay">支付宝</option>
+                        <option value="wxpay">微信支付</option>
+                      </select>
+                      <button type="button" class="btn btn-primary" id="rechargeBtn"><i class="fas fa-coins mr-1"></i> 立即充值</button>
+                    </div>
+                    <p id="rechargeState" class="mt-3 small text-muted mb-0" role="status"></p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ===== 5. 邀请分享 ===== -->
+              <div id="lite-view-invite" class="lite-view hidden">
+                <div class="card">
+                  <div class="card-header"><h4><i class="fas fa-gift text-danger mr-2"></i>邀请好友与共享返利</h4></div>
+                  <div class="card-body">
+                    <div class="info-line">
+                      <span class="info-key">我的邀请码</span>
+                      <span class="info-val" id="sharedInviteCode">—</span>
+                    </div>
+                    <div class="sub-link-row mt-2">
+                      <span class="link-text" id="sharedInviteLink">—</span>
+                      <button type="button" class="btn btn-sm btn-outline-primary" id="copyInviteBtn">复制邀请链接</button>
+                    </div>
+                    <p class="text-muted small mt-3 mb-0">好友通过你的邀请链接或邀请码注册共享账号，下单即可享受消费返利，账户余额全站通用。</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ===== 6. 设置 ===== -->
+              <div id="lite-view-settings" class="lite-view hidden">
+                <div class="card">
+                  <div class="card-header"><h4><i class="fas fa-envelope text-primary mr-2"></i>账号与邮箱绑定</h4></div>
+                  <div class="card-body">
+                    <div class="info-line">
+                      <span class="info-key">当前账号 / UID</span>
+                      <span class="info-val"><span id="settingsUsername">—</span> · UID <span id="settingsUid">—</span></span>
+                    </div>
+                    <div class="info-line">
+                      <span class="info-key">已绑定邮箱</span>
+                      <span class="info-val" id="settingsBoundEmail">查询中…</span>
+                    </div>
+                    <div class="mt-3 pt-3 border-top">
+                      <label class="font-weight-bold mb-2">绑定或更换邮箱</label>
+                      <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+                        <input type="email" class="form-control" id="settingsEmailInput" placeholder="输入邮箱地址" style="max-width:260px;">
+                        <button type="button" class="btn btn-outline-primary" id="settingsSendBindBtn" onclick="settingsSendBindCode()">发送验证码</button>
+                      </div>
+                      <div class="d-flex flex-wrap align-items-center mt-2" style="gap:8px;">
+                        <input type="text" class="form-control" id="settingsEmailCode" placeholder="输入 6 位验证码" style="max-width:160px;">
+                        <button type="button" class="btn btn-primary" onclick="settingsConfirmBindEmail()">确认绑定邮箱</button>
+                      </div>
+                      <p id="settingsBindState" class="small text-muted mt-2 mb-0" role="status"></p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header"><h4><i class="fas fa-key text-warning mr-2"></i>CLI 登录凭据与 Token 安全</h4></div>
+                  <div class="card-body">
+                    <div class="info-line">
+                      <span class="info-key">当前登录 Token</span>
+                      <span class="info-val" style="min-width:0;">
+                        <div class="sub-link-row justify-content-end">
+                          <span class="link-text text-right" id="settingsCliTokenText">—</span>
+                          <button type="button" class="btn btn-primary btn-sm" onclick="settingsCopyToken()"><i class="fas fa-copy"></i> 复制 Token</button>
+                          <button type="button" class="btn btn-secondary btn-sm" onclick="settingsCopyCliCmd()">复制登录命令</button>
+                        </div>
+                        <p class="text-muted mb-0" style="font-size:12.5px;">用于 Linux/macOS/Windows 命令行 <code>biodl auth &lt;TOKEN&gt;</code> 快速登录，含登录凭据请勿泄露。</p>
+                      </span>
+                    </div>
+                    <div class="info-line">
+                      <span class="info-key">重置 Token</span>
+                      <span class="info-val">
+                        <button type="button" class="btn btn-warning btn-sm" onclick="settingsResetToken()"><i class="fas fa-sync-alt"></i> 重置 Token</button>
+                        <p class="text-muted mb-0" style="font-size:12.5px;">重置后旧 Token 立即失效，网页会话将自动切换为新 Token。</p>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header"><h4><i class="fas fa-shield-alt text-success mr-2"></i>修改登录密码（邮箱验证）</h4></div>
+                  <div class="card-body">
+                    <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+                      <input type="email" class="form-control" id="settingsResetEmail" placeholder="填写账号已绑定邮箱" style="max-width:260px;">
+                      <button type="button" class="btn btn-outline-primary" id="settingsPwdCodeBtn" onclick="settingsSendPwdCode()">发送重置验证码</button>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center mt-2" style="gap:8px;">
+                      <input type="text" class="form-control" id="settingsPwdCode" placeholder="6 位验证码" style="max-width:140px;">
+                      <input type="password" class="form-control" id="settingsPwdNew" placeholder="新密码（至少 8 位）" style="max-width:220px;" autocomplete="new-password">
+                      <button type="button" class="btn btn-success" onclick="settingsConfirmPwdReset()">确认修改密码</button>
+                    </div>
+                    <p id="settingsPwdState" class="small text-muted mt-2 mb-0" role="status"></p>
+                    <hr>
+                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="document.getElementById('logoutButton').click()"><i class="fas fa-sign-out-alt mr-1"></i> 退出当前登录</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sidebar-overlay hidden" id="liteSidebarOverlay" onclick="toggleLiteSidebar(false)"></div>
+
+  <dialog id="cdShareDialog" style="border:1px solid #ddd;border-radius:12px;padding:24px;max-width:560px;width:90%;">
+    <h4>项目分享链接</h4>
+    <p>链接已生成，可复制到浏览器或发送给需要的人。</p>
+    <input id="cdShareUrl" aria-label="分享链接" readonly style="width:100%;padding:10px;margin-bottom:16px;">
+    <button type="button" class="btn btn-primary" onclick="copyShareUrl()">复制链接</button>
+    <a id="cdShareOpen" data-cloud-external class="btn btn-success" target="_blank" rel="noopener noreferrer">在浏览器打开</a>
+    <button type="button" class="btn btn-light" onclick="document.getElementById('cdShareDialog').close()">关闭</button>
+    <p id="cdShareFeedback" role="status" aria-live="polite" style="margin:12px 0 0;"></p>
+  </dialog>
+  <div class="toast" id="toast"></div>
+  <div data-site-footer></div>
+
+  <script src="/theme/vendor/jquery-3.3.1.min.js"></script>
+  <script src="/theme/vendor/bootstrap-4.1.3.min.js"></script>
+  <script src="/shared/download-sources.js"></script>
+  <script>
+    const LITE_VIEW_TITLES = {
+      home: '首页概览',
+      cloud: '云下载工作台',
+      shop: 'Lite 会员',
+      wallet: '我的钱包',
+      invite: '邀请分享',
+      settings: '设置',
+    };
+    function liteSwitchView(view, updateUrl = true) {
+      if (!LITE_VIEW_TITLES[view]) view = 'home';
+      document.querySelectorAll('.lite-view').forEach((el) => {
+        el.classList.toggle('hidden', el.id !== 'lite-view-' + view);
+      });
+      document.querySelectorAll('[data-lite-nav]').forEach((el) => {
+        const active = el.dataset.liteNav === view;
+        el.classList.toggle('active', active);
+        if (active) el.setAttribute('aria-current', 'page');
+        else el.removeAttribute('aria-current');
+      });
+      const titleEl = document.getElementById('litePageTitle');
+      if (titleEl) titleEl.textContent = LITE_VIEW_TITLES[view];
+      if (updateUrl) {
+        const u = new URL(location.href);
+        if (view === 'home') { u.searchParams.delete('tab'); u.searchParams.delete('sub'); }
+        else { u.searchParams.set('tab', view); if (view !== 'cloud') u.searchParams.delete('sub'); }
+        history.replaceState(null, '', u.pathname + u.search);
+      }
+      if (view === 'cloud') {
+        cdEnsureInit();
+      } else if (view === 'settings') {
+        liteLoadSettings();
+      }
+      if (window.innerWidth < 1024) toggleLiteSidebar(false);
+    }
+    function toggleLiteSidebar(force) {
+      const gone = typeof force === 'boolean' ? !force : !document.body.classList.contains('sidebar-gone');
+      document.body.classList.toggle('sidebar-gone', gone);
+      document.body.classList.toggle('sidebar-show', !gone);
+      const ov = document.getElementById('liteSidebarOverlay');
+      if (ov) ov.classList.toggle('hidden', gone);
+    }
+    function toast(msg, type) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = 'toast show' + (type ? ' ' + type : '');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+    function fmtBytes(bytes) {
+      if (!bytes || bytes <= 0) return '0 B';
+      const k = 1024, s = ['B', 'KB', 'MB', 'GB', 'TB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + s[i];
+    }
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+    async function api(url, opts = {}) {
+      const { timeoutMs = (opts.method === 'POST' ? 300000 : 20000), ...request } = opts;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { headers: { 'Content-Type':'application/json' }, ...request, signal:controller.signal });
+        const data = await res.json();
+        if (!res.ok || data.success === false || data.ok === false || data.error) {
+          throw new Error(data.error || ('HTTP ' + res.status));
+        }
+        return data;
+      } catch (error) {
+        if (error.name === 'AbortError') throw new Error('连接超时，请稍后重试');
+        throw error;
+      } finally { clearTimeout(timer); }
+    }
+    function getLiteToken() {
+      return (typeof identity !== 'undefined' && identity?.token) ? identity.token : '';
+    }
+
+    // ===== 独立云下载 + 流量商店逻辑（无需跳转 Pro） =====
+    let cdInited = false;
+    let cdResolvedFiles = [];
+    let cdResolvedType = '';
+    let cdTaskId = null;
+    let cdAccessKey = '';
+    let cdEventSource = null;
+    let cdTasks = [];
+    let cdTransferFilter = 'active';
+    let cdActivePollTimer = null;
+    let cdStoreLoaded = false;
+
+    const CD_EXAMPLES = typeof BioDownloadSources !== 'undefined'
+      ? Object.fromEntries(BioDownloadSources.all.map(s => [s.id, { value:s.example, text:s.exampleText }]))
+      : {};
+
+    function cdEnsureInit() {
+      if (!cdInited && typeof BioDownloadSources !== 'undefined') {
+        cdInited = true;
+        document.getElementById('cdSourceGrid').innerHTML = BioDownloadSources.renderPrimaryButtons('cdSelectType', 'cd-source-card');
+        document.getElementById('cdOtherSourceButtons').innerHTML = BioDownloadSources.extras.map((s, i) => `<button type="button" class="btn btn-sm btn-outline-primary ${i ? '' : 'mr-1'}" onclick="cdSelectType('${s.id}')">${s.label}</button>`).join('');
+        document.getElementById('cdType').innerHTML = BioDownloadSources.all.map(s => `<option value="${s.id}">${s.label}</option>`).join('');
+        cdSelectType('bioproject');
+      }
+      if (getLiteToken()) cdLoadLatestTask();
+      if (!cdStoreLoaded) cdLoadStorePlans();
+    }
+
+    function cdSelectType(type) {
+      const other = document.getElementById('cdOtherSources');
+      if (type === 'other') {
+        other.classList.remove('hidden');
+        document.querySelectorAll('.cd-source-card').forEach((el) => el.classList.toggle('active', el.dataset.type === 'other'));
+        return;
+      }
+      other.classList.toggle('hidden', !BioDownloadSources.extras.some(s => s.id === type));
+      document.getElementById('cdType').value = type;
+      const activeType = BioDownloadSources.extras.some(s => s.id === type) ? 'other' : type;
+      document.querySelectorAll('.cd-source-card').forEach((el) => el.classList.toggle('active', el.dataset.type === activeType));
+      cdTypeChanged();
+    }
+
+    function cdTypeChanged() {
+      const type = document.getElementById('cdType').value;
+      document.getElementById('cdProjectBox').classList.toggle('hidden', type !== 'bioproject');
+      document.getElementById('cdResolveBtn').classList.toggle('hidden', type === 'bioproject');
+      const source = BioDownloadSources.byId[type];
+      document.getElementById('cdIdsLabel').textContent = source ? source.label + ' 编号 / 链接' : '编号 / 链接';
+      document.getElementById('cdIds').placeholder = source?.placeholder || '';
+      const example = CD_EXAMPLES[type];
+      document.getElementById('cdExampleText').innerHTML = example ? `真实示例：<code>${escapeHtml(example.text.replace(/^真实(?:编号|数据集|直链| DOI| Run)：?\s*/i, ''))}</code>` : '';
+      const hint = document.getElementById('cdNormalizeHint');
+      if (hint) {
+        hint.textContent = ['bioproject','sra_raw','ebi_raw','geo_suppl'].includes(type)
+          ? '支持空格、逗号或换行分隔；会自动转大写、去除空项并合并重复编号。'
+          : '会自动去除空项并合并重复内容；网址会转换为后端可识别的标准形式。';
+      }
+    }
+
+    function cdUseProjectExample() { document.getElementById('cdProjectId').value = 'PRJNA727404'; document.getElementById('cdProjectId').focus(); }
+    function cdUseExample() {
+      const example = CD_EXAMPLES[document.getElementById('cdType').value];
+      if (!example) return;
+      document.getElementById('cdIds').value = example.value;
+      cdInputChanged();
+      toast('已填入真实示例');
+    }
+    function cdGetIds() { return document.getElementById('cdIds').value.split('\n').map(s => s.trim()).filter(Boolean); }
+    function cdUpdateInputCount() { document.getElementById('cdIdsCount').textContent = cdGetIds().length + ' 项'; }
+    function cdNormalizeInputs(showNotice = false) {
+      const type = document.getElementById('cdType').value;
+      const textarea = document.getElementById('cdIds');
+      const oldValue = textarea.value;
+      const normalized = BioDownloadSources.normalizeList(type, oldValue);
+      textarea.value = normalized.join('\n');
+      document.getElementById('cdProjectId').value = document.getElementById('cdProjectId').value.trim().toUpperCase().replace(/\s+/g, '');
+      cdUpdateInputCount();
+      if (showNotice && textarea.value !== oldValue) toast('已自动规范编号格式');
+      return normalized;
+    }
+    function cdInputChanged() {
+      cdUpdateInputCount();
+      if (cdResolvedFiles.length) {
+        cdResolvedFiles = []; cdResolvedType = '';
+        document.getElementById('cdStartBtn').disabled = true;
+        document.getElementById('cdResolveCard').classList.add('hidden');
+      }
+    }
+    function cdApplyResolved(res) {
+      cdResolvedFiles = res.files || [];
+      cdResolvedType = res.resolvedType || document.getElementById('cdType').value;
+      document.getElementById('cdResolveCard').classList.remove('hidden');
+      document.getElementById('cdResolveInfo').textContent = cdResolvedFiles.length + ' 个文件 · 合计 ' + fmtBytes(res.totalBytes || 0);
+      document.getElementById('cdResolveList').innerHTML = cdResolvedFiles.map((f, i) => `
+        <tr>
+          <td><input type="checkbox" class="cd-chk" data-i="${i}" checked></td>
+          <td style="word-break:break-all;">${escapeHtml(f.name)}</td>
+          <td>${fmtBytes(f.size)}</td>
+          <td>${escapeHtml(f.folder || '—')}</td>
+        </tr>`).join('');
+      document.getElementById('cdStartBtn').disabled = !cdResolvedFiles.length;
+    }
+
+    async function cdQueryProject() {
+      cdNormalizeInputs(false);
+      const project = document.getElementById('cdProjectId').value;
+      if (!/^(PRJNA|PRJEB|PRJDB)\d+$/.test(project)) return toast('请输入正确的 BioProject 编号', 'error');
+      const btn = document.getElementById('cdProjectQueryBtn');
+      const result = document.getElementById('cdProjectResult');
+      btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 正在查询';
+      result.classList.remove('hidden'); result.innerHTML = '<span class="text-muted">正在展开项目中的 Run 编号…</span>';
+      try {
+        const res = await api('/api/cloud/project/runs', { method:'POST', body:JSON.stringify({ project }) });
+        const runs = res.runs || [];
+        BioDownloadSources.applyRuns(document.getElementById('cdIds'), runs);
+        cdUpdateInputCount();
+        cdResolvedFiles = []; cdResolvedType = '';
+        document.getElementById('cdResolveCard').classList.add('hidden');
+        document.getElementById('cdStartBtn').disabled = true;
+        const previewRuns = runs.slice(0, 100);
+        const moreText = runs.length > previewRuns.length ? `\n…其余 ${runs.length - previewRuns.length} 个已写入下方输入框` : '';
+        const cacheText = res.cached ? ' · 已从本地缓存读取' : ' · 已写入本地缓存';
+        result.innerHTML = `<div class="mb-2"><strong class="text-success"><i class="fas fa-check-circle"></i> ${escapeHtml(project)} 已解析 ${runs.length} 个 Run，已全部采纳</strong><span class="text-muted" style="font-size:12px;">${cacheText}</span></div><div class="cd-run-preview">${escapeHtml(previewRuns.join('\n') + moreText)}</div><div class="mt-3 d-flex flex-wrap" style="gap:8px;"><button type="button" class="btn btn-primary btn-sm" onclick="cdResolveProject('sra')">校验 SRA 文件与大小</button><button type="button" class="btn btn-outline-primary btn-sm" onclick="cdResolveProject('ebi')">校验 EBI 文件与大小</button><button type="button" class="btn btn-light btn-sm" onclick="document.getElementById('cdIds').focus()">编辑编号</button></div>`;
+        toast(`已查询并采纳 ${runs.length} 个 Run`);
+      } catch (e) {
+        result.innerHTML = `<span class="text-danger">${escapeHtml(e.message)}</span>`;
+        toast('项目查询失败：' + e.message, 'error');
+      } finally {
+        btn.disabled = false; btn.innerHTML = '<i class="fas fa-search"></i> 查询 Run 编号';
+      }
+    }
+
+    async function cdResolveProject(source) {
+      const ids = cdNormalizeInputs(true);
+      const project = document.getElementById('cdProjectId').value.trim().toUpperCase();
+      if (!ids.length || !project) return toast('请先查询 BioProject', 'error');
+      const type = source === 'ebi' ? 'bioproject_ebi_runs' : 'bioproject_runs';
+      try {
+        const res = await api('/api/cloud/resolve', { method:'POST', body:JSON.stringify({ type, ids, project }) });
+        cdApplyResolved({ ...res, resolvedType:type });
+        toast(`已校验 ${source === 'ebi' ? 'EBI FASTQ' : 'SRA'} 文件，共 ${cdResolvedFiles.length} 个`);
+      } catch (e) { toast('核验失败：' + e.message, 'error'); }
+    }
+
+    async function cdResolve() {
+      const type = document.getElementById('cdType').value;
+      const ids = cdNormalizeInputs(true);
+      if (!ids.length) return toast('请先输入编号或链接', 'error');
+      if (type === 'bioproject') return toast('请在项目查询结果下选择“校验 SRA”或“校验 EBI”', 'error');
+      const project = document.getElementById('cdProjectId').value.trim().toUpperCase();
+      try {
+        const res = await api('/api/cloud/resolve', { method:'POST', body:JSON.stringify({ type, ids, project }) });
+        cdApplyResolved({ ...res, resolvedType:type });
+        toast('核验完成，共 ' + cdResolvedFiles.length + ' 个文件');
+      } catch (e) { toast('核验失败：' + e.message, 'error'); }
+    }
+
+    async function cdStart() {
+      const token = getLiteToken();
+      if (!token) return toast('登录状态失效，请重新登录', 'error');
+      const selected = cdResolvedFiles.filter((_, i) => document.querySelector(`.cd-chk[data-i="${i}"]`)?.checked);
+      if (!selected.length) return toast('请至少勾选一个文件', 'error');
+      try {
+        const res = await api('/api/cloud/download/start', {
+          method: 'POST',
+          body: JSON.stringify({ type: cdResolvedType || document.getElementById('cdType').value, files: selected, concurrent: 3, token })
+        });
+        cdTaskId = res.taskId; cdAccessKey = res.accessKey || '';
+        document.getElementById('cdStartBtn').disabled = true;
+        toast('下载任务已创建：' + cdTaskId, 'success');
+        cdSwitchMainTab('transfers');
+        cdSetTransferFilter('active');
+        setTimeout(cdLoadTasks, 500);
+        cdSubscribeProgress();
+      } catch (e) { toast('启动下载失败：' + e.message, 'error'); }
+    }
+
+    function cdSwitchMainTab(tab, updateUrl = true) {
+      const valid = ['center', 'transfers', 'store', 'tutorial'];
+      if (!valid.includes(tab)) tab = 'center';
+      document.getElementById('cdCenterPanel').classList.toggle('hidden', tab !== 'center');
+      document.getElementById('cdTransfersPanel').classList.toggle('hidden', tab !== 'transfers');
+      document.getElementById('cdStorePanel').classList.toggle('hidden', tab !== 'store');
+      document.getElementById('cdTutorialPanel').classList.toggle('hidden', tab !== 'tutorial');
+      document.getElementById('cdTabCenter').classList.toggle('active', tab === 'center');
+      document.getElementById('cdTabTransfers').classList.toggle('active', tab === 'transfers');
+      document.getElementById('cdTabStore').classList.toggle('active', tab === 'store');
+      document.getElementById('cdTabTutorial').classList.toggle('active', tab === 'tutorial');
+      if (updateUrl) {
+        const u = new URL(location.href);
+        u.searchParams.set('tab', 'cloud');
+        u.searchParams.set('sub', tab);
+        history.replaceState(null, '', u.pathname + u.search);
+      }
+      if (tab === 'transfers') cdLoadTasks();
+      if (tab === 'store' && !cdStoreLoaded) cdLoadStorePlans();
+    }
+
+    const CD_FILE_STATUS_MAP = { pending:'排队中', queued:'等待下载', disk_queued:'等待磁盘空间', downloading:'下载中', downloaded:'下载完成·待上传', upload_queued:'等待上传', uploading:'上传中', uploaded:'已上传', completed:'已完成', failed:'失败', skipped:'跳过', cancelled:'已取消' };
+    function cdTaskBucket(task) {
+      if (task.status === 'completed') return 'completed';
+      if (['failed','billing_pending','cancelled'].includes(task.status)) return 'failed';
+      return 'active';
+    }
+    function cdSetTransferFilter(filter) {
+      cdTransferFilter = filter;
+      document.querySelectorAll('.cd-transfer-tab').forEach((el) => el.classList.toggle('active', el.dataset.filter === filter));
+      cdRenderHistory();
+    }
+    function cdEnsureActivePoll() {
+      const hasActive = cdTasks.some((t) => cdTaskBucket(t) === 'active');
+      if (hasActive && !cdActivePollTimer) {
+        cdActivePollTimer = setInterval(() => {
+          if (document.hidden) return;
+          if (!cdTasks.some((t) => cdTaskBucket(t) === 'active')) {
+            clearInterval(cdActivePollTimer); cdActivePollTimer = null; return;
+          }
+          cdLoadTasks();
+        }, 2000);
+      } else if (!hasActive && cdActivePollTimer) {
+        clearInterval(cdActivePollTimer); cdActivePollTimer = null;
+      }
+    }
+    function cdRenderHistory() {
+      const list = document.getElementById('cdHistoryList');
+      if (!list) return;
+      const tasks = cdTasks.filter((t) => cdTransferFilter === 'all' || cdTaskBucket(t) === cdTransferFilter);
+      if (!tasks.length) {
+        list.innerHTML = '<div class="card"><div class="card-body text-muted">当前分类暂无传输任务。</div></div>';
+        return;
+      }
+      list.innerHTML = tasks.map((task) => {
+        const done = (task.files || []).filter((f) => ['uploaded','completed'].includes(f.status)).length;
+        const failed = (task.files || []).filter((f) => f.status === 'failed').length;
+        const status = ({pending:'排队中',interrupted:'恢复中',running:'进行中',completed:'已完成',failed:'失败',billing_pending:'计费待确认',cancelled:'已取消'}[task.status] || task.status);
+        const files = (task.files || []).map((f) => {
+          const speed = f.bytesPerSecond > 0 ? fmtBytes(f.bytesPerSecond) + '/s' : (f.speed || '');
+          const fStatus = CD_FILE_STATUS_MAP[f.status] || f.status;
+          const retry = f.status === 'failed'
+            ? `<button type="button" class="btn btn-sm btn-outline-warning ml-2" onclick="event.stopPropagation();cdRetryFile('${escapeHtml(task.id)}',${Number(f.index)},'${escapeHtml(task.accessKey || '')}')"><i class="fas fa-redo"></i> 失败重试</button>`
+            : '';
+          return `<div class="d-flex justify-content-between align-items-center py-2" style="border-top:1px solid #f0f1f6;gap:10px;">
+            <div style="min-width:0;word-break:break-all;"><strong>${escapeHtml(f.name)}</strong><div class="text-muted" style="font-size:12px;">${escapeHtml(fStatus)}${speed ? ' · '+escapeHtml(speed) : ''}${f.error ? ' · '+escapeHtml(f.error) : ''}</div></div>
+            <div style="white-space:nowrap;font-size:12px;">${f.status === 'failed' ? fmtBytes(f.totalBytes || f.size || 0) : fmtBytes(f.receivedBytes || 0) + ' / ' + fmtBytes(f.totalBytes || f.size || 0)}${retry}</div>
+          </div>`;
+        }).join('');
+        const share = task.shareLink ? `<button type="button" class="btn btn-success btn-sm" onclick="event.stopPropagation();cdShowShare('${escapeHtml(task.id)}')">获取分享链接</button>` : '';
+        const cancelBtn = ['running','pending','interrupted','billing_pending'].includes(task.status)
+          ? `<button type="button" class="btn btn-sm btn-outline-danger mr-1" onclick="event.stopPropagation();cdCancelTask('${escapeHtml(task.id)}','${escapeHtml(task.accessKey || '')}')">取消任务</button>`
+          : '';
+        return `<div class="cd-history-task">
+          <div class="cd-history-head" onclick="cdOpenTask('${escapeHtml(task.id)}','${escapeHtml(task.accessKey || '')}')"><div><strong>${escapeHtml(task.taskName || task.projectName || task.id)}</strong><div class="text-muted" style="font-size:12px;">${new Date(task.createdAt).toLocaleString()} · ${(task.files || []).length} 个子任务 · 完成 ${done}${failed ? ' · 失败 '+failed : ''}</div></div><div><span class="badge badge-primary mr-2">${status}</span>${cancelBtn}${share}</div></div>
+          <div class="cd-history-files">${files}</div>
+        </div>`;
+      }).join('');
+    }
+    async function cdLoadTasks() {
+      const token = getLiteToken();
+      if (!token) return;
+      try {
+        const res = await api('/api/cloud/tasks/list', { method:'POST', timeoutMs:20000, body:JSON.stringify({ token }) });
+        cdTasks = Array.isArray(res.tasks) ? res.tasks.filter(t => t && t.id) : [];
+        cdRenderHistory();
+        cdEnsureActivePoll();
+      } catch (e) {
+        const list = document.getElementById('cdHistoryList');
+        if (list) list.innerHTML = '<div class="alert alert-danger">'+escapeHtml(e.message)+'</div>';
+      }
+    }
+    async function cdLoadLatestTask() {
+      await cdLoadTasks();
+      const task = cdTasks[0];
+      if (!task || cdTaskId) return;
+      cdTaskId = task.id; cdAccessKey = task.accessKey || '';
+      cdRenderTask(task);
+      if (['running','pending','interrupted'].includes(task.status)) cdSubscribeProgress();
+    }
+    function cdOpenTask(taskId, accessKey) {
+      cdTaskId = taskId; cdAccessKey = accessKey || '';
+      const task = cdTasks.find((t) => t.id === taskId);
+      if (task) cdRenderTask(task);
+      if (task && cdTaskBucket(task) === 'active') cdSubscribeProgress();
+    }
+    function cdRenderTask(task) {
+      document.getElementById('cdTaskCard').classList.remove('hidden');
+      const taskStatusMap = { pending:'排队中', interrupted:'恢复中', running:'进行中', billing_pending:'等待计费确认', completed:'已完成', failed:'失败', cancelled:'已取消' };
+      document.getElementById('cdTaskInfo').textContent = '任务 ' + task.id + ' · 状态 ' + (taskStatusMap[task.status] || task.status);
+      const fail = (task.files || []).filter(f => f.status === 'failed').length;
+      document.getElementById('cdTaskList').innerHTML = (task.files || []).map(f => {
+        const statusText = CD_FILE_STATUS_MAP[f.status] || f.status;
+        const pct = f.percentage || 0;
+        const barColor = f.status === 'failed' ? '#fc544b' : (['uploaded','completed'].includes(f.status) ? '#47c363' : (f.status === 'uploading' ? '#f59e0b' : '#6777ef'));
+        const remoteInfo = f.status === 'uploaded' && f.remotePath ? `<span style="color:#10b981;"> · ${escapeHtml(f.remotePath)}</span>` : '';
+        return `<div class="mb-3">
+          <div style="display:flex;justify-content:space-between;font-size:13px;">
+            <span style="word-break:break-all;flex:1;margin-right:8px;">${escapeHtml(f.name)}</span>
+            <span style="flex-shrink:0;color:#98a6ad;">${fmtBytes(f.receivedBytes||0)} / ${fmtBytes(f.totalBytes||f.size||0)}${f.status==='failed' ? ` <button type="button" class="btn btn-sm btn-outline-warning ml-2 py-0 px-2" onclick="cdRetryFile('${escapeHtml(task.id)}',${Number(f.index)},'${escapeHtml(task.accessKey||'')}')">重试</button>` : ''}</span>
+          </div>
+          <div style="font-size:12px;color:#98a6ad;margin:2px 0 4px;">${statusText}${f.bytesPerSecond > 0 ? ' · ' + fmtBytes(f.bytesPerSecond) + '/s' : (f.speed ? ' · ' + escapeHtml(f.speed) : '')}${remoteInfo}${f.error ? ' · <span style="color:#fc544b;">' + escapeHtml(f.error) + '</span>' : ''}</div>
+          <div class="progress" style="height:6px;"><div class="progress-bar" style="width:${pct}%;background:${barColor};"></div></div>
+        </div>`;
+      }).join('');
+      const actions = document.getElementById('cdTaskActions');
+      const avg = task.averageDownloadSpeed ? `平均下载速度：${fmtBytes(task.averageDownloadSpeed)}/s` : '';
+      const cancelBtn = ['running','pending','interrupted','billing_pending'].includes(task.status)
+        ? `<button type="button" class="btn btn-sm btn-danger mr-2" onclick="cdCancelTask('${escapeHtml(task.id)}','${escapeHtml(task.accessKey||'')}')">取消任务</button>` : '';
+      const share = task.shareLink ? `<button type="button" class="btn btn-sm btn-success mr-2" onclick="cdShowShare('${escapeHtml(task.id)}')">获取分享链接</button>` : '';
+      const retry = fail > 0 ? `<button type="button" class="btn btn-sm btn-warning mr-2" onclick="cdRetryAllFailed('${escapeHtml(task.id)}','${escapeHtml(task.accessKey||'')}')"><i class="fas fa-redo"></i> 失败重试</button>` : '';
+      actions.innerHTML = `${cancelBtn}${share}${retry}${avg ? '<span class="ml-2 text-muted">'+avg+'</span>' : ''}${task.shareError ? '<span class="ml-2 text-danger">'+escapeHtml(task.shareError)+'</span>' : ''}`;
+      actions.classList.toggle('hidden', !actions.innerHTML);
+      if (task.status === 'completed' || task.status === 'failed' || task.status === 'cancelled') {
+        document.getElementById('cdStartBtn').disabled = false;
+      }
+    }
+    function cdSubscribeProgress() {
+      if (!cdTaskId) return;
+      if (cdEventSource) cdEventSource.close();
+      cdEventSource = new EventSource('/api/cloud/task/' + cdTaskId + '/events/' + encodeURIComponent(cdAccessKey));
+      cdEventSource.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'snapshot' || msg.type === 'task') {
+            cdRenderTask(msg.task);
+            const pos = cdTasks.findIndex((t) => t.id === msg.task.id);
+            if (pos >= 0) cdTasks[pos] = msg.task; else cdTasks.unshift(msg.task);
+            cdRenderHistory();
+          }
+        } catch (e) {}
+      };
+      cdEventSource.onerror = () => {
+        setTimeout(() => {
+          fetch('/api/cloud/task/' + cdTaskId + '/access/' + encodeURIComponent(cdAccessKey)).then(r => r.json()).then(r => {
+            if (r.task) cdRenderTask(r.task);
+            if (r.task && ['completed','failed','cancelled'].includes(r.task.status)) {
+              cdEventSource.close();
+              document.getElementById('cdStartBtn').disabled = false;
+            }
+          }).catch(() => {});
+        }, 1500);
+      };
+    }
+    async function cdRetryFile(taskId, index, accessKey) {
+      try {
+        await api(`/api/cloud/task/${taskId}/file/${index}/retry`, { method:'POST', body:JSON.stringify({ token:getLiteToken(), key:accessKey }) });
+        toast('子任务已重新加入队列', 'success');
+        cdOpenTask(taskId, accessKey);
+        setTimeout(cdLoadTasks, 600);
+      } catch (e) { toast(e.message, 'error'); }
+    }
+    async function cdRetryAllFailed(taskId, accessKey) {
+      const task = cdTasks.find((t) => t.id === taskId);
+      const failedFiles = (task?.files || []).filter((f) => f.status === 'failed');
+      try {
+        for (const f of failedFiles) {
+          await api(`/api/cloud/task/${taskId}/file/${f.index}/retry`, { method:'POST', body:JSON.stringify({ token:getLiteToken(), key:accessKey }) });
+        }
+        toast(`已重新提交 ${failedFiles.length} 个失败子任务`, 'success');
+        cdOpenTask(taskId, accessKey);
+        setTimeout(cdLoadTasks, 600);
+      } catch (e) { toast(e.message, 'error'); }
+    }
+    async function cdCancelTask(taskId, accessKey) {
+      if (!confirm('取消任务将停止未完成下载，并按实际已下载字节数（2×）结算消耗流量、退还剩余冻结额度，确认取消？')) return;
+      try {
+        await api(`/api/cloud/task/${taskId}/cancel`, { method:'POST', body:JSON.stringify({ token:getLiteToken(), key:accessKey }) });
+        toast('任务已取消，已按实际下载量结算流量', 'success');
+        if (cdEventSource) { try { cdEventSource.close(); } catch (e) {} cdEventSource = null; }
+        await cdLoadTasks();
+        if (typeof refreshSharedAccountInfo === 'function') refreshSharedAccountInfo();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+    function cdShowShare(taskId) {
+      const task = cdTasks.find(t => t.id === taskId);
+      try {
+        const url = new URL(task && task.shareLink);
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
+        document.getElementById('cdShareUrl').value = url.href;
+        document.getElementById('cdShareOpen').href = url.href;
+        const dialog = document.getElementById('cdShareDialog');
+        dialog.dataset.taskId = taskId;
+        const feedback = document.getElementById('cdShareFeedback');
+        if (feedback) feedback.textContent = '';
+        if (!dialog.open) dialog.showModal();
+      } catch (_) { toast('分享链接无效，请重新获取', 'error'); }
+    }
+    async function copyShareUrl() {
+      const val = document.getElementById('cdShareUrl').value;
+      const feedback = document.getElementById('cdShareFeedback');
+      try {
+        await navigator.clipboard.writeText(val);
+        if (feedback) feedback.textContent = '分享链接已复制';
+        toast('分享链接已复制', 'success');
+      } catch {
+        if (feedback) feedback.textContent = '请手动全选复制上方链接';
+      }
+    }
+
+    // ===== 并列流量商店（云下载 & Pro 通用，走 Pro 同源 /api/pay/packages） =====
+    async function cdLoadStorePlans() {
+      try {
+        const res = await api('/api/pay/packages');
+        const pkgs = res.packages || [];
+        cdStoreLoaded = true;
+        const limited = pkgs.filter(p => !p.permanent);
+        const perm = pkgs.filter(p => p.permanent);
+        const renderCard = (p, isPerm) => `
+          <div class="col-lg-4 col-md-6 col-sm-12">
+            <div class="shop-card ${isPerm ? 'perm' : ''}">
+              <div class="shop-header" ${isPerm ? '' : 'style="background:linear-gradient(135deg,#6777ef,#3b82f6);"'}>${escapeHtml(p.name)}</div>
+              <div class="shop-body">
+                <div class="shop-price">¥${Number(p.price).toFixed(2)}<small>${isPerm ? ' 一次性' : ' / ' + p.days + '天'}</small></div>
+                <div class="shop-desc">${fmtBytes(p.trafficBytes)} · ${isPerm ? '永不过期 · 全端账号通用' : '设备上限 ' + (p.maxDevices || 2) + ' 台 · 云下载通用'}</div>
+                <div class="shop-qty">
+                  <span>购买数量</span>
+                  <input type="number" id="cd-qty-${escapeHtml(p.id)}" value="1" min="1" max="99" style="width:64px;border:1px solid #dee2e6;border-radius:6px;padding:4px 6px;text-align:center;font-weight:600;color:#34395e;">
+                </div>
+              </div>
+              <div class="shop-actions">
+                <button type="button" class="btn btn-outline-primary btn-sm" style="flex:1" onclick="cdBuyPlan('${escapeHtml(p.id)}','balance')">余额支付</button>
+                <button type="button" class="btn ${isPerm ? 'btn-success' : 'btn-primary'} btn-sm" style="flex:1" onclick="cdBuyPlan('${escapeHtml(p.id)}','alipay')">支付宝</button>
+              </div>
+            </div>
+          </div>`;
+        document.getElementById('cdLimitedPlans').innerHTML = limited.map(p => renderCard(p, false)).join('') || '<div class="col-12 text-muted">暂无周期套餐</div>';
+        document.getElementById('cdPermPlans').innerHTML = perm.map(p => renderCard(p, true)).join('') || '<div class="col-12 text-muted">暂无永久流量包</div>';
+      } catch (e) {
+        document.getElementById('cdLimitedPlans').innerHTML = '<div class="col-12 text-danger">套餐加载失败：' + escapeHtml(e.message) + '</div>';
+      }
+    }
+    async function cdBuyPlan(packageId, payType) {
+      const token = getLiteToken();
+      if (!token) return toast('请先登录账号', 'error');
+      const qtyEl = document.getElementById('cd-qty-' + packageId);
+      const quantity = qtyEl ? (parseInt(qtyEl.value, 10) || 1) : 1;
+      try {
+        const res = await api('/api/pay/create', {
+          method: 'POST',
+          body: JSON.stringify({ token, packageId, payType, quantity })
+        });
+        if (res.isBalancePay) {
+          toast('购买成功！流量已入账，全端账号通用', 'success');
+          if (typeof refreshSharedAccountInfo === 'function') refreshSharedAccountInfo();
+        } else if (res.checkoutUrl) {
+          const prevQuota = document.getElementById('cloudQuotaText')?.textContent || '';
+          window.open(res.checkoutUrl, '_blank', 'noopener,noreferrer');
+          toast('请在新窗口完成支付，到账后自动刷新');
+          if (res.orderId && typeof refreshSharedAccountInfo === 'function') {
+            for (let i = 0; i < 24; i++) {
+              await new Promise(r => setTimeout(r, 5000));
+              if (document.hidden) continue;
+              await refreshSharedAccountInfo();
+              const nextQuota = document.getElementById('cloudQuotaText')?.textContent || '';
+              if (nextQuota && nextQuota !== prevQuota) { toast('流量已到账！', 'success'); break; }
+            }
+          }
+        } else {
+          toast('下单返回异常', 'error');
+        }
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    // ===== 设置页逻辑（邮箱绑定 / CLI Token 管理 / 修改密码） =====
+    async function liteLoadSettings() {
+      const token = getLiteToken();
+      if (!token) return;
+      const tokenEl = document.getElementById('settingsCliTokenText');
+      if (tokenEl) tokenEl.textContent = token;
+      const uEl = document.getElementById('settingsUsername');
+      const uidEl = document.getElementById('settingsUid');
+      if (uEl) uEl.textContent = identity?.username || '—';
+      if (uidEl) uidEl.textContent = identity?.accountId || document.getElementById('sharedUid')?.textContent || '—';
+      try {
+        const info = await api('/api/user/info?token=' + encodeURIComponent(token));
+        if (uEl) uEl.textContent = info.username || identity?.username || '—';
+        if (uidEl) uidEl.textContent = info.uid || identity?.accountId || '—';
+        const bound = info.email || '';
+        const bEl = document.getElementById('settingsBoundEmail');
+        if (bEl) bEl.textContent = bound || '未绑定（建议绑定邮箱用于找回密码）';
+        const rEmail = document.getElementById('settingsResetEmail');
+        if (rEmail && bound && !rEmail.value) rEmail.value = bound;
+      } catch (e) {
+        const bEl = document.getElementById('settingsBoundEmail');
+        if (bEl) bEl.textContent = '查询失败：' + e.message;
+      }
+    }
+    async function settingsSendBindCode() {
+      const token = getLiteToken();
+      const email = document.getElementById('settingsEmailInput')?.value.trim();
+      const st = document.getElementById('settingsBindState');
+      if (!token) return toast('请先登录账号', 'error');
+      if (!email) return toast('请输入邮箱地址', 'error');
+      const btn = document.getElementById('settingsSendBindBtn');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api('/api/user/email/request-code', { method: 'POST', body: JSON.stringify({ token, email }) });
+        if (st) st.textContent = res.message || '验证码已发送，请检查收件箱';
+        toast('验证码已发送', 'success');
+      } catch (e) {
+        if (st) st.textContent = e.message;
+        toast(e.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+    async function settingsConfirmBindEmail() {
+      const token = getLiteToken();
+      const email = document.getElementById('settingsEmailInput')?.value.trim();
+      const code = document.getElementById('settingsEmailCode')?.value.trim();
+      const st = document.getElementById('settingsBindState');
+      if (!token) return toast('请先登录账号', 'error');
+      if (!email || !code) return toast('请填写邮箱和验证码', 'error');
+      try {
+        const res = await api('/api/user/email/confirm', { method: 'POST', body: JSON.stringify({ token, email, code }) });
+        if (st) st.textContent = res.message || '邮箱绑定成功！';
+        toast('邮箱绑定成功', 'success');
+        document.getElementById('settingsEmailCode').value = '';
+        liteLoadSettings();
+      } catch (e) {
+        if (st) st.textContent = e.message;
+        toast(e.message, 'error');
+      }
+    }
+    async function settingsCopyToken() {
+      const token = getLiteToken();
+      if (!token) return toast('当前无有效 Token', 'error');
+      try { await navigator.clipboard.writeText(token); toast('Token 已复制', 'success'); } catch { toast('复制失败，请手动选中复制', 'error'); }
+    }
+    async function settingsCopyCliCmd() {
+      const token = getLiteToken();
+      if (!token) return toast('当前无有效 Token', 'error');
+      try { await navigator.clipboard.writeText(`biodl auth ${token}`); toast('已复制 biodl 登录命令', 'success'); } catch { toast('复制失败，请手动复制', 'error'); }
+    }
+    async function settingsResetToken() {
+      const token = getLiteToken();
+      if (!token) return toast('请先登录账号', 'error');
+      if (!confirm('确认重置 Token？重置后旧 Token 立即失效，已登录的客户端需重新登录。')) return;
+      try {
+        const res = await api('/api/user/token/reset', { method: 'POST', body: JSON.stringify({ token }) });
+        if (res.token && typeof identity === 'object' && identity) {
+          identity.token = res.token;
+          try { sessionStorage.setItem('biodl-lite-web-session-v1', JSON.stringify(identity)); } catch {}
+          document.getElementById('settingsCliTokenText').textContent = res.token;
+          if (typeof refreshSharedAccountInfo === 'function') refreshSharedAccountInfo();
+        }
+        toast('Token 已重置并自动切换为新会话', 'success');
+      } catch (e) { toast('重置失败：' + e.message, 'error'); }
+    }
+    async function settingsSendPwdCode() {
+      const email = document.getElementById('settingsResetEmail')?.value.trim();
+      const st = document.getElementById('settingsPwdState');
+      if (!email) return toast('请填写账号已绑定邮箱', 'error');
+      const btn = document.getElementById('settingsPwdCodeBtn');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api('/api/auth/password-reset/request', { method: 'POST', body: JSON.stringify({ email }) });
+        if (st) st.textContent = res.message || '重置验证码已发送至邮箱';
+        toast('重置验证码已发送', 'success');
+      } catch (e) {
+        if (st) st.textContent = e.message;
+        toast(e.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+    async function settingsConfirmPwdReset() {
+      const email = document.getElementById('settingsResetEmail')?.value.trim();
+      const code = document.getElementById('settingsPwdCode')?.value.trim();
+      const newPassword = document.getElementById('settingsPwdNew')?.value || '';
+      const st = document.getElementById('settingsPwdState');
+      if (!email || !code || newPassword.length < 8) return toast('请填写邮箱、验证码及至少 8 位新密码', 'error');
+      try {
+        const res = await api('/api/auth/password-reset/confirm', { method: 'POST', body: JSON.stringify({ email, code, newPassword }) });
+        if (st) st.textContent = res.message || '密码修改成功，下次请使用新密码登录。';
+        toast('密码修改成功', 'success');
+        document.getElementById('settingsPwdCode').value = '';
+        document.getElementById('settingsPwdNew').value = '';
+      } catch (e) {
+        if (st) st.textContent = e.message;
+        toast(e.message, 'error');
+      }
+    }
+
+    (() => {
+      const nameEl = document.getElementById('accountName');
+      const navNameEl = document.getElementById('navLiteUser');
+      const balEl = document.getElementById('sharedBalance');
+      const balMirror = document.getElementById('walletBalanceMirror');
+      if (window.innerWidth < 1024) document.body.classList.add('sidebar-gone');
+      if (nameEl && navNameEl) {
+        const syncName = () => { navNameEl.textContent = 'Hi, ' + (nameEl.textContent || '—'); };
+        new MutationObserver(syncName).observe(nameEl, { childList: true, characterData: true, subtree: true });
+      }
+      if (balEl && balMirror) {
+        const syncBal = () => { balMirror.textContent = balEl.textContent || '¥0.00'; };
+        new MutationObserver(syncBal).observe(balEl, { childList: true, characterData: true, subtree: true });
+      }
+      window.addEventListener('lite-account-changed', () => {
+        if (getLiteToken()) {
+          const sp = new URLSearchParams(location.search);
+          const tabParam = sp.get('tab');
+          const subParam = sp.get('sub');
+          if (tabParam && LITE_VIEW_TITLES[tabParam]) liteSwitchView(tabParam, false);
+          if (tabParam === 'cloud' && subParam) cdSwitchMainTab(subParam, false);
+        }
+      });
+      const sp = new URLSearchParams(location.search);
+      const tabParam = sp.get('tab');
+      const subParam = sp.get('sub');
+      if (tabParam && LITE_VIEW_TITLES[tabParam]) liteSwitchView(tabParam, false);
+      if (tabParam === 'cloud' && subParam) cdSwitchMainTab(subParam, false);
+    })();
+  </script>
+  <script src="/downloads/lite/lite-account.js?v=member-guard-1"></script>
+  <script src="/downloads/lite/lite-purchase.js?v=member-guard-1"></script>
+  <script src="/downloads/lite/lite-pioneer.js?v=1"></script>
+  <script src="/downloads/lite/pioneer-view.js?v=1"></script>
+</body>
+</html>

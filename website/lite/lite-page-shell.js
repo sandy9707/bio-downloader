@@ -26,7 +26,7 @@
     matchMedia('(min-width: 701px)').addEventListener('change', close);
   }
   const footer = document.querySelector('[data-site-footer]');
-  if (footer) footer.innerHTML = `<footer class="bd-footer"><div class="bd-footer__inner"><p>© 2026 BioDownloader Lite · 生信数据下载工具</p><nav aria-label="页脚导航"><a href="/downloads/lite/download.html">下载与教程</a><a href="/downloads/lite/updates.html">更新日志</a><a href="/downloads/lite/user.html">用户中心</a><a href="https://biodown-pro.ye.aimeals.cn/" rel="noopener">友情链接 · BioDownloader Pro</a></nav></div></footer>`;
+  if (footer) footer.innerHTML = `<footer class="bd-footer"><div class="bd-footer__inner"><p>© 2026 BioDownloader Lite · 生信数据下载工具</p><nav aria-label="页脚导航"><a href="/downloads/lite/download.html">下载与教程</a><a href="/downloads/lite/updates.html">更新日志</a><a href="/downloads/lite/user.html">用户中心</a><a href="/downloads/lite/user.html?tab=cloud">云下载工作台</a></nav></div></footer>`;
 
   document.querySelectorAll('.bd-download pre').forEach((pre, index) => {
     const actions = document.createElement('div');
