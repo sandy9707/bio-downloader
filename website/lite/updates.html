@@ -137,7 +137,8 @@
       <p>Lite 客户端的版本、发布日期与安装包变更。</p>
     </header>
 
-    <p><a href="/download">下载 0.2.3 正式版</a> · 已安装 0.2.2 或 0.2.3-preview.1 的桌面用户可在「设置 → 检查更新」升级。<a href="/downloads/lite/preview.html">历史预览版</a></p>
+    <p id="lite-latest-release"><a href="/downloads/lite/download.html">下载最新版 BioDownloader Lite（0.2.5 桌面版）</a> · 已安装 0.2.0–0.2.4 的桌面用户可在「设置 → 检查更新」直接升级。</p>
+    <p><a href="/downloads/lite/releases/0.2.5/SHA256SUMS.txt">0.2.5 校验表</a> · 历史版本请前往 <a href="https://github.com/sandy9707/bio-downloader/releases" target="_blank" rel="noopener">GitHub Releases</a> 获取。</p>
     <div class="timeline" id="changelogTimeline">
       <p id="changelogLoading" style="color:var(--ink-2);">正在加载更新日志…</p>
     </div>
@@ -153,72 +154,47 @@
         });
       }
       function renderCard(item, isLatest) {
-        var notes = (item.notes || []).map(function (n) {
+        var list = item.notes || item.highlights || [];
+        var notes = list.map(function (n) {
           var cls = 'feature', text = n;
           if (typeof n === 'string' && n.indexOf('fix:') === 0) { cls = 'fix'; text = n.slice(4); }
           return '<li class="' + cls + '">' + esc(text) + '</li>';
         }).join('');
+        var isPreview = /-/.test(String(item.version || ''));
+        var badge = isPreview
+          ? '<span class="version-badge">预览版</span>'
+          : (isLatest ? '<span class="version-badge latest">最新正式版</span>' : '<span class="version-badge">正式版</span>');
         return '<div class="version-card' + (isLatest ? ' is-latest' : '') + '">' +
           '<div class="version-header">' +
           '<span class="version-tag">v' + esc(item.version) + '</span>' +
           (item.date ? '<span class="version-date">' + esc(item.date) + '</span>' : '') +
-          (/-/.test(item.version) ? '<span class="version-badge">预览版</span>' : (isLatest ? '<span class="version-badge latest">最新正式版</span>' : '<span class="version-badge">正式版</span>')) +
+          badge +
           '</div>' +
           '<ul class="version-notes">' + (notes || '<li class="feature">常规维护与稳定性改进。</li>') + '</ul>' +
           '</div>';
       }
-      const release = {version: '0.1.0-beta', date: '2026-11-18', notes: [
-        'Windows x64 使用 NSIS 安装程序，Apple 芯片 Mac 使用 DMG，Linux amd64 使用 DEB 安装 CLI 与本机 Web 服务。',
-        '保留下载中心、来源选择、任务队列、暂停续传与本地校验。',
-        'fix:Windows r2 与 macOS r3 修复首批安装包缺少运行依赖的问题。'
-      ]};
-      const current = {version: '0.1.0-r4', date: '2026-11-18', notes: [
-        '三平台安装包可从下载中心获取，提供官网直链、百度网盘和 SHA-256 校验清单。',
-        'Linux 用户可将 DEB 解包到自己的主目录，通过浏览器管理任务。'
-      ]};
-      const r5 = {version: '0.1.0-r5', date: '2026-11-18', notes: [
-        'BioProject 比较表按 Run 展示来源核验状态。窄屏横向滚动时，Run 编号固定在首列。'
-      ]};
-      const latest = {version: '0.1.1', date: '2026-11-18', notes: [
-        '未登录时可从下载任务进入登录，完成后回到原任务继续下载。',
-        '在下载中心查询 BioProject 后，可对照各来源的 Run 文件，将核验成功的文件加入队列。',
-        '从侧栏打开「商店」查看会员选项，或进入「我的」查看账号与会员有效期。'
-      ]};
-      const newest = {version: '0.1.2', date: '2026-11-19', notes: [
-        '下载队列默认同时传输 5 个文件。'
-      ]};
-      const purchase = {version: '0.1.3', date: '2026-11-19', notes: [
-        '可在客户端商店购买 Lite 会员。'
-      ]};
-      const desktop = {version: '0.2.0', date: '2026-11-19', notes: [
-        'Windows x64 和 Apple 芯片 Mac 的桌面客户端迁移至 Tauri。Linux amd64 继续使用原生 CLI 和本机 Web。',
-        '使用旧版 Electron 客户端时，请先退出旧版并手动安装 0.2.0 一次。此后可从设置检查更新。',
-        'Windows 首次安装若提示需要 WebView2，请联网完成运行时安装。'
-      ]};
-      const pioneerRelease = {version: '0.2.1', date: '2026-11-20', notes: ['客户端增加先锋会员信息展示。']};
-      const release022 = {version: '0.2.2', date: '2026-11-20', notes: [
-        '查询 BioProject 后立即显示 Run 表，并同时实测 CNCB、AWS SRA 和 EBI。优先校验可用的 CNCB 整列，其余来源按响应时间推荐。',
-        '项目表和文件队列每页 8 行，可跨页全选、取消全选或反选。按所选 Run 加入队列，取消勾选会保留文件。',
-        'SRA 和 FASTQ 可分别选来源。FASTQ 支持优先使用已核实的 CNCB 文件，缺少完整配对时可自动回退到 ENA。',
-        '桌面「会员商店」支持微信、支付宝扫码。前 200 位购买永久会员享 ¥39.80 和先锋 VIP，满额后 ¥99。「我的」支持查看会员有效期和兑换 Lite 会员券。',
-        '进入扩展插件页即可看到以 Aria2c 开头的插件列表，随后更新本机状态和线上版本。取消旧稳定下载模式的全局单连接限制。'
-      ]};
-      const preview023 = {version: '0.2.3-preview.1', date: '2026-11-20', notes: [
-        '首次打开下载中心会显示三步指引，演示查询 BioProject、按来源校验和入队、粘贴 SRA 编号。可随时跳过或重看。',
-        'BioProject 同时查询多个数据源，取得首份完整 Run 表即显示。符合完整性条件的 CNCB FASTQ 默认启用分段恢复。',
-        '桌面网络基准可以随时停止并查看结果。CNCB、SRA、EBI 可同时或分别测多连接速度。',
-        '永久会员四档套餐均显示「不可重复购买」。商店并列显示首月优惠及原价，在「我的」可查看有效期和兑换券。',
-        'macOS Dock 图标使用透明外沿。桌面用户可在设置中选择是否接收后续预览。'
-      ]};
-      const release023 = {version: '0.2.3', date: '2026-11-21', notes: [
-        'Windows 和 macOS 可在「设置 → 检查更新」从 0.2.2 或 0.2.3-preview.1 升级。默认接收正式版，开启高级模式可接收后续预览。',
-        '查询 HRA 公开项目可按文件选择 HTTPS 或 FTP，并核对文件名与 MD5。受控项目显示官方申请入口。查询 SRP 时只列出该研究的 Run。',
-        '原生 GSA 编号可经所属 CRA 找到对应 CRR。Linux x86-64 安装 QTrans 引擎后，可对已核实的公开对象自动选源。手动选择的协议或引擎优先。',
-        '正式版包含三步下载指引、可停止的网络测速，以及符合完整性条件的 CNCB FASTQ 分段恢复。',
-        'HRA 查询如遇上游限流或验证，页面可能保留先前取得的部分链接。请稍后重查，再核对完整清单。'
-      ]};
-      document.getElementById('changelogTimeline').innerHTML = [release023, preview023, release022, pioneerRelease, desktop, purchase, newest, latest, r5, current, release]
-        .map(function (entry) { return renderCard(entry, entry === release023); }).join('');
+      fetch('/downloads/lite/changelog.json', { cache: 'no-store' })
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
+        .then(function (items) {
+          var list = Array.isArray(items) ? items : (items && Array.isArray(items.items) ? items.items : []);
+          var box = document.getElementById('changelogTimeline');
+          if (!list.length) {
+            box.innerHTML = '<p style="color:var(--ink-2);">暂无更新日志。</p>';
+            return;
+          }
+          var latestStableIdx = list.findIndex(function (it) { return it && it.version && !/-/.test(it.version); });
+          if (latestStableIdx < 0) latestStableIdx = 0;
+          box.innerHTML = list.map(function (entry, idx) {
+            return renderCard(entry, idx === latestStableIdx);
+          }).join('');
+        })
+        .catch(function () {
+          document.getElementById('changelogTimeline').innerHTML =
+            '<p style="color:var(--ink-2);">更新日志加载失败，请稍后刷新重试。</p>';
+        });
     })();
   </script>
   

@@ -15,10 +15,13 @@
   const messages = {checking:'正在核对购买资格…', permanent:'已是永久会员，所有套餐均不可重复购买。', unavailable:'暂时无法确认购买资格，请点击上方的「刷新权益」。'};
   function hidePayment() { pay.hidden = true; pay.removeAttribute('href'); }
   function controls() {
+    const isPerm = eligibility === 'permanent';
     const permitted = eligibility === 'eligible';
     const locked = busy || !!order || !permitted;
+    if (field('purchasePromo')) field('purchasePromo').hidden = isPerm;
+    if (field('purchaseForm')) field('purchaseForm').hidden = isPerm;
     for (const option of plan.options) option.disabled = !permitted || !prices.has(option.value);
-    submit.textContent = eligibility === 'permanent' ? '不可重复购买' : '生成订单';
+    submit.textContent = isPerm ? '不可重复购买' : '生成订单';
     submit.disabled = locked || !prices.has(plan.value) || !channel.value;
     plan.disabled = channel.disabled = locked;
     if (membershipNotice) {
@@ -26,9 +29,9 @@
       membershipNotice.hidden = !membershipNotice.textContent;
     }
     if (!permitted) hidePayment();
-    check.hidden = !order;
+    check.hidden = isPerm || !order;
     check.disabled = checking;
-    field('purchaseBack').hidden = !order;
+    field('purchaseBack').hidden = isPerm || !order;
     field('purchaseBack').disabled = checking || busy;
   }
   async function refreshEligibility(owner, epoch, beforePurchase = false) {

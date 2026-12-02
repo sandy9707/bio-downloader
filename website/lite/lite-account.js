@@ -47,10 +47,42 @@ function refreshEntitlement(beforePurchase = false) {
   entitlementFlight = flight;
   return flight.promise;
 }
+function formatBytesGB(bytes) {
+  const n = Number(bytes) || 0;
+  if (n <= 0) return '0.00 GB';
+  return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+}
+
+async function refreshSharedAccountInfo() {
+  const owner = identity;
+  if (!owner?.token) return;
+  try {
+    const info = await request('/api/user/info?token=' + encodeURIComponent(owner.token));
+    if (identity !== owner) return;
+    const limit = Number(info.trafficLimit) || 0;
+    const used = Number(info.trafficConsumed) || 0;
+    const remain = Math.max(0, limit - used);
+    if (field('sharedUid')) field('sharedUid').textContent = info.uid || owner.accountId || '—';
+    if (field('sharedBalance')) field('sharedBalance').textContent = '¥' + (Number(info.balance) || 0).toFixed(2);
+    if (field('sharedTrafficRemain')) field('sharedTrafficRemain').textContent = formatBytesGB(remain);
+    if (field('sharedTrafficUsed')) field('sharedTrafficUsed').textContent = formatBytesGB(used);
+    if (field('cloudQuotaText')) field('cloudQuotaText').textContent = `${formatBytesGB(remain / 2)}（按 2× 计费，当前剩余流量 ${formatBytesGB(remain)}）`;
+    const code = info.inviteCode || '';
+    if (field('sharedInviteCode')) field('sharedInviteCode').textContent = code || '—';
+    if (field('sharedInviteLink')) field('sharedInviteLink').textContent = code ? `https://biodown.ye.aimeals.cn/downloads/lite/user.html?invite=${encodeURIComponent(code)}` : '—';
+  } catch {
+    // keep existing display on transient error
+  }
+}
+
 function display() {
   field('authView').hidden = !!identity;
   field('appView').hidden = !identity;
-  if (identity) { field('accountName').textContent = identity.username; refreshEntitlement(); }
+  if (identity) {
+    field('accountName').textContent = identity.username;
+    refreshEntitlement();
+    refreshSharedAccountInfo();
+  }
   window.dispatchEvent(new Event('lite-account-changed'));
 }
 async function authenticate(register) {
@@ -76,7 +108,53 @@ async function authenticate(register) {
 function doLogin() { return authenticate(false); }
 function doRegister() { return authenticate(true); }
 field('logoutButton').onclick = () => { sessionStorage.removeItem(storageKey); identity = null; field('accountName').textContent = ''; field('entitlement').textContent = ''; display(); };
-field('refreshButton').onclick = refreshEntitlement;
+field('refreshButton').onclick = () => { refreshEntitlement(); refreshSharedAccountInfo(); };
+
+let selectedRechargeAmt = 10;
+document.getElementById('rechargeOptions')?.addEventListener('click', e => {
+  const opt = e.target.closest('.recharge-opt');
+  if (!opt) return;
+  for (const el of document.querySelectorAll('#rechargeOptions .recharge-opt')) el.classList.remove('selected');
+  opt.classList.add('selected');
+  selectedRechargeAmt = Number(opt.dataset.amt) || 10;
+});
+
+field('rechargeBtn') && (field('rechargeBtn').onclick = async () => {
+  if (!identity?.token) return;
+  const st = field('rechargeState');
+  st.textContent = '正在生成充值订单…';
+  try {
+    const payType = field('rechargeChannel')?.value || 'alipay';
+    const data = await request('/api/balance/recharge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: identity.token, amount: selectedRechargeAmt, payType })
+    });
+    if (data.checkoutUrl) {
+      st.innerHTML = `订单已生成（${data.orderId}），<a href="${data.checkoutUrl}" target="_blank" rel="noopener noreferrer">点击前往支付</a>`;
+      window.open(data.checkoutUrl, '_blank', 'noopener,noreferrer');
+    } else {
+      st.textContent = '订单生成成功，请刷新余额。';
+    }
+  } catch (err) {
+    st.textContent = '充值下单失败：' + (err.message || '请稍后重试');
+  }
+});
+
+field('copyInviteBtn') && (field('copyInviteBtn').onclick = async () => {
+  const link = field('sharedInviteLink')?.textContent || '';
+  if (!link || link === '—') return;
+  try {
+    await navigator.clipboard.writeText(link);
+    field('copyInviteBtn').textContent = '已复制';
+    setTimeout(() => { if (field('copyInviteBtn')) field('copyInviteBtn').textContent = '复制邀请链接'; }, 1500);
+  } catch {}
+});
+
+try {
+  const inv = new URLSearchParams(location.search).get('invite');
+  if (inv && field('regInvite')) field('regInvite').value = inv;
+} catch {}
 for (const id of ['loginPassword','regPassword']) field(id).onkeydown = event => { if (event.key === 'Enter') authenticate(id === 'regPassword'); };
 try { identity = JSON.parse(sessionStorage.getItem(storageKey)); if (!identity?.token || !identity?.username) identity = null; } catch { identity = null; }
 display();
