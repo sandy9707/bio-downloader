@@ -26,7 +26,50 @@ function createProductionRequest(transport) {
       const orderPath = url.startsWith(IDENTITY_BASE_URL + '/') ? url.slice(IDENTITY_BASE_URL.length) : '';
       const order = /^\/api\/lite\/checkout\/[A-Za-z0-9_-]{1,96}$/.test(orderPath) && input.method === 'GET';
       const close = /^\/api\/lite\/checkout\/[A-Za-z0-9_-]{1,96}\/close$/.test(orderPath) && input.method === 'POST';
-      if (!(login || entitlement || pioneer || redeem || plans || create || order || close)) throw failure();
+      const userInfo = input?.cloud === true && input.method === 'GET' && /^\/api\/user\/info\?token=[A-Za-z0-9%._~+-]{1,512}$/.test(orderPath);
+      const cloudProjectRuns = input?.cloud === true && input.method === 'POST' && orderPath === '/api/cloud/project/runs';
+      const cloudResolve = input?.cloud === true && input.method === 'POST' && orderPath === '/api/cloud/resolve';
+      const cloudStart = input?.cloud === true && input.method === 'POST' && orderPath === '/api/cloud/download/start';
+      const cloudTasks = input?.cloud === true && input.method === 'POST' && orderPath === '/api/cloud/tasks/list';
+      const cloudTaskAccess = input?.cloud === true && input.method === 'GET' && /^\/api\/cloud\/task\/[A-Za-z0-9_-]{1,96}\/access\/[A-Za-z0-9_-]{1,128}$/.test(orderPath);
+      const cloudRetry = input?.cloud === true && input.method === 'POST' && /^\/api\/cloud\/task\/[A-Za-z0-9_-]{1,96}\/file\/\d{1,4}\/retry$/.test(orderPath);
+      const cloudCancel = input?.cloud === true && input.method === 'POST' && /^\/api\/cloud\/task\/[A-Za-z0-9_-]{1,96}\/cancel$/.test(orderPath);
+      const cloudRefreshShare = input?.cloud === true && input.method === 'POST' && /^\/api\/cloud\/task\/[A-Za-z0-9_-]{1,96}\/share\/refresh$/.test(orderPath);
+      const payPackages = input?.cloud === true && input.method === 'GET' && orderPath === '/api/pay/packages';
+      const payCreate = input?.cloud === true && input.method === 'POST' && orderPath === '/api/pay/create';
+      const cloudRoute = userInfo || cloudProjectRuns || cloudResolve || cloudStart || cloudTasks || cloudTaskAccess || cloudRetry || cloudCancel || cloudRefreshShare || payPackages || payCreate;
+      if (!(login || entitlement || pioneer || redeem || plans || create || order || close || cloudRoute)) throw failure();
+      if (cloudRoute) {
+        const config = {
+          url, method: input.method,
+          proxy: false, maxRedirects: 0,
+          timeout: (cloudResolve || cloudProjectRuns || cloudRefreshShare) ? 180000 : 30000,
+          beforeRedirect() { throw failure(); },
+          maxContentLength: 4 * 1024 * 1024,
+          maxBodyLength: input.method === 'POST' ? 2 * 1024 * 1024 : 0,
+          signal: input.signal,
+          responseType: 'text',
+          headers: { Accept: 'application/json', ...(input.method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
+          ...(input.method === 'POST' ? { data: input.data } : {}),
+          transformResponse: [data => data],
+          validateStatus: status => status >= 200 && status < 300
+        };
+        try {
+          const response = await send(config);
+          if (!Number.isInteger(response?.status) || response.status < 200 || response.status >= 300) throw failure(response?.status);
+          return { status: response.status, data: response.data };
+        } catch (error) {
+          const err = failure(error?.response?.status);
+          try {
+            const raw = error?.response?.data;
+            const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+              err.serverMessage = parsed.error.trim().slice(0, 200);
+            }
+          } catch (_) {}
+          throw err;
+        }
+      }
       const config = {
         url, method: input.method,
         proxy: false, maxRedirects: 0, timeout: 10000,
@@ -55,7 +98,10 @@ function createProductionRequest(transport) {
       if (!Number.isInteger(response?.status) || response.status < 200 || response.status >= 300) throw failure(response?.status);
       // Never return axios config/request objects (which contain credentials).
       return { status: response.status, data: response.data };
-    } catch (error) { throw failure(error?.response?.status); }
+    } catch (error) {
+      if (error?.serverMessage) throw error;
+      throw failure(error?.response?.status);
+    }
   };
 }
 

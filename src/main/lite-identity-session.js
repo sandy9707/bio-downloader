@@ -2,7 +2,7 @@
 const {validateLiteEntitlement}=require('./lite-entitlement');
 // Private main-process session, not a renderer-controlled settings object.
 // Adapters must authenticate with the existing authority; no production URL here.
-function createLiteIdentitySession({login,fetchEntitlement,fetchPioneer,fetchStore,redeemVoucher,clock=()=>performance.now(),queryTimeoutMs=10000}){
+function createLiteIdentitySession({login,fetchEntitlement,fetchPioneer,fetchStore,fetchCloud,redeemVoucher,clock=()=>performance.now(),queryTimeoutMs=10000}){
  if(typeof login!=='function'||typeof fetchEntitlement!=='function')throw Error('身份适配器未配置');
  if(!Number.isSafeInteger(queryTimeoutMs)||queryTimeoutMs<1||queryTimeoutMs>60000)throw Error('权益查询超时配置无效');
  let username="",generation=0,identity=null,cached=null,inflight=null,loginController=null;
@@ -109,7 +109,14 @@ function createLiteIdentitySession({login,fetchEntitlement,fetchPioneer,fetchSto
       return {success:false,message:messages[error.status]||'未能确认兑换结果，请刷新后用同一张券重试'};
     }
   }
+  async function cloud(input){
+    if(typeof fetchCloud!=='function')throw Object.assign(Error('云下载服务暂不可用'),{code:'CLOUD_UNAVAILABLE'});
+    const expected=generation, owner=identity;
+    const value=await fetchCloud(owner,input);
+    if(expected!==generation || owner!==identity) throw stale();
+    return value;
+  }
   const profile=()=>identity?{username,accountId:identity.accountId}:null;
-  return {snapshot,signIn,logout,authorize,captureAuthorization,store,pioneer,redeem,profile};
+  return {snapshot,signIn,logout,authorize,captureAuthorization,store,cloud,pioneer,redeem,profile};
 }
 module.exports={createLiteIdentitySession};

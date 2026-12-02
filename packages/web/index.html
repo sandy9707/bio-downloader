@@ -1335,6 +1335,7 @@
 #queueSelectionCount,.queue-pager span { font-size:.8rem; color:var(--text-muted); }
 </style>
   <link rel="stylesheet" href="shared/lite-membership.css">
+  <link rel="stylesheet" href="shared/desktop-cloud.css">
   <link rel="stylesheet" href="shared/first-run-guide.css">
   <script defer src="shared/first-run-guide.js"></script>
 </head>
@@ -1353,6 +1354,7 @@
       <div class="nav-item active" onclick="switchTab('download-hub')">下载中心</div>
       <div class="nav-item" onclick="switchTab('transfers-tab')" id="navTransfers">传输列表<span class="badge" id="activeDownloadsBadge" style="display: none;">0</span></div>
       <div class="nav-item" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="switchTab('store-tab')">会员商店</div>
+      <div class="nav-item" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="switchTab('cloud-tab')">云下载</div>
       <div class="nav-item" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="switchTab('profile-tab')">我的</div>
       <div class="nav-item" onclick="switchTab('plugins-tab')" id="navPlugins">扩展插件</div>
       <div class="nav-item" onclick="switchTab('settings-tab')">设置</div>
@@ -1651,6 +1653,9 @@
           <article class="package-card"><h4>永久会员</h4><div><strong id="webPermanentPrice">¥39.80</strong> <s id="webRegularPrice">¥99</s></div><small>前 200 位获金色「先锋 VIP」，满额 ¥99</small><small id="webPioneerStock" aria-live="polite">正在查询剩余名额…</small><a class="btn btn-primary" href="https://biodown.ye.aimeals.cn/user?plan=permanent#purchase" target="_blank" rel="noopener noreferrer">购买永久会员</a></article>
         </div>
       </section>
+    </div>
+    <div class="tab-view" id="cloud-tab">
+      <section class="card lite-profile-card"><h3>☁️ 云下载工作台</h3><p>Linux 网页控制端不含在线账户会话，请在官方 Lite 用户中心提交与管理云下载任务（按 2× 云流量计费，50G 仅需 10 元）。</p><a class="btn btn-primary" href="https://biodown.ye.aimeals.cn/downloads/lite/user.html?tab=cloud" target="_blank" rel="noopener noreferrer">打开网页云下载工作台</a></section>
     </div>
     <div class="tab-view" id="profile-tab">
       <section class="card lite-profile-card"><h3>我的会员</h3><p>在官网账户中心查看会员有效期和先锋编号。</p><a class="btn btn-primary" href="https://biodown.ye.aimeals.cn/user" target="_blank" rel="noopener noreferrer">打开会员中心</a></section>

@@ -33,7 +33,7 @@ function createLiteIdentityRuntime(options = {}) {
       maxResponseBytes: config.maxResponseBytes });
     const pioneer = createLiteEntitlementAdapter({ endpoint: new URL('/api/lite/pioneer',config.entitlementEndpoint).href, request: config.request, pioneer: true, timeoutMs: config.entitlementTimeoutMs, maxResponseBytes:config.maxResponseBytes });
     const redeem = createLiteEntitlementAdapter({ endpoint:new URL('/api/lite/redeem',config.entitlementEndpoint).href,request:config.request,redeem:true,timeoutMs:config.entitlementTimeoutMs,maxResponseBytes:config.maxResponseBytes });
-    session = createLiteIdentitySession({ redeemVoucher:redeem.fetchEntitlement, fetchPioneer:pioneer.fetchEntitlement, fetchStore:require('./lite-store').createLiteStore(config.identityBaseUrl, config.request), login: identity.login,
+    session = createLiteIdentitySession({ redeemVoucher:redeem.fetchEntitlement, fetchPioneer:pioneer.fetchEntitlement, fetchStore:require('./lite-store').createLiteStore(config.identityBaseUrl, config.request), fetchCloud:require('./lite-cloud').createLiteCloud(config.identityBaseUrl, config.request), login: identity.login,
       fetchEntitlement: entitlement.fetchEntitlement, queryTimeoutMs: config.queryTimeoutMs });
   } catch (_) { throw invalid(); }
 
@@ -79,7 +79,7 @@ function createLiteIdentityRuntime(options = {}) {
     // Check at the actual session entry too: disposal can occur in the microtask
     // gap between the async owner policy resolving and the registrar resuming.
     const guardedSession = Object.freeze(Object.fromEntries(
-      ['snapshot', 'signIn', 'logout', 'authorize','store','pioneer','redeem','profile'].map(name => [name, (...args) => {
+      ['snapshot', 'signIn', 'logout', 'authorize','store','cloud','pioneer','redeem','profile'].map(name => [name, (...args) => {
         check(generation);
         return session[name](...args);
       }])

@@ -1335,6 +1335,7 @@
 #queueSelectionCount,.queue-pager span { font-size:.8rem; color:var(--text-muted); }
 </style>
   <link rel="stylesheet" href="shared/lite-membership.css">
+  <link rel="stylesheet" href="shared/desktop-cloud.css">
   <link rel="stylesheet" href="shared/first-run-guide.css">
   <script defer src="shared/first-run-guide.js"></script>
 </head>
@@ -1675,23 +1676,195 @@
       </section>
     </div>
     <div class="tab-view" id="cloud-tab">
-      <div class="card" style="max-width: 720px; margin: 1rem auto;">
-        <h3 style="margin-bottom: 0.75rem;">☁️ 云下载工作台</h3>
-        <div style="padding: 0.85rem 1rem; border-radius: 8px; background: rgba(71, 195, 99, 0.12); border: 1px solid rgba(71, 195, 99, 0.35); margin-bottom: 1rem; line-height: 1.65;">
-          <strong>服务公告：云下载服务已重新上线（50G 仅需 10 元）</strong>
-          <p style="margin: 0.4rem 0 0;">云端代下载已迁移至新节点恢复运行，支持提交生信编号由云端拉取并转存百度网盘。计费标准由原 3 倍下调为 <strong>2 倍</strong>（100G 套餐 10 元 = <strong>50G 实际云下载</strong>）。</p>
-          <p style="margin: 0.4rem 0 0;">实测速度：单文件拉取约 <strong>6–7 GB/小时</strong>，多文件并发约 <strong>15–20 GB/小时</strong>（白天 08:00–20:00 单任务限速 40 Mbps；上传百度网盘实测约 <strong>10.8 MiB/s</strong>）。</p>
+      <div class="cd-banner" role="status">
+        <strong>☁️ 云下载服务已上线（50G 仅需 10 元）</strong>
+        <p>按 <strong>2 倍</strong>流量计费（100G 套餐 10 元 = <strong>50G 实际云下载</strong>）。实测拉取速度：单文件约 <strong>6–7 GB/小时</strong>，多文件并发约 <strong>15–20 GB/小时</strong>（全天不限速；上传百度网盘实测约 <strong>10.8 MiB/s</strong>）。</p>
+      </div>
+
+      <div class="cd-account-bar">
+        <div class="cd-account-metrics">
+          <span>账号：<strong id="cdAccountLabel">检查登录中…</strong></span>
+          <span>可用额度：<strong id="cdQuotaValue">—</strong></span>
+          <span>账户余额：<strong id="cdBalanceValue">—</strong></span>
         </div>
-        <div style="padding: 0.75rem 1rem; border-radius: 8px; background: rgba(99, 102, 241, 0.08); border: 1px solid rgba(99, 102, 241, 0.25); margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-          <span>当前剩余云下载可用流量：<strong id="liteCloudTrafficSummary">登录后点击下方刷新或前往网页查看</strong></span>
-          <button type="button" class="btn btn-secondary lite-compact" onclick="window.api?.openExternalUrl('https://biodown.ye.aimeals.cn/downloads/lite/user.html')">查看/充值流量</button>
-        </div>
-        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-          <button type="button" class="btn btn-primary" onclick="window.api?.openExternalUrl('https://biodown-pro.ye.aimeals.cn/user/cloud')">🌐 打开云下载工作台</button>
-          <button type="button" class="btn btn-secondary" onclick="window.api?.openExternalUrl('https://biodown-pro.ye.aimeals.cn/user/orders')">💳 购买云下载流量（跳转网页）</button>
-          <button type="button" class="btn btn-secondary" onclick="switchTab('download-hub')">返回本地下载中心</button>
+        <div class="cd-account-actions">
+          <button type="button" class="btn btn-primary lite-compact" id="cdGoLoginBtn" hidden>前往「我的」登录</button>
+          <button type="button" class="btn btn-secondary lite-compact" id="cdRefreshQuotaBtn">刷新额度</button>
+          <button type="button" class="btn btn-secondary lite-compact" id="cdOpenWebUserBtn">网页版打开</button>
         </div>
       </div>
+
+      <div class="cd-page-tabs" role="tablist" aria-label="云下载功能切换">
+        <button type="button" class="cd-page-tab active" data-cd-sub="center">云下载中心</button>
+        <button type="button" class="cd-page-tab" data-cd-sub="transfers">云传输列表</button>
+        <button type="button" class="cd-page-tab" data-cd-sub="tutorial">使用教程</button>
+        <button type="button" class="cd-page-tab" data-cd-sub="store">流量商店</button>
+      </div>
+
+      <div id="cdActionFeedback" class="cd-status-line" role="status" aria-live="polite"></div>
+
+      <!-- Sub-tab 1: 云下载中心 -->
+      <div id="cdCenterPanel" class="cd-panel">
+        <div class="card">
+          <h3 style="margin-bottom:0.65rem;">提交云端下载任务</h3>
+          <div class="cd-notice-warn">
+            <strong>计费说明：</strong>按云端实际下载字节数的 <strong>2 倍</strong>扣费（50G 实际云下载 = 10 元）。提交时按预计大小冻结，中途取消按实际已下载量（2×）结算并自动退还剩余；网盘上传失败重试<strong>不重复扣费</strong>。本地缓存上传后自动清理，云端文件保存一个月后自动清理。
+          </div>
+
+          <div class="form-group">
+            <label>选择下载数据源</label>
+            <select id="cdType" hidden></select>
+            <div class="cd-source-grid" id="cdSourceGrid"></div>
+            <div class="cd-example-row" id="cdOtherSources" hidden>
+              <span>较少使用的数据源：</span>
+              <div id="cdOtherSourceButtons" style="display:flex;gap:0.4rem;flex-wrap:wrap;"></div>
+            </div>
+          </div>
+
+          <div class="cd-project-box" id="cdProjectBox">
+            <label for="cdProjectId" style="font-weight:600;">BioProject 编号查询</label>
+            <div class="cd-project-row">
+              <input type="text" id="cdProjectId" placeholder="例如 PRJNA727404 / PRJEB12345 / PRJDB12345" autocomplete="off">
+              <button type="button" class="btn btn-primary" id="cdProjectQueryBtn">🔍 查询 Run 编号</button>
+            </div>
+            <p class="settings-hint" style="margin:0.4rem 0 0;">查询后展开项目内全部 SRR/ERR/DRR，再选择校验 SRA 或 EBI FASTQ 文件。</p>
+            <div class="cd-example-row">
+              <span>真实小型示例：<code>PRJNA727404</code>（8 个 Run）</span>
+              <button type="button" class="btn btn-secondary lite-compact" id="cdProjectExampleBtn">填入示例</button>
+            </div>
+            <div id="cdProjectResult" hidden></div>
+          </div>
+
+          <div class="form-group">
+            <div class="cd-input-toolbar">
+              <label for="cdIds" id="cdIdsLabel" style="margin:0;font-weight:600;">待下载编号 / 链接</label>
+              <small style="color:var(--text-muted);" id="cdIdsCount">0 项</small>
+            </div>
+            <textarea id="cdIds" rows="7" placeholder="每行一个编号，例如：&#10;SRR390728&#10;ERR164407"></textarea>
+            <div class="cd-example-row">
+              <span id="cdExampleText"></span>
+              <button type="button" class="btn btn-secondary lite-compact" id="cdUseExampleBtn">填入示例</button>
+            </div>
+            <p class="settings-hint" id="cdNormalizeHint" style="margin:0.35rem 0 0;">会自动去除空项、合并重复编号并统一大小写。</p>
+          </div>
+
+          <div style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-primary" id="cdResolveBtn" hidden>🔍 核验文件与大小</button>
+            <button type="button" class="btn btn-success" id="cdStartBtn" disabled>🚀 开始云下载</button>
+            <span id="cdSelectedSummary" style="font-size:0.82rem;color:var(--text-muted);"></span>
+          </div>
+        </div>
+
+        <div class="card" id="cdResolveCard" hidden style="margin-top:0.9rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+            <h4 style="margin:0;">核验结果</h4>
+            <small id="cdResolveInfo" style="color:var(--text-muted);"></small>
+          </div>
+          <div class="cd-table-wrap">
+            <table class="cd-table">
+              <thead>
+                <tr>
+                  <th style="width:34px;"><input type="checkbox" id="cdSelectAllFiles" checked aria-label="全选文件"></th>
+                  <th>文件</th>
+                  <th>大小</th>
+                  <th>目录</th>
+                </tr>
+              </thead>
+              <tbody id="cdResolveList"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-tab 2: 云传输列表 -->
+      <div id="cdTransfersPanel" class="cd-panel" hidden>
+        <div class="cd-transfer-tabs">
+          <div class="cd-filter-group">
+            <button type="button" class="cd-transfer-tab active" data-cd-filter="active">正在传输</button>
+            <button type="button" class="cd-transfer-tab" data-cd-filter="completed">已完成</button>
+            <button type="button" class="cd-transfer-tab" data-cd-filter="failed">失败</button>
+            <button type="button" class="cd-transfer-tab" data-cd-filter="all">全部</button>
+          </div>
+          <button type="button" class="btn btn-secondary lite-compact" id="cdRefreshTasksBtn">刷新列表</button>
+        </div>
+        <div id="cdHistoryList">
+          <div class="card"><p style="margin:0;color:var(--text-muted);">正在加载传输记录…</p></div>
+        </div>
+      </div>
+
+      <!-- Sub-tab 3: 使用教程 -->
+      <div id="cdTutorialPanel" class="cd-panel" hidden>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem;">
+            <h3 style="margin:0;">📖 云下载零基础使用教程</h3>
+            <button type="button" class="btn btn-secondary lite-compact" id="cdOpenGuideExternalBtn">浏览器查看完整版</button>
+          </div>
+          <p class="settings-hint" style="margin-bottom:0.9rem;">由云端海外高速节点代为拉取原始测序数据，校验完整性后自动转存百度网盘，免去本地长时间挂机。</p>
+
+          <h4 style="margin:0.8rem 0 0.5rem;">一、操作步骤</h4>
+          <div class="cd-guide-step"><span class="cd-guide-num">1</span><div>在「<strong>云下载中心</strong>」选择数据源（BioProject、SRA、EBI FASTQ、GEO、Zenodo、Hugging Face 或直链）。</div></div>
+          <div class="cd-guide-step"><span class="cd-guide-num">2</span><div>输入编号后点击「<strong>查询 Run 编号</strong>」或「<strong>核验文件与大小</strong>」，确认文件列表、体积及 2× 预估流量后勾选目标文件。</div></div>
+          <div class="cd-guide-step"><span class="cd-guide-num">3</span><div>点击「<strong>开始云下载</strong>」，自动切换至「<strong>云传输列表</strong>」实时查看拉取进度、网速、gzip 校验与网盘上传进度。</div></div>
+          <div class="cd-guide-step"><span class="cd-guide-num">4</span><div>全部上传完成后点击「<strong>获取分享链接</strong>」，即可在百度网盘一键保存或高速取回本地。</div></div>
+
+          <h4 style="margin:1rem 0 0.5rem;">二、计费、速度与清理规则</h4>
+          <div class="cd-notice-info" style="margin-bottom:0.5rem;">
+            <ul>
+              <li><strong>2× 云流量计费</strong>：购买 100G 套餐（10 元）= 50G 实际云下载额度；中途取消按实际已下载字节数（2×）结算并自动退还剩余冻结流量。</li>
+              <li><strong>重传不重复扣费</strong>：若仅网盘上传失败，在「云传输列表」点击「重试」继续上传不会二次扣费。</li>
+              <li><strong>实测速率</strong>：海外节点全天不限速，单文件约 6–7 GB/小时，多文件并发约 15–20 GB/小时，上传百度网盘约 10.8 MiB/s。</li>
+              <li><strong>自动清理策略</strong>：服务器本地缓存会在上传百度网盘完成后自动删除；网盘云端分享文件默认保存一个月后自动清理，请及时转存。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-tab 4: 流量商店 -->
+      <div id="cdStorePanel" class="cd-panel" hidden>
+        <div class="cd-notice-info">
+          <strong>💡 云下载流量计费与全端账号通用说明</strong>
+          <ul>
+            <li><strong>云下载计费方式</strong>：按云端实际下载字节数的 <strong>2 倍</strong>扣除流量（购买 <strong>100G 套餐 = 50G 实际云下载</strong>，提交时按预计体积冻结，取消退还剩余；网盘重传不重复扣费）。</li>
+            <li><strong>全端账号通用</strong>：此处购买的限时流量套餐与永久流量包计入当前同一账号，除用于云下载（2× 计费）外，也与客户端高速下载体系无缝互通（本地加速下载按 1× 正常流量计费）。</li>
+          </ul>
+        </div>
+
+        <div class="card" style="margin-bottom:0.9rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+            <h4 style="margin:0;">限时流量套餐 <small style="color:var(--text-muted);font-weight:400;">云下载与客户端通用</small></h4>
+            <button type="button" class="btn btn-secondary lite-compact" id="cdOpenWalletBtn">前往网页充值余额</button>
+          </div>
+          <div class="cd-shop-grid" id="cdLimitedPlans"><p style="color:var(--text-muted);">正在加载套餐…</p></div>
+        </div>
+
+        <div class="card">
+          <h4 style="margin:0;">永久流量包 <small style="color:var(--text-muted);font-weight:400;">永不过期 · 云下载通用</small></h4>
+          <div class="cd-shop-grid" id="cdPermPlans"><p style="color:var(--text-muted);">正在加载永久流量包…</p></div>
+        </div>
+      </div>
+
+      <dialog id="cdShareDialog" class="cd-dialog" aria-labelledby="cdShareHeading">
+        <h3 id="cdShareHeading" style="margin:0 0 0.65rem;">百度网盘分享链接</h3>
+        <input type="text" id="cdShareUrl" readonly>
+        <p id="cdShareFeedback" style="font-size:0.82rem;color:var(--text-muted);margin:0.5rem 0 0.9rem;"></p>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:flex-end;">
+          <button type="button" class="btn btn-primary" id="cdShareCopyBtn">复制链接</button>
+          <button type="button" class="btn btn-success" id="cdShareOpenBtn">浏览器打开</button>
+          <button type="button" class="btn btn-secondary" id="cdShareCloseBtn">关闭</button>
+        </div>
+      </dialog>
+
+      <dialog id="cdPayDialog" class="cd-dialog" aria-labelledby="cdPayHeading">
+        <h3 id="cdPayHeading" style="margin:0 0 0.5rem;">流量包订单支付</h3>
+        <p id="cdPayOrderRef" style="font-size:0.8rem;color:var(--text-muted);margin:0 0 0.5rem;"></p>
+        <img id="cdPayQr" hidden alt="支付二维码" style="display:block;max-width:240px;margin:0.65rem auto;image-rendering:pixelated;">
+        <p id="cdPayStatus" style="font-size:0.84rem;color:var(--text-color);margin:0.5rem 0 0.9rem;"></p>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:flex-end;">
+          <button type="button" class="btn btn-primary" id="cdPayOpenBrowserBtn">浏览器打开收银台</button>
+          <button type="button" class="btn btn-secondary" id="cdPayRefreshBtn">我已付款，刷新额度</button>
+          <button type="button" class="btn btn-secondary" id="cdPayCloseBtn">关闭</button>
+        </div>
+      </dialog>
     </div>
     <div class="tab-view" id="profile-tab">
       <div class="card profile-card lite-profile-card">
@@ -1980,7 +2153,7 @@
   <!-- 载入渲染器逻辑 -->
   <script src="shared/download-sources.js"></script>
   <script src="shared/download-engine-policy.js"></script>
-  <script src="shared/payment-qrcode.js"></script><script src="shared/desktop-store.js"></script><script src="shared/lite-pioneer.js"></script><script src="renderer.js"></script>
+  <script src="shared/payment-qrcode.js"></script><script src="shared/desktop-store.js"></script><script src="shared/desktop-cloud.js"></script><script src="shared/lite-pioneer.js"></script><script src="renderer.js"></script>
   <script>
     function openQrLightbox(imgSrc) {
       var lb = document.createElement('div');

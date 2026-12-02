@@ -1,7 +1,7 @@
 'use strict';
 // Install only from a trusted host with a private per-owner session. This does
 // not expose the legacy API module or authorize renderer-supplied identities.
-const CHANNELS=Object.freeze(['lite-identity-login','lite-identity-logout','lite-identity-state','lite-membership-status','lite-store','lite-pioneer-status','lite-voucher-redeem','lite-account-profile']);
+const CHANNELS=Object.freeze(['lite-identity-login','lite-identity-logout','lite-identity-state','lite-membership-status','lite-store','lite-cloud','lite-pioneer-status','lite-voucher-redeem','lite-account-profile']);
 function registerLiteIdentityHandlers(ipc,{session,authorizeSender}){
  if(!session||typeof authorizeSender!=='function'||!ipc||typeof ipc.handle!=='function')throw Error('身份IPC宿主未配置');
  const state=()=>{const value=session.snapshot();return value?.authenticated===true&&typeof value.accountId==='string'&&value.accountId.length>0&&value.accountId.length<=256?{authenticated:true,accountId:value.accountId}:{authenticated:false};};
@@ -14,6 +14,7 @@ function registerLiteIdentityHandlers(ipc,{session,authorizeSender}){
   'lite-identity-logout':async()=>{session.logout();return state();},
   'lite-identity-state':async()=>state(),
   'lite-store':async(_,input)=>session.store(input),
+  'lite-cloud':async(_,input)=>session.cloud(input),
   'lite-pioneer-status':async()=>session.pioneer(),
   'lite-account-profile':async()=>session.profile(),
   'lite-voucher-redeem':async(_,code)=>session.redeem(code),
@@ -40,6 +41,13 @@ function registerLiteIdentityHandlers(ipc,{session,authorizeSender}){
     catch(error){if(channel==='lite-store') {
         const messages={LOGIN_REQUIRED:'请先登录账号',ORDER_CONFLICT:'订单状态已改变，请刷新商店后重试',ORDER_NOT_FOUND:'订单不存在或已失效',STORE_INVALID:'订单数据校验失败',IDENTITY_SESSION_CHANGED:'账号已切换，请重新选择套餐'};
         throw Error(messages[error?.code]||'暂时无法连接会员商店，请重试');
+      }
+      if(channel==='lite-cloud') {
+        if(error?.code==='CLOUD_SERVER_ERROR'&&typeof error.serverMessage==='string'&&error.serverMessage.trim()){
+          throw Error(error.serverMessage.trim().slice(0,200));
+        }
+        const messages={CLOUD_LOGIN_REQUIRED:'请先在「我的」中登录账号',CLOUD_INVALID:error?.message||'请求参数无效，请核对输入',IDENTITY_SESSION_CHANGED:'账号已切换，请刷新后重试'};
+        throw Error(messages[error?.code]||'云下载服务暂不可用，请稍后重试');
       }
       const messages={IDENTITY_INPUT_INVALID:'登录请求未被接受，请核对账号和密码后重试',IDENTITY_SESSION_CHANGED:'身份会话已变化，请重新操作',IDENTITY_UNAVAILABLE:'身份服务暂不可用',IDENTITY_INVALID:'身份服务暂不可用',...(channel==='lite-identity-login'?{IDENTITY_REJECTED:'账号或密码不正确，请核对后重试',IDENTITY_TIMEOUT:'登录请求超时，请检查网络后重试'}:{})};
        const code=Object.hasOwn(messages,error?.code)?error.code:'IDENTITY_UNAVAILABLE';

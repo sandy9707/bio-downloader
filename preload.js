@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   liteRedeemVoucher: code => ipcRenderer.invoke('lite-voucher-redeem',code),
   liteAccountProfile: () => ipcRenderer.invoke('lite-account-profile'),
   liteStore: input => ipcRenderer.invoke('lite-store', input),
+  liteCloud: input => ipcRenderer.invoke('lite-cloud', input),
   litePioneerStatus: () => ipcRenderer.invoke('lite-pioneer-status'),
   liteMembershipStatus: force => ipcRenderer.invoke('lite-membership-status',force===true),
   sshTunnelStatus: () => ipcRenderer.invoke('ssh-tunnel-status'),
