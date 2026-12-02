@@ -2362,6 +2362,118 @@ async function copyInvitation(link) {
 $('copy-invite-code')?.addEventListener('click', () => void copyInvitation(false));
 $('copy-invite-link')?.addEventListener('click', () => void copyInvitation(true));
 
+let unlistenUpdateProgress = null;
+let backgroundUpdateTimer = null;
+let preparedReleaseVersion = '';
+let updateBannerDismissed = false;
+
+function formatUpdateMb(bytes) {
+  const mb = (Number(bytes) || 0) / (1024 * 1024);
+  return `${mb.toFixed(1)} MB`;
+}
+
+function handleUpdateProgress(payload) {
+  if (!payload || typeof payload !== 'object') return;
+  const ver = payload.version ? `v${payload.version}` : '';
+  let text = '';
+  if (payload.stage === 'checking') {
+    text = '正在后台检查最新版本…';
+  } else if (payload.stage === 'downloading') {
+    const pct = Number(payload.percent) || 0;
+    const detail = payload.total > 0
+      ? `${pct}%（${formatUpdateMb(payload.downloaded)} / ${formatUpdateMb(payload.total)}）`
+      : formatUpdateMb(payload.downloaded);
+    text = `正在后台静默下载 ${ver} 更新包：${detail}…`;
+  } else if (payload.stage === 'verifying') {
+    text = `正在校验 ${ver} 更新包完整性（SHA-256）…`;
+  } else if (payload.stage === 'ready') {
+    preparedReleaseVersion = payload.version || preparedReleaseVersion;
+    text = `✅ 新版本 ${ver} 已在后台下载校验完成，可一键静默安装并自动打开新版。`;
+  } else if (payload.stage === 'applying') {
+    text = `🚀 正在后台静默安装 ${ver} 并自动打开新版本窗口，请稍候…`;
+  }
+  if (!text) return;
+  message('release-status', text);
+  if ($('update-banner-text')) $('update-banner-text').textContent = text;
+  if (payload.stage === 'ready' && !updateBannerDismissed) {
+    if ($('update-banner')) $('update-banner').hidden = false;
+    if ($('update-banner-apply')) {
+      $('update-banner-apply').hidden = false;
+      $('update-banner-apply').disabled = false;
+      $('update-banner-apply').textContent = `立即更新至 ${ver} 并打开新版`;
+    }
+    if ($('release-install')) {
+      $('release-install').hidden = false;
+      $('release-install').textContent = `立即静默更新至 ${ver} 并打开新版`;
+    }
+  }
+}
+
+async function runSilentBackgroundUpdateCheck() {
+  if (!connected || disposed) return;
+  try {
+    const release = await invoke('check_pro_release');
+    if (!release?.available || disposed) return;
+    if ($('release-install')) {
+      $('release-install').hidden = false;
+      $('release-install').textContent = `立即静默更新至 v${release.latest} 并打开新版`;
+    }
+    message('release-status', `🎁 发现新版本 v${release.latest}，正在后台静默下载更新包…`);
+    const prep = await invoke('prepare_pro_release');
+    if (prep?.ready && !disposed) {
+      preparedReleaseVersion = prep.latest || release.latest;
+      if (!updateBannerDismissed && $('update-banner')) {
+        $('update-banner').hidden = false;
+        if ($('update-banner-text')) {
+          $('update-banner-text').textContent = `✅ 新版本 v${preparedReleaseVersion} 已在后台静默下载校验完成，点击立即无感升级并打开新版。`;
+        }
+        if ($('update-banner-apply')) {
+          $('update-banner-apply').hidden = false;
+          $('update-banner-apply').disabled = false;
+          $('update-banner-apply').textContent = `立即更新至 v${preparedReleaseVersion} 并打开新版`;
+        }
+      }
+      message('release-status', `✅ 新版本 v${preparedReleaseVersion} 已在后台就绪，点击下方按钮立即静默安装并自动打开新版。`);
+    }
+  } catch {
+    // 后台静默检查/预下载失败不打扰正常使用
+  }
+}
+
+async function applySilentUpdate() {
+  const btn = $('release-install');
+  const bannerBtn = $('update-banner-apply');
+  if (btn) btn.disabled = true;
+  if (bannerBtn) bannerBtn.disabled = true;
+  if ($('release-check')) $('release-check').disabled = true;
+  message('release-status', preparedReleaseVersion
+    ? `正在应用已校验的 v${preparedReleaseVersion} 更新并自动重启，请稍候…`
+    : '正在后台下载更新包并校验 SHA-256，完成后自动静默更新并打开新版…');
+  try {
+    const res = await invoke('install_pro_release');
+    if (res?.upToDate) {
+      if (btn) btn.hidden = true;
+      if ($('update-banner')) $('update-banner').hidden = true;
+      message('release-status', `✅ 当前已是最新版本（v${res.current}）。`);
+    } else if (res?.action === 'launched_installer' || res?.action === 'replaced_and_relaunching') {
+      const msg = `✅ 已校验 v${res.version} 更新包，正在后台静默安装并自动打开新版本窗口，请稍候…`;
+      message('release-status', msg);
+      if ($('update-banner-text')) $('update-banner-text').textContent = msg;
+    } else if (res?.action === 'opened_dmg') {
+      message('release-status', `✅ 已下载并校验 v${res.version}（目标目录无写入权限），请在弹出的磁盘映像窗口中拖入“应用程序”。`);
+    } else {
+      message('release-status', `✅ 更新包已下载至：${res?.path || ''}`);
+    }
+  } catch (error) {
+    message('release-status', `软件内更新失败：${String(error)}`, true);
+    showToast(String(error), true);
+  } finally {
+    if (btn) btn.disabled = false;
+    if (bannerBtn) bannerBtn.disabled = false;
+    if ($('release-check')) $('release-check').disabled = false;
+  }
+}
+
 $('release-check')?.addEventListener('click', async () => {
   $('release-check').disabled = true;
   message('release-status', '正在连接官网检查最新版本…');
@@ -2370,10 +2482,10 @@ $('release-check')?.addEventListener('click', async () => {
     const installBtn = $('release-install');
     if (installBtn) {
       installBtn.hidden = !release.available;
-      if (release.available) installBtn.textContent = `立即下载并安装 v${release.latest}`;
+      if (release.available) installBtn.textContent = `立即静默更新至 v${release.latest} 并打开新版`;
     }
     const msg = release.available
-      ? `🎁 发现新版本 v${release.latest}（当前 v${release.current}），可直接点击「立即下载并安装」完成软件内更新。`
+      ? `🎁 发现新版本 v${release.latest}（当前 v${release.current}），点击「立即静默更新」将在后台完成安装并自动打开新版。`
       : `✅ 当前已是最新版本（v${release.current}）。`;
     message('release-status', msg);
     showToast(msg);
@@ -2384,32 +2496,11 @@ $('release-check')?.addEventListener('click', async () => {
   }
 });
 
-$('release-install')?.addEventListener('click', async () => {
-  const btn = $('release-install');
-  btn.disabled = true;
-  if ($('release-check')) $('release-check').disabled = true;
-  message('release-status', '正在下载更新包并校验 SHA-256，请勿关闭窗口…');
-  try {
-    const res = await invoke('install_pro_release');
-    if (res?.upToDate) {
-      btn.hidden = true;
-      message('release-status', `✅ 当前已是最新版本（v${res.current}）。`);
-    } else if (res?.action === 'launched_installer') {
-      message('release-status', `✅ 已校验 v${res.version} 安装包，正在静默覆盖更新并自动重启，请稍候…`);
-    } else if (res?.action === 'replaced_and_relaunching') {
-      message('release-status', `✅ 已更新至 v${res.version}，正在自动重启…`);
-    } else if (res?.action === 'opened_dmg') {
-      message('release-status', `✅ 已下载并校验 v${res.version}，请在弹出的磁盘映像窗口中拖入“应用程序”。`);
-    } else {
-      message('release-status', `✅ 更新包已下载至：${res?.path || ''}`);
-    }
-  } catch (error) {
-    message('release-status', `软件内更新失败：${String(error)}`, true);
-    showToast(String(error), true);
-  } finally {
-    btn.disabled = false;
-    if ($('release-check')) $('release-check').disabled = false;
-  }
+$('release-install')?.addEventListener('click', () => void applySilentUpdate());
+$('update-banner-apply')?.addEventListener('click', () => void applySilentUpdate());
+$('update-banner-dismiss')?.addEventListener('click', () => {
+  updateBannerDismissed = true;
+  if ($('update-banner')) $('update-banner').hidden = true;
 });
 
 $('release-download')?.addEventListener('click', async () => {
@@ -2536,9 +2627,11 @@ window.addEventListener('beforeunload', () => {
   sourceAuthorization.close();
   ++summaryGeneration;
   clearInterval(timer);
+  if (backgroundUpdateTimer) { clearTimeout(backgroundUpdateTimer); backgroundUpdateTimer = null; }
   document.removeEventListener('visibilitychange', invalidateVisibleRates);
   rates.clear();
   unlisten?.();
+  unlistenUpdateProgress?.();
   requests.clear();
 });
 
@@ -2570,10 +2663,19 @@ async function boot() {
     if (info?.runtime === 'tauri-rust') void loadEngineAssignments();
     reduceTransfers({ type: 'sync-start' });
     unlisten = await native.event.listen('transfer-snapshot', event => absorb(event.payload));
+    if (info?.runtime === 'tauri-rust') {
+      unlistenUpdateProgress = await native.event.listen('pro-update-progress', event => handleUpdateProgress(event.payload)).catch(() => null);
+    }
     listenerReady = true;
     await syncTransfers();
     if (info?.hasAccountSession === true) {
       void runAccount('info', {}, { silent: true });
+    }
+    if (info?.runtime === 'tauri-rust') {
+      backgroundUpdateTimer = setTimeout(() => {
+        backgroundUpdateTimer = null;
+        void runSilentBackgroundUpdateCheck();
+      }, 3500);
     }
   } catch (error) {
     connected = false;

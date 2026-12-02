@@ -97,7 +97,7 @@ async fn info_query_encodes_token_and_fixes_version() {
     let (line, _) = job.join().unwrap();
     assert_eq!(
         line,
-        "GET /api/user/info?token=fake+%26%3F%2Ftoken&version=3.0.14 HTTP/1.1"
+        format!("GET /api/user/info?token=fake+%26%3F%2Ftoken&version={CLIENT_VERSION} HTTP/1.1")
     );
 }
 

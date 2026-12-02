@@ -280,6 +280,7 @@ pub fn run() {
             account_portal::open_account_portal,
             account_portal::open_order_cashier,
             account_portal::check_pro_release,
+            account_portal::prepare_pro_release,
             account_portal::install_pro_release,
             account_portal::open_pro_downloads,
             account_portal::open_cloud_workspace,

@@ -281,8 +281,9 @@ pub async fn account_logout(
 #[tauri::command]
 pub async fn acceleration_status(service: Service<'_>) -> Result<serde_json::Value, String> {
     let owner = service.route_owner();
+    let resource_status = owner.resource_status();
     let supported = matches!(
-        owner.resource_status(),
+        resource_status,
         crate::managed_mihomo::ResourceStatus::ResourceVerified {
             launch_supported: true
         }
@@ -290,13 +291,14 @@ pub async fn acceleration_status(service: Service<'_>) -> Result<serde_json::Val
     let ready = owner.task_authority().is_ok() && owner.lease().is_ok();
     let counts = owner.subscription_counts();
     let mut message = if ready {
-        "加速已启用；仅新加速任务使用"
+        "加速已启用；仅新加速任务使用".to_owned()
     } else if supported {
-        "加速未启用"
+        "加速未启用".to_owned()
+    } else if let crate::managed_mihomo::ResourceStatus::Unavailable(reason) = resource_status {
+        format!("加速资源未就绪（{reason}）；不会自动直连")
     } else {
-        "此平台或加速资源尚未就绪；不会自动直连"
-    }
-    .to_owned();
+        "此平台或加速资源尚未就绪；不会自动直连".to_owned()
+    };
     if let Some((parsed, hardened)) = counts {
         message.push_str(&format!("。已安全解析 {parsed} 个节点（不代表可连接）；其中 {hardened} 个已强制启用 TLS 证书验证，可能因证书无效而连接失败，不会降低验证或自动直连"));
     }

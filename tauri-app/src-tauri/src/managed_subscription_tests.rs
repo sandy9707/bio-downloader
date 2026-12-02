@@ -42,3 +42,11 @@ fn vmess_and_mixed_unsupported_protocols_keep_valid_nodes() {
  assert_eq!(n.0[0]["type"],"vmess");
  assert_eq!(n.0[0]["skip-cert-verify"],false);
 }
+#[test]
+fn live_mixed_vless_trojan_vmess_and_extra_ws_node_keeps_valid_nodes() {
+ let mixed = format!(
+  "{V}- name: non-reality\n  type: vless\n  server: hk2.example.test\n  port: 443\n  uuid: 00000000-0000-4000-8000-000000000002\n  tls: true\n  flow: xtls-rprx-vision\n  servername: example.test\n  skip-cert-verify: true\n  udp: true\n- name: tr\n  type: trojan\n  server: tr.example.test\n  port: 443\n  password: synthetic-only\n  sni: example.test\n  skip-cert-verify: true\n  udp: true\n- name: vm\n  type: vmess\n  server: vm.example.test\n  port: 8443\n  uuid: 00000000-0000-4000-8000-000000000003\n  alterId: 1\n  cipher: auto\n  tls: false\n  skip-cert-verify: false\n  udp: true\n- name: ws-unsupported\n  type: vmess\n  server: ws.example.test\n  port: 443\n  uuid: 00000000-0000-4000-8000-000000000004\n  alterId: 0\n  cipher: auto\n  tls: true\n  network: ws\n  ws-opts:\n    path: /ws\n"
+ );
+ let n = parse(mixed.as_bytes()).unwrap();
+ assert_eq!(n.counts(), (4, 2));
+}

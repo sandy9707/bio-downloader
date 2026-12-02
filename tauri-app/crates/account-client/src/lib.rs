@@ -12,7 +12,7 @@ use std::{
 };
 
 pub const BACKEND_BASE_URL: &str = "https://biodown.ye.aimeals.cn";
-pub const CLIENT_VERSION: &str = "3.0.14";
+pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_RESPONSE: usize = 1024 * 1024;
 // Existing server byte ceiling; also below JavaScript's 2^53 - 1 safe integer.
 const MAX_CONSUMPTION_BYTES: u64 = 100 * 1024_u64.pow(4);
@@ -236,7 +236,7 @@ impl SpeedupRequest {
             .http
             .get(format!("{base}/speedup"))
             .query(&[("token", self.token.as_str())])
-            .timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(25))
             .send()
             .await
             .map_err(|_| ApiError::Transport)?;

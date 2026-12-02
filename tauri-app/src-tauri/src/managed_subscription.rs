@@ -125,7 +125,8 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Nodes, &'static str> {
             .keys()
             .any(|k| !common.contains(&k.as_str()) && !extra.contains(&k.as_str()))
         {
-            return Err("unsupported subscription node field");
+            last_unsupported = Some("unsupported subscription node field");
+            continue;
         }
         text(map, "name")?;
         let server = text(map, "server")?;
@@ -152,7 +153,8 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Nodes, &'static str> {
                 node["alterId"] = json!(alter_id);
                 let cipher = text(map, "cipher")?;
                 if !matches!(cipher, "auto" | "aes-128-gcm" | "chacha20-poly1305" | "none" | "zero") {
-                    return Err("unsupported subscription cipher");
+                    last_unsupported = Some("unsupported subscription cipher");
+                    continue;
                 }
                 node["cipher"] = json!(cipher);
                 if let Some(tls_val) = map.get("tls").and_then(Value::as_str) {
@@ -212,7 +214,8 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Nodes, &'static str> {
                 cipher,
                 "aes-128-gcm" | "aes-256-gcm" | "chacha20-ietf-poly1305"
             ) {
-                return Err("unsupported subscription cipher");
+                last_unsupported = Some("unsupported subscription cipher");
+                continue;
             }
             node["cipher"] = json!(cipher);
         } else {
@@ -221,7 +224,8 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Nodes, &'static str> {
                 .is_some_and(|v| v.as_str() != Some("tcp"))
 
             {
-                return Err("unsupported subscription TLS transport");
+                last_unsupported = Some("unsupported subscription TLS transport");
+                continue;
             }
             if let Some(value) = map.get("skip-cert-verify") {
                 match value.as_str() {

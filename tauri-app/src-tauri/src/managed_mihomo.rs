@@ -65,8 +65,26 @@ pub(crate) async fn start_account_subscription(
     payload
         .ensure_current()
         .map_err(|_| "subscription unavailable")?;
-    let mut process = ProcessOwner::start_with_nodes(binary, parent, None, Some((&nodes, false)))
-        .map_err(|_| "managed startup failed")?;
+    let parent_owned = parent.to_path_buf();
+    let mut process = tokio::task::spawn_blocking(move || {
+        ProcessOwner::start_with_nodes(binary, &parent_owned, None, Some((&nodes, false)))
+    })
+    .await
+    .map_err(|_| "managed startup failed")?
+    .map_err(|e| {
+        let msg = e.to_string();
+        if msg.contains("exited before readiness") {
+            "managed process exited early"
+        } else if msg.contains("readiness timed out") {
+            "managed startup timed out"
+        } else if msg.contains("ACL") || msg.contains("reparse") {
+            "managed cache directory rejected"
+        } else if msg.contains("binary identity") {
+            "managed binary mismatch"
+        } else {
+            "managed startup failed"
+        }
+    })?;
     if payload.ensure_current().is_err() {
         process.stop();
         return Err("subscription unavailable");
@@ -577,7 +595,7 @@ impl ProcessOwner {
                 .spawn()?,
         );
         let address = std::net::SocketAddr::from(([127, 0, 0, 1], controller_port));
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let mut connected = false;
         let mut read_error = None;
         let mut status = 0;
