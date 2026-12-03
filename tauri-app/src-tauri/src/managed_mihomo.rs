@@ -245,7 +245,7 @@ pub(crate) fn spawn_background_tier_optimization(
             if let Ok(item) = h.await {
                 results.push(item);
                 let tested = results.len();
-                if tested % 4 == 0 && tested < all_names.len() {
+                if (tested == 1 || tested % 2 == 0) && tested < all_names.len() {
                     let (mut interim, _) = classify_node_tiers(&all_names, &results);
                     interim.optimizing = true;
                     interim.tier = "all";

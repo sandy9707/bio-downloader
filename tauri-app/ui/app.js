@@ -34,6 +34,8 @@ let transferPage = 1, filter = 'active';
 let summaryGeneration = 0, summaryChain = Promise.resolve(), unlisten = null, unlistenAcceleration = null, disposed = false;
 let rates = new Map();
 let acceleration = { supported: false, ready: false }, accelerationBusy = false;
+let optimizePending = false, optimizeWasActive = false, optimizeDoneTimer = null;
+let autoAccelAttemptedKey = '';
 let osDefaultDownloadDirectory = '';
 let toastTimer = null;
 
@@ -122,7 +124,32 @@ async function refreshAcceleration() {
   renderGates();
 }
 
-async function setAcceleration(enable) {
+function hasValidTraffic(user) {
+  if (!user) return false;
+  const rem = Number(user.remainingTraffic ?? 0);
+  if (!(rem > 0)) return false;
+  if (user.isActive === true) return true;
+  const permRem = Number.isFinite(user.permanentTrafficLimit) && Number.isFinite(user.permanentTrafficConsumed)
+    ? Math.max(0, user.permanentTrafficLimit - user.permanentTrafficConsumed)
+    : 0;
+  if (permRem > 0) return true;
+  if (user.expireAt) {
+    const expiryMs = new Date(user.expireAt).getTime();
+    if (Number.isFinite(expiryMs) && expiryMs > Date.now()) return true;
+  }
+  return false;
+}
+
+async function maybeAutoStartAcceleration() {
+  if (!connected || disposed || accelerationBusy || acceleration.ready || !acceleration.supported) return;
+  if (!hasValidTraffic(account.user)) return;
+  const key = String(account.user.uid || account.user.username || 'user');
+  if (autoAccelAttemptedKey === key) return;
+  autoAccelAttemptedKey = key;
+  await setAcceleration(true, { silent: true });
+}
+
+async function setAcceleration(enable, { silent = false } = {}) {
   if (!connected || accelerationBusy) return;
   accelerationBusy = true;
   acceleration.ready = false;
@@ -130,14 +157,14 @@ async function setAcceleration(enable) {
   try {
     await invoke(enable ? 'enable_acceleration' : 'disable_acceleration');
     await refreshAcceleration();
-    showToast(enable ? '海外下载加速器已开启' : '加速器已关闭');
+    if (!silent) showToast(enable ? '海外下载加速器已开启，正在后台优选高速节点' : '加速器已关闭');
   } catch (error) {
     const originalError = String(error);
     await refreshAcceleration();
     acceleration.ready = false;
     const errText = `${originalError}${acceleration.message ? `（${acceleration.message}）` : ''}`;
     message('acceleration-status', errText, true);
-    showToast(originalError, true);
+    if (!silent) showToast(originalError, true);
   } finally {
     accelerationBusy = false;
     renderGates();
@@ -366,24 +393,69 @@ function renderGates() {
   const secCount = Number(acceleration.secondaryNodeCount ?? 0);
   const fbCount = Number(acceleration.fallbackNodeCount ?? 0);
   const isOptimizing = Boolean(acceleration.optimizing);
+  const optActive = Boolean(accelerationBusy || optimizePending || isOptimizing);
+  const testedNodes = Number(acceleration.testedNodeCount || 0);
   const tierShort = acceleration.tier === 'preferred' ? '优选' : acceleration.tier === 'secondary' ? '次选' : acceleration.tier === 'fallback' ? '保底' : '全量';
+  const optBtn = $('btn-optimize-conn');
+  const optProgress = $('optimize-btn-progress');
+  const optLabel = $('optimize-btn-label');
   const optCount = $('optimize-node-count');
+  if (optimizeWasActive && !optActive && acceleration.ready && optBtn) {
+    optBtn.classList.add('is-done');
+    if (optimizeDoneTimer) clearTimeout(optimizeDoneTimer);
+    optimizeDoneTimer = setTimeout(() => {
+      optimizeDoneTimer = null;
+      $('btn-optimize-conn')?.classList.remove('is-done');
+    }, 1600);
+  } else if (optActive && optBtn) {
+    optBtn.classList.remove('is-done');
+  }
+  optimizeWasActive = optActive;
+
+  let optPct = 0;
+  if (accelerationBusy) {
+    optPct = 18;
+  } else if (optimizePending) {
+    optPct = 10;
+  } else if (isOptimizing) {
+    optPct = totalNodes > 0
+      ? Math.min(98, Math.max(12, Math.round((testedNodes / totalNodes) * 100)))
+      : 24;
+  }
+  if (optProgress?.style) {
+    optProgress.style.width = optActive ? `${optPct}%` : '0%';
+  }
+  if (optLabel) {
+    optLabel.textContent = accelerationBusy
+      ? '正在连接…'
+      : (optimizePending || isOptimizing)
+        ? '正在优化…'
+        : '优化连接';
+  }
   if (optCount) {
-    if (acceleration.ready && totalNodes > 0) {
+    if (accelerationBusy) {
       optCount.hidden = false;
-      optCount.textContent = isOptimizing
-        ? `测速 ${Number(acceleration.testedNodeCount || 0)}/${totalNodes}`
-        : `${tierShort} ${activeNodes}/${totalNodes}`;
+      optCount.textContent = '启动中…';
+    } else if (optimizePending || (acceleration.ready && isOptimizing)) {
+      optCount.hidden = false;
+      optCount.textContent = totalNodes > 0 ? `测速 ${testedNodes}/${totalNodes}` : '测速中…';
+    } else if (acceleration.ready && totalNodes > 0) {
+      optCount.hidden = false;
+      optCount.textContent = `${tierShort} ${activeNodes}/${totalNodes}`;
     } else {
       optCount.hidden = true;
       optCount.textContent = '';
     }
   }
-  if ($('btn-optimize-conn')) {
-    $('btn-optimize-conn').disabled = !connected || accelerationBusy;
-    $('btn-optimize-conn').title = acceleration.ready && totalNodes > 0
-      ? `当前 ${acceleration.tierLabel || '全量节点'}（${activeNodes}/${totalNodes}）：优选节点 ${prefCount} · 次选节点 ${secCount} · 保底节点 ${fbCount}。点击重新异步优选`
-      : '开启加速并自动在后台优选高速节点池';
+  if (optBtn) {
+    optBtn.classList.toggle('is-optimizing', optActive);
+    optBtn.disabled = !connected || optActive;
+    optBtn.setAttribute('aria-busy', String(optActive));
+    optBtn.title = optActive
+      ? (totalNodes > 0 ? `正在测速优选节点（${testedNodes}/${totalNodes}）…` : '正在连接并异步优选高速节点…')
+      : acceleration.ready && totalNodes > 0
+        ? `当前 ${acceleration.tierLabel || '全量节点'}（${activeNodes}/${totalNodes}）：优选节点 ${prefCount} · 次选节点 ${secCount} · 保底节点 ${fbCount}。点击重新异步优选`
+        : '开启加速并自动在后台优选高速节点池';
   }
 
   const blocked = !connected || !listenerReady || !transfers.ready || !!fault() || !!summaryError || saveBusy || summary?.readyForDownloads !== true;
@@ -1519,6 +1591,7 @@ for (const btn of document.querySelectorAll('[data-auth-tab]')) {
 function userFrom(response) {
   const u = response?.user || response?.data?.user || response?.data || response || {};
   return {
+    uid: u.uid || '',
     username: u.username || u.email || '已登录用户',
     email: u.email || '',
     inviteCode: u.inviteCode || '',
@@ -1529,7 +1602,8 @@ function userFrom(response) {
     permanentTrafficLimit: u.permanentTrafficLimit,
     permanentTrafficConsumed: u.permanentTrafficConsumed,
     maxDevices: u.maxDevices,
-    expireAt: u.expireAt
+    expireAt: u.expireAt,
+    isActive: u.isActive
   };
 }
 
@@ -1636,12 +1710,16 @@ async function runAccount(action, fields = {}, { silent = false } = {}) {
   } finally {
     await refreshAcceleration();
     if (generation === account.generation) renderAccount();
+    if (account.user && (action === 'info' || action === 'login')) {
+      void maybeAutoStartAcceleration();
+    }
   }
 }
 
 async function logout() {
   if (!connected || logoutBusy) return;
   logoutBusy = true;
+  autoAccelAttemptedKey = '';
   account = accountReducer(account, { type: 'logout' });
   const generation = account.generation;
   renderAccount();
@@ -2232,13 +2310,17 @@ $('btn-optimize-conn')?.addEventListener('click', async () => {
     await setAcceleration(true);
     return;
   }
+  if (optimizePending || acceleration.optimizing) return;
+  optimizePending = true;
+  renderGates();
   try {
     acceleration = await invoke('optimize_acceleration');
     message('acceleration-status', acceleration.message || '');
-    renderGates();
-    showToast('已在后台重新测速并按优选 / 次选 / 保底节点池动态调度');
   } catch (error) {
     showToast(String(error), true);
+  } finally {
+    optimizePending = false;
+    renderGates();
   }
 });
 
