@@ -338,80 +338,265 @@ fn resolve_macos_target_app(exe_path: Option<&std::path::Path>) -> std::path::Pa
 }
 
 #[allow(dead_code)]
+const WINDOWS_CREATE_NO_WINDOW: u32 = 0x0800_0000;
+#[allow(dead_code)]
+const WINDOWS_CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+// Win32 CreateProcessW forbids combining CREATE_NO_WINDOW with DETACHED_PROCESS (0x0000_0008):
+// combining them causes powershell.exe to exit 0 immediately without executing -File.
+#[allow(dead_code)]
+const WINDOWS_HELPER_CREATION_FLAGS: u32 =
+    WINDOWS_CREATE_NO_WINDOW | WINDOWS_CREATE_NEW_PROCESS_GROUP;
+
+#[allow(dead_code)]
+fn normalize_windows_install_dir(path: &std::path::Path) -> String {
+    let raw = path.to_string_lossy();
+    let trimmed = raw.trim_end_matches('\\');
+    if trimmed.len() == 2 && trimmed.as_bytes()[1] == b':' {
+        format!("{trimmed}\\")
+    } else {
+        trimmed.to_string()
+    }
+}
+
+#[allow(dead_code)]
+fn build_windows_update_job_json(
+    old_pid: u32,
+    installer: &std::path::Path,
+    install_dir: &str,
+    exe_path: &std::path::Path,
+    target_version: &str,
+    old_sha256: Option<&str>,
+    log_path: &std::path::Path,
+) -> serde_json::Value {
+    serde_json::json!({
+        "oldPid": old_pid,
+        "installer": installer.to_string_lossy(),
+        "installDir": install_dir,
+        "exePath": exe_path.to_string_lossy(),
+        "targetVersion": target_version,
+        "oldSha256": old_sha256.unwrap_or(""),
+        "logPath": log_path.to_string_lossy(),
+    })
+}
+
+#[allow(dead_code)]
 fn windows_updater_script() -> &'static str {
     concat!(
         "\u{FEFF}",
         "param(\r\n",
-        "  [int]$OldPid,\r\n",
-        "  [string]$Installer,\r\n",
-        "  [string]$InstallDir,\r\n",
-        "  [string]$ExePath,\r\n",
-        "  [string]$LogPath\r\n",
+        "  [string]$JobFile = ''\r\n",
         ")\r\n",
         "$ErrorActionPreference = 'Continue'\r\n",
+        "if ([string]::IsNullOrWhiteSpace($JobFile)) {\r\n",
+        "  $JobFile = Join-Path $PSScriptRoot 'update-job.json'\r\n",
+        "}\r\n",
+        "$jobRaw = [System.IO.File]::ReadAllText($JobFile, [System.Text.Encoding]::UTF8)\r\n",
+        "$job = $jobRaw | ConvertFrom-Json\r\n",
+        "$OldPid = [int]$job.oldPid\r\n",
+        "$Installer = [string]$job.installer\r\n",
+        "$InstallDir = ([string]$job.installDir).TrimEnd('\\')\r\n",
+        "if ($InstallDir -match '^[A-Za-z]:$') { $InstallDir = \"$InstallDir\\\" }\r\n",
+        "$ExePath = [string]$job.exePath\r\n",
+        "$TargetVersion = ([string]$job.targetVersion).Trim()\r\n",
+        "$OldSha256 = ([string]$job.oldSha256).Trim().ToLowerInvariant()\r\n",
+        "$LogPath = [string]$job.logPath\r\n",
         "function Write-Log([string]$msg) {\r\n",
         "  $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'), $msg\r\n",
         "  Add-Content -LiteralPath $LogPath -Value $line -Encoding UTF8 -ErrorAction SilentlyContinue\r\n",
         "}\r\n",
-        "Write-Log \"Helper started: OldPid=$OldPid Installer=$Installer InstallDir=$InstallDir ExePath=$ExePath\"\r\n",
-        "$deadline = (Get-Date).AddSeconds(30)\r\n",
-        "while ((Get-Date) -lt $deadline) {\r\n",
-        "  if (-not (Get-Process -Id $OldPid -ErrorAction SilentlyContinue)) { break }\r\n",
-        "  Start-Sleep -Milliseconds 250\r\n",
+        "function Get-FileSha256Hex([string]$path) {\r\n",
+        "  if (-not (Test-Path -LiteralPath $path)) { return '' }\r\n",
+        "  $sha = [System.Security.Cryptography.SHA256]::Create()\r\n",
+        "  $stream = $null\r\n",
+        "  try {\r\n",
+        "    $stream = [System.IO.File]::OpenRead($path)\r\n",
+        "    $bytes = $sha.ComputeHash($stream)\r\n",
+        "    return ([System.BitConverter]::ToString($bytes)).Replace('-', '').ToLowerInvariant()\r\n",
+        "  } catch {\r\n",
+        "    return ''\r\n",
+        "  } finally {\r\n",
+        "    if ($null -ne $stream) { $stream.Dispose() }\r\n",
+        "    $sha.Dispose()\r\n",
+        "  }\r\n",
         "}\r\n",
-        "if (Get-Process -Id $OldPid -ErrorAction SilentlyContinue) {\r\n",
-        "  Write-Log \"OldPid=$OldPid still running after 30s; stopping forcefully\"\r\n",
-        "  Stop-Process -Id $OldPid -Force -ErrorAction SilentlyContinue\r\n",
-        "  Start-Sleep -Milliseconds 600\r\n",
+        "function Get-ExeVersion([string]$path) {\r\n",
+        "  if (-not (Test-Path -LiteralPath $path)) { return '' }\r\n",
+        "  try {\r\n",
+        "    $vi = (Get-Item -LiteralPath $path).VersionInfo\r\n",
+        "    $pv = if ($null -ne $vi.ProductVersion) { $vi.ProductVersion.Trim() } else { '' }\r\n",
+        "    if (-not [string]::IsNullOrWhiteSpace($pv)) { return $pv }\r\n",
+        "    $fv = if ($null -ne $vi.FileVersion) { $vi.FileVersion.Trim() } else { '' }\r\n",
+        "    return $fv\r\n",
+        "  } catch {\r\n",
+        "    return ''\r\n",
+        "  }\r\n",
+        "}\r\n",
+        "function Test-TargetInstalled([string]$path, [string]$targetVer, [string]$prevSha) {\r\n",
+        "  if (-not (Test-Path -LiteralPath $path)) { return $false }\r\n",
+        "  $ver = Get-ExeVersion $path\r\n",
+        "  if (-not [string]::IsNullOrWhiteSpace($targetVer) -and -not [string]::IsNullOrWhiteSpace($ver)) {\r\n",
+        "    if ($ver -eq $targetVer -or $ver.StartsWith(\"$targetVer.\") -or $ver.StartsWith(\"$targetVer-\")) {\r\n",
+        "      return $true\r\n",
+        "    }\r\n",
+        "    return $false\r\n",
+        "  }\r\n",
+        "  if (-not [string]::IsNullOrWhiteSpace($prevSha)) {\r\n",
+        "    $curSha = Get-FileSha256Hex $path\r\n",
+        "    if (-not [string]::IsNullOrWhiteSpace($curSha) -and $curSha -ne $prevSha) {\r\n",
+        "      return $true\r\n",
+        "    }\r\n",
+        "  }\r\n",
+        "  return $false\r\n",
+        "}\r\n",
+        "function Wait-FileUnlocked([string]$path, [int]$maxChecks) {\r\n",
+        "  for ($i = 0; $i -lt $maxChecks; $i++) {\r\n",
+        "    if (-not (Test-Path -LiteralPath $path)) { return $true }\r\n",
+        "    try {\r\n",
+        "      $fs = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)\r\n",
+        "      $fs.Close()\r\n",
+        "      return $true\r\n",
+        "    } catch {\r\n",
+        "      Start-Sleep -Milliseconds 250\r\n",
+        "    }\r\n",
+        "  }\r\n",
+        "  return $false\r\n",
+        "}\r\n",
+        "function Start-UpdatedApp([string]$exe) {\r\n",
+        "  $launchDir = Split-Path -Parent $exe\r\n",
+        "  Write-Log \"Launching updated application: $exe (cwd=$launchDir)\"\r\n",
+        "  try {\r\n",
+        "    $launched = Start-Process -FilePath $exe -WorkingDirectory $launchDir -WindowStyle Normal -PassThru -ErrorAction Stop\r\n",
+        "    Start-Sleep -Milliseconds 1200\r\n",
+        "    if ($null -ne $launched) {\r\n",
+        "      try {\r\n",
+        "        if (-not $launched.HasExited) {\r\n",
+        "          Write-Log \"Launch confirmed (PID=$($launched.Id) running)\"\r\n",
+        "          return $true\r\n",
+        "        }\r\n",
+        "        Write-Log \"Launched PID=$($launched.Id) exited quickly with code $($launched.ExitCode)\"\r\n",
+        "      } catch {\r\n",
+        "        Write-Log \"Launch started (PID=$($launched.Id))\"\r\n",
+        "        return $true\r\n",
+        "      }\r\n",
+        "    }\r\n",
+        "  } catch {\r\n",
+        "    Write-Log \"Start-Process launch failed: $($_.Exception.Message)\"\r\n",
+        "  }\r\n",
+        "  try {\r\n",
+        "    $existing = Get-Process -Name 'biodownloader-pro' -ErrorAction SilentlyContinue\r\n",
+        "    if ($existing) {\r\n",
+        "      Write-Log 'Updated application process already running'\r\n",
+        "      return $true\r\n",
+        "    }\r\n",
+        "  } catch {}\r\n",
+        "  try {\r\n",
+        "    Write-Log \"Fallback launch via explorer.exe: $exe\"\r\n",
+        "    Start-Process -FilePath \"$env:SystemRoot\\explorer.exe\" -ArgumentList ('\"' + $exe + '\"') -WindowStyle Normal\r\n",
+        "    Write-Log 'Fallback explorer launch requested'\r\n",
+        "    return $true\r\n",
+        "  } catch {\r\n",
+        "    Write-Log \"ERROR: Fallback explorer launch failed: $($_.Exception.Message)\"\r\n",
+        "    return $false\r\n",
+        "  }\r\n",
+        "}\r\n",
+        "Write-Log \"Helper started: OldPid=$OldPid Target=$TargetVersion Installer=$Installer InstallDir=$InstallDir ExePath=$ExePath\"\r\n",
+        "if ($OldPid -gt 0) {\r\n",
+        "  $deadline = (Get-Date).AddSeconds(30)\r\n",
+        "  while ((Get-Date) -lt $deadline) {\r\n",
+        "    if (-not (Get-Process -Id $OldPid -ErrorAction SilentlyContinue)) { break }\r\n",
+        "    Start-Sleep -Milliseconds 200\r\n",
+        "  }\r\n",
+        "  if (Get-Process -Id $OldPid -ErrorAction SilentlyContinue) {\r\n",
+        "    Write-Log \"OldPid=$OldPid still running after 30s; stopping forcefully\"\r\n",
+        "    Stop-Process -Id $OldPid -Force -ErrorAction SilentlyContinue\r\n",
+        "    Start-Sleep -Milliseconds 600\r\n",
+        "  }\r\n",
         "}\r\n",
         "try {\r\n",
         "  $normDir = $InstallDir.TrimEnd('\\') + '\\'\r\n",
-        "  Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {\r\n",
-        "    $_.ExecutablePath -and $_.ExecutablePath.StartsWith($normDir, [StringComparison]::OrdinalIgnoreCase)\r\n",
-        "  } | ForEach-Object {\r\n",
-        "    Write-Log \"Stopping lingering bundled child PID=$($_.ProcessId) ($($_.Name))\"\r\n",
-        "    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue\r\n",
+        "  $procs = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue\r\n",
+        "  if (-not $procs) {\r\n",
+        "    $procs = Get-WmiObject Win32_Process -ErrorAction SilentlyContinue\r\n",
+        "  }\r\n",
+        "  if ($procs) {\r\n",
+        "    $procs | Where-Object {\r\n",
+        "      $_.ExecutablePath -and $_.ExecutablePath.StartsWith($normDir, [StringComparison]::OrdinalIgnoreCase)\r\n",
+        "    } | ForEach-Object {\r\n",
+        "      Write-Log \"Stopping lingering bundled child PID=$($_.ProcessId) ($($_.Name))\"\r\n",
+        "      Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue\r\n",
+        "    }\r\n",
         "  }\r\n",
         "} catch {}\r\n",
-        "for ($i = 0; $i -lt 24; $i++) {\r\n",
-        "  try {\r\n",
-        "    if (Test-Path -LiteralPath $ExePath) {\r\n",
-        "      $fs = [System.IO.File]::Open($ExePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)\r\n",
-        "      $fs.Close()\r\n",
-        "    }\r\n",
-        "    break\r\n",
-        "  } catch {\r\n",
-        "    Start-Sleep -Milliseconds 250\r\n",
+        "$unlockedExe = Wait-FileUnlocked $ExePath 40\r\n",
+        "Write-Log \"Main binary unlock check: $unlockedExe\"\r\n",
+        "foreach ($rel in @('managed-mihomo\\mihomo-windows-amd64.exe', 'legacy-aria2\\aria2c.exe')) {\r\n",
+        "  $sub = Join-Path $InstallDir $rel\r\n",
+        "  if (Test-Path -LiteralPath $sub) {\r\n",
+        "    $null = Wait-FileUnlocked $sub 16\r\n",
         "  }\r\n",
         "}\r\n",
-        "$nsisArgs = \"/S /D=$InstallDir\"\r\n",
+        "$nsisArgs = \"/S /UPDATE /D=$InstallDir\"\r\n",
         "$exitCode = -1\r\n",
+        "$upgraded = $false\r\n",
+        "$launchExe = $ExePath\r\n",
+        "$fallbackExe = Join-Path $env:LOCALAPPDATA 'BioDownloader Pro\\biodownloader-pro.exe'\r\n",
         "for ($attempt = 1; $attempt -le 2; $attempt++) {\r\n",
         "  Write-Log \"Running NSIS attempt $attempt : $Installer $nsisArgs\"\r\n",
         "  try {\r\n",
-        "    $proc = Start-Process -FilePath $Installer -ArgumentList $nsisArgs -WindowStyle Hidden -PassThru\r\n",
-        "    $proc.WaitForExit()\r\n",
-        "    $exitCode = $proc.ExitCode\r\n",
-        "    Write-Log \"NSIS attempt $attempt exited with code $exitCode\"\r\n",
-        "    if ($exitCode -eq 0) { break }\r\n",
+        "    $psi = New-Object System.Diagnostics.ProcessStartInfo\r\n",
+        "    $psi.FileName = $Installer\r\n",
+        "    $psi.Arguments = $nsisArgs\r\n",
+        "    $psi.WorkingDirectory = Split-Path -Parent $Installer\r\n",
+        "    $psi.UseShellExecute = $false\r\n",
+        "    $psi.CreateNoWindow = $true\r\n",
+        "    $proc = [System.Diagnostics.Process]::Start($psi)\r\n",
+        "    if ($null -eq $proc) {\r\n",
+        "      Write-Log \"NSIS attempt $attempt failed to start process\"\r\n",
+        "    } else {\r\n",
+        "      $finished = $proc.WaitForExit(180000)\r\n",
+        "      if (-not $finished) {\r\n",
+        "        Write-Log \"NSIS attempt $attempt timed out after 180s; terminating\"\r\n",
+        "        try { $proc.Kill() } catch {}\r\n",
+        "        $exitCode = -2\r\n",
+        "      } else {\r\n",
+        "        $exitCode = $proc.ExitCode\r\n",
+        "        Write-Log \"NSIS attempt $attempt exited with code $exitCode\"\r\n",
+        "      }\r\n",
+        "      $proc.Dispose()\r\n",
+        "    }\r\n",
         "  } catch {\r\n",
         "    Write-Log \"NSIS attempt $attempt threw: $($_.Exception.Message)\"\r\n",
         "  }\r\n",
+        "  Start-Sleep -Milliseconds 600\r\n",
+        "  if (Test-TargetInstalled $ExePath $TargetVersion $OldSha256) {\r\n",
+        "    $launchExe = $ExePath\r\n",
+        "    $upgraded = $true\r\n",
+        "    break\r\n",
+        "  }\r\n",
+        "  if ((Test-Path -LiteralPath $fallbackExe) -and (Test-TargetInstalled $fallbackExe $TargetVersion $OldSha256)) {\r\n",
+        "    $launchExe = $fallbackExe\r\n",
+        "    $upgraded = $true\r\n",
+        "    break\r\n",
+        "  }\r\n",
+        "  Write-Log \"Post-attempt $attempt version check not yet target ($TargetVersion): current=$(Get-ExeVersion $ExePath)\"\r\n",
         "  Start-Sleep -Seconds 2\r\n",
         "}\r\n",
-        "Start-Sleep -Milliseconds 800\r\n",
-        "$launchExe = $ExePath\r\n",
-        "if (-not (Test-Path -LiteralPath $launchExe)) {\r\n",
-        "  $fallback = Join-Path $env:LOCALAPPDATA 'BioDownloader Pro\\biodownloader-pro.exe'\r\n",
-        "  if (Test-Path -LiteralPath $fallback) { $launchExe = $fallback }\r\n",
-        "}\r\n",
-        "if (Test-Path -LiteralPath $launchExe) {\r\n",
-        "  $launchDir = Split-Path -Parent $launchExe\r\n",
-        "  Write-Log \"Launching updated application: $launchExe (cwd=$launchDir)\"\r\n",
-        "  Start-Process -FilePath $launchExe -WorkingDirectory $launchDir\r\n",
-        "  Write-Log 'Launch requested successfully'\r\n",
+        "if ($upgraded) {\r\n",
+        "  Write-Log \"Verified upgraded binary: $launchExe (version=$(Get-ExeVersion $launchExe))\"\r\n",
+        "  $null = Start-UpdatedApp $launchExe\r\n",
         "} else {\r\n",
-        "  Write-Log \"ERROR: Executable not found after update: $launchExe\"\r\n",
+        "  Write-Log \"WARN: Silent install did not reach target $TargetVersion (exit=$exitCode, current=$(Get-ExeVersion $ExePath)); falling back to interactive passive installer\"\r\n",
+        "  try {\r\n",
+        "    Start-Process -FilePath $Installer -ArgumentList \"/P /UPDATE /R /D=$InstallDir\" -WorkingDirectory (Split-Path -Parent $Installer) -WindowStyle Normal\r\n",
+        "    Write-Log 'Fallback passive installer (/P /UPDATE /R) launched'\r\n",
+        "  } catch {\r\n",
+        "    Write-Log \"Fallback passive installer failed: $($_.Exception.Message); launching plain installer\"\r\n",
+        "    try {\r\n",
+        "      Start-Process -FilePath $Installer -WindowStyle Normal\r\n",
+        "    } catch {\r\n",
+        "      Write-Log \"ERROR: Plain installer launch failed: $($_.Exception.Message)\"\r\n",
+        "    }\r\n",
+        "  }\r\n",
         "}\r\n"
     )
 }
@@ -733,28 +918,54 @@ pub async fn install_pro_release(app: tauri::AppHandle) -> Result<serde_json::Va
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 
         let exe_path = std::env::current_exe()
             .map(|p| strip_windows_verbatim_prefix(&p))
             .map_err(|_| "无法定位当前运行程序路径")?;
-        let install_dir = exe_path
+        let install_dir_path = exe_path
             .parent()
             .ok_or("无法定位当前安装目录")?
             .to_path_buf();
+        let install_dir_str = normalize_windows_install_dir(&install_dir_path);
         let installer_clean = strip_windows_verbatim_prefix(&installer_path);
         let cache_clean = strip_windows_verbatim_prefix(&cache_dir);
         let script_path = cache_clean.join("apply-update.ps1");
+        let job_path = cache_clean.join("update-job.json");
         let log_path = cache_clean.join("update-helper.log");
+        let boot_log_path = cache_clean.join("update-helper-bootstrap.log");
+
+        let old_sha256 = std::fs::read(&exe_path).ok().map(|bytes| {
+            Sha256::digest(&bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        });
+        let job_json = build_windows_update_job_json(
+            std::process::id(),
+            &installer_clean,
+            &install_dir_str,
+            &exe_path,
+            &meta.latest,
+            old_sha256.as_deref(),
+            &log_path,
+        );
+        let job_bytes = serde_json::to_vec_pretty(&job_json)
+            .map_err(|e| format!("无法序列化静默更新参数: {e}"))?;
+        std::fs::write(&job_path, job_bytes)
+            .map_err(|e| format!("无法写入静默更新参数文件: {e}"))?;
         std::fs::write(&script_path, windows_updater_script())
             .map_err(|e| format!("无法写入静默更新脚本: {e}"))?;
+        let _ = std::fs::remove_file(&log_path);
 
-        teardown_children_before_update(&app);
+        let (boot_stdout, boot_stderr) = match std::fs::File::create(&boot_log_path) {
+            Ok(f) => match f.try_clone() {
+                Ok(f2) => (Stdio::from(f), Stdio::from(f2)),
+                Err(_) => (Stdio::null(), Stdio::from(f)),
+            },
+            Err(_) => (Stdio::null(), Stdio::null()),
+        };
 
-        let pid_str = std::process::id().to_string();
-        Command::new(windows_powershell())
+        let helper_spawn = Command::new(windows_powershell())
             .args([
                 "-NoProfile",
                 "-NonInteractive",
@@ -763,28 +974,65 @@ pub async fn install_pro_release(app: tauri::AppHandle) -> Result<serde_json::Va
                 "-WindowStyle",
                 "Hidden",
                 "-File",
-                &script_path.to_string_lossy(),
-                "-OldPid",
-                &pid_str,
-                "-Installer",
-                &installer_clean.to_string_lossy(),
-                "-InstallDir",
-                &install_dir.to_string_lossy(),
-                "-ExePath",
-                &exe_path.to_string_lossy(),
-                "-LogPath",
-                &log_path.to_string_lossy(),
             ])
-            .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+            .arg(&script_path)
+            .creation_flags(WINDOWS_HELPER_CREATION_FLAGS)
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("无法启动后台静默更新进程: {e}"))?;
+            .stdout(boot_stdout)
+            .stderr(boot_stderr)
+            .spawn();
+
+        let mut launched_via_helper = false;
+        if let Ok(mut child) = helper_spawn {
+            let deadline = Instant::now() + Duration::from_millis(1500);
+            loop {
+                match child.try_wait() {
+                    Ok(Some(_status)) => {
+                        // A healthy helper waits for OldPid (this running process) before exiting;
+                        // an immediate exit means powershell.exe failed to run apply-update.ps1.
+                        launched_via_helper = false;
+                        break;
+                    }
+                    Ok(None) => {
+                        let log_ready = std::fs::metadata(&log_path)
+                            .map(|m| m.len() > 0)
+                            .unwrap_or(false);
+                        if log_ready || Instant::now() >= deadline {
+                            launched_via_helper = true;
+                            break;
+                        }
+                    }
+                    Err(_) => {
+                        launched_via_helper = true;
+                        break;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+
+        if !launched_via_helper {
+            teardown_children_before_update(&app);
+            // Direct NSIS native passive update + auto-relaunch fallback.
+            // NSIS requires /D= to be last and unquoted even when the path contains spaces.
+            let mut fallback = Command::new(&installer_clean);
+            fallback
+                .args(["/P", "/UPDATE", "/R"])
+                .raw_arg(format!("/D={install_dir_str}"))
+                .creation_flags(WINDOWS_CREATE_NEW_PROCESS_GROUP)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            fallback
+                .spawn()
+                .map_err(|e| format!("无法启动后台更新进程与安装程序: {e}"))?;
+        } else {
+            teardown_children_before_update(&app);
+        }
 
         let app_handle = app.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(450));
+            std::thread::sleep(Duration::from_millis(350));
             app_handle.exit(0);
         });
         return Ok(serde_json::json!({
@@ -792,6 +1040,7 @@ pub async fn install_pro_release(app: tauri::AppHandle) -> Result<serde_json::Va
             "version": meta.latest,
             "action": "launched_installer",
             "restarting": true,
+            "mode": if launched_via_helper { "silent_helper" } else { "passive_fallback" },
             "path": installer_clean.display().to_string(),
             "logPath": log_path.display().to_string(),
         }));
@@ -996,9 +1245,35 @@ mod tests {
         );
         let win_script = windows_updater_script();
         assert!(win_script.starts_with('\u{FEFF}'));
+        assert!(win_script.contains("update-job.json"));
         assert!(win_script.contains("Get-Process -Id $OldPid"));
-        assert!(win_script.contains("/S /D=$InstallDir"));
-        assert!(win_script.contains("Start-Process -FilePath $launchExe"));
+        assert!(win_script.contains("/S /UPDATE /D=$InstallDir"));
+        assert!(win_script.contains("/P /UPDATE /R /D=$InstallDir"));
+        assert!(win_script.contains("Test-TargetInstalled"));
+        assert!(win_script.contains("Start-Process -FilePath $exe -WorkingDirectory $launchDir -WindowStyle Normal"));
+        // Guard against regressing into mutually exclusive Win32 flags (DETACHED_PROCESS = 0x8).
+        assert_eq!(WINDOWS_HELPER_CREATION_FLAGS & 0x0000_0008, 0);
+        assert_eq!(WINDOWS_HELPER_CREATION_FLAGS, 0x0800_0200);
+        assert_eq!(
+            normalize_windows_install_dir(std::path::Path::new(r"C:\Users\we\BioDownloader Pro\")),
+            r"C:\Users\we\BioDownloader Pro"
+        );
+        assert_eq!(
+            normalize_windows_install_dir(std::path::Path::new(r"C:\")),
+            r"C:\"
+        );
+        let job = build_windows_update_job_json(
+            4242,
+            std::path::Path::new(r"C:\tmp\setup.exe"),
+            r"C:\Users\测试\BioDownloader Pro",
+            std::path::Path::new(r"C:\Users\测试\BioDownloader Pro\biodownloader-pro.exe"),
+            "3.0.18",
+            Some("deadbeef"),
+            std::path::Path::new(r"C:\tmp\update-helper.log"),
+        );
+        assert_eq!(job["oldPid"], 4242);
+        assert_eq!(job["targetVersion"], "3.0.18");
+        assert_eq!(job["installDir"], r"C:\Users\测试\BioDownloader Pro");
         let mac_script = macos_updater_script();
         assert!(mac_script.contains("kill -0 \"$OLD_PID\""));
         assert!(mac_script.contains("/usr/bin/ditto \"$SRC_APP\" \"$STAGE_APP\""));
