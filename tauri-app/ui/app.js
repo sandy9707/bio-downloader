@@ -15,8 +15,9 @@ import { newProbe, probeReason, beginProbe, finishProbe } from './probe.mjs';
 import { createDirectoryPicker } from './directory.mjs';
 import { createPreferences, createDownloadDefaults } from './preferences.mjs';
 import { mountMigration } from './migration.mjs';
-import { mountLegacyAria2 } from './legacy-aria2.mjs';
 import { createAccountPortal } from './account-portal.mjs';
+import { mountCloudWorkspace } from './cloud-workspace.mjs';
+import { mountFirstRunGuide } from './first-run-guide.mjs';
 import { mountSourceAuthorization } from './source-authorization.mjs';
 import { mountLinuxWeb } from './linux-web.mjs';
 import { mountGuidedExtraction } from './guided-extract.mjs';
@@ -235,8 +236,16 @@ function renderPreferences() {
   }
 }
 
-const legacyAria2 = mountLegacyAria2($('legacy-aria2-panel'), { invoke, available: () => connected && !disposed });
 const migration = $('migration-panel') ? mountMigration($('migration-panel'), { invoke: (command, args) => native.core.invoke(command, args), available: () => connected && !disposed }) : null;
+const cloudWorkspace = mountCloudWorkspace({
+  invoke,
+  isConnected: () => connected && !disposed,
+  isAuthenticated: () => Boolean(account.user),
+  getUser: () => account.user,
+  openProfile: () => showView('profile-tab'),
+  showToast
+});
+mountFirstRunGuide();
 const accountQueue = createAccountQueue(invoke);
 const accountPortal = createAccountPortal({
   invoke: (command, args) => native.core.invoke(command, args),
@@ -288,28 +297,12 @@ async function refreshEngineResources() {
   }
 }
 
-async function openCloudWorkspace() {
-  const button = $('cloud-workspace-open');
-  if (!button || button.disabled) return;
-  button.disabled = true;
-  try {
-    await invoke('open_cloud_workspace', { request: {} });
-    message('cloud-workspace-notice', '已在系统默认浏览器打开官网云工作区，请使用原账号登录查看历史与分享。');
-  } catch {
-    message('cloud-workspace-notice', '无法打开系统浏览器，请检查默认浏览器设置。', true);
-  } finally {
-    button.disabled = !connected || disposed;
-  }
-}
-
 $('plugins-recheck')?.addEventListener('click', refreshEngineResources);
-$('cloud-workspace-open')?.addEventListener('click', openCloudWorkspace);
-$('cloud-back-local')?.addEventListener('click', () => showView('download-hub'));
 
 for (const button of document.querySelectorAll('[data-engine-panel]')) {
   button.addEventListener('click', () => {
     const target = button.dataset.enginePanel;
-    showView(target === 'legacy-aria2-panel' ? 'transfers-tab' : 'download-hub');
+    showView('download-hub');
     const panel = $(target);
     if (!panel) return;
     const details = panel.closest('details');
@@ -322,6 +315,7 @@ for (const button of document.querySelectorAll('[data-engine-panel]')) {
 
 function showView(id) {
   if (id !== 'transfers-tab') sourceAuthorization.close();
+  if (id !== 'cloud-tab') cloudWorkspace.leave();
   for (const section of document.querySelectorAll('.tab-view')) section.hidden = section.id !== id;
   for (const button of document.querySelectorAll('[data-view]')) {
     const active = button.dataset.view === id;
@@ -337,7 +331,7 @@ function showView(id) {
   if (id === 'transfers-tab' && connected && listenerReady && !transfers.syncing) {
     void syncTransfers();
   }
-  if (id === 'cloud-tab' && $('cloud-workspace-open')) $('cloud-workspace-open').disabled = !connected || disposed;
+  if (id === 'cloud-tab') void cloudWorkspace.enter();
   if (id === 'store-tab' && !storeLoaded) void loadStore();
   if (id === 'settings-tab') void loadEngineAssignments();
 }
@@ -1541,6 +1535,7 @@ function userFrom(response) {
 
 function renderAccount() {
   if (checkout && (!account.user || checkout.owner !== account.user.username)) closePurchaseDialog();
+  cloudWorkspace.syncAuth();
   const u = account.user;
 
   if ($('auth-card')) $('auth-card').hidden = Boolean(u);

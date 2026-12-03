@@ -20,6 +20,21 @@
   --hig-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px var(--hig-hairline);
   --hig-radius-card: 12px;
   --hig-radius-ctrl: 8px;
+  /* Shared aliases for native Cloud Download & First-Run Guide stylesheets */
+  --card-bg: var(--bg-card);
+  --surface-subtle: var(--subtle);
+  --btn-secondary-bg: var(--bg-card);
+  --card-bg-selected: var(--selected);
+  --primary-color: var(--primary);
+  --primary-grad: var(--primary);
+  --success-grad: var(--success);
+  --status-success: var(--success);
+  --status-warning: var(--warning);
+  --status-error: var(--danger);
+  --package-card-bg: var(--bg-card);
+  --progress-bar-bg: var(--subtle);
+  --code-bg: var(--subtle);
+  --code-text: var(--text-main);
 }
 
 body.dark-mode {

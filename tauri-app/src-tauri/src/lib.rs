@@ -16,6 +16,8 @@ mod native_ui_validation;
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
 mod external_engine;
 mod account_portal;
+#[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
+mod cloud_download;
 mod linux_web;
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
 mod commands;
@@ -285,6 +287,8 @@ pub fn run() {
             account_portal::install_pro_release,
             account_portal::open_pro_downloads,
             account_portal::open_cloud_workspace,
+            cloud_download::cloud_download_action,
+            cloud_download::open_cloud_external_url,
             linux_web::linux_web_scan,
             linux_web::linux_web_connect,
             linux_web::linux_web_disconnect,

@@ -36,11 +36,22 @@ fn legacy_ss_and_tcp_trojan_remain_supported() {
 }
 #[test]
 fn vmess_and_mixed_unsupported_protocols_keep_valid_nodes() {
- let mixed="proxies:\n- name: vm\n  type: vmess\n  server: example.test\n  port: 443\n  uuid: 00000000-0000-4000-8000-000000000001\n  alterId: 0\n  cipher: auto\n  tls: false\n  skip-cert-verify: true\n  udp: true\n- name: exotic\n  type: hysteria2\n  server: example.test\n  port: 443\n  password: synthetic-only\n";
+ let mixed="proxies:\n- name: vm\n  type: vmess\n  server: example.test\n  port: 443\n  uuid: 00000000-0000-4000-8000-000000000001\n  alterId: 0\n  cipher: auto\n  tls: false\n  skip-cert-verify: true\n  udp: true\n- name: exotic\n  type: wireguard\n  server: example.test\n  port: 443\n  password: synthetic-only\n";
  let n=parse(mixed.as_bytes()).unwrap();
  assert_eq!(n.counts(),(1,1));
  assert_eq!(n.0[0]["type"],"vmess");
  assert_eq!(n.0[0]["skip-cert-verify"],true);
+}
+#[test]
+fn hysteria2_nodes_preserve_ports_sni_fingerprint_and_reject_invalid() {
+ let hy2="proxies:\n- name: jp-hy2\n  type: hysteria2\n  server: hy2.example.test\n  port: 61000\n  ports: 61000-62000\n  mport: 61000-62000\n  password: synthetic-password\n  sni: hy2.example.test\n  fingerprint: 1d7995901a93bada6d17f10289441793e8ec54ee314d9f04f3a9d05daa622331\n  skip-cert-verify: true\n  udp: true\n";
+ let n=parse(hy2.as_bytes()).unwrap();
+ assert_eq!(n.counts(),(1,1));
+ assert_eq!(n.0[0]["type"],"hysteria2");
+ assert_eq!(n.0[0]["ports"],"61000-62000");
+ assert_eq!(n.0[0]["skip-cert-verify"],true);
+ assert!(parse(hy2.replace("61000-62000","61000;rm").as_bytes()).is_err());
+ assert!(parse(hy2.replace("1d7995901a93bada6d17f10289441793e8ec54ee314d9f04f3a9d05daa622331","not-hex!").as_bytes()).is_err());
 }
 #[test]
 fn live_mixed_vless_trojan_vmess_and_extra_ws_node_keeps_valid_nodes() {

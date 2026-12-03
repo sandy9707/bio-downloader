@@ -15,6 +15,7 @@ pub mod budgeted_range_reader;
 pub use budgeted_range_reader::segment_staging_writer;
 mod diagnostics;
 mod hf_redirect;
+mod parallel_range;
 pub mod publication;
 #[cfg(feature = "range-foundation")]
 pub mod range_foundation;
@@ -133,6 +134,8 @@ struct Journal {
 #[derive(Clone)]
 pub struct Downloader {
     client: reqwest::Client,
+    chunk_client: reqwest::Client,
+    is_proxied: bool,
 }
 
 pub fn sidecar_paths(destination: &Path) -> (PathBuf, PathBuf) {
@@ -183,6 +186,7 @@ fn cancelled(token: &CancellationToken, bytes: u64) -> Result<(), Error> {
 impl Downloader {
     pub fn new(route: NetworkRoute) -> Result<Self, Error> {
         // Never inherit environment proxies, including for explicitly proxied clients.
+        let is_proxied = matches!(route, NetworkRoute::Proxy(_));
         let builder = reqwest::Client::builder()
             .no_proxy()
             // The scheduler owns retry attempts and waits, including protocol NACKs.
@@ -191,12 +195,24 @@ impl Downloader {
             .redirect(hf_redirect::policy())
             .connect_timeout(Duration::from_secs(30))
             .read_timeout(Duration::from_secs(60));
-        let builder = match route {
-            NetworkRoute::Direct => builder,
-            NetworkRoute::Proxy(url) => builder.proxy(reqwest::Proxy::all(url)?),
+        let chunk_builder = reqwest::Client::builder()
+            .no_proxy()
+            .retry(reqwest::retry::never())
+            .redirect(hf_redirect::policy())
+            .pool_max_idle_per_host(0)
+            .connect_timeout(Duration::from_secs(20))
+            .read_timeout(Duration::from_secs(30));
+        let (builder, chunk_builder) = match route {
+            NetworkRoute::Direct => (builder, chunk_builder),
+            NetworkRoute::Proxy(url) => (
+                builder.proxy(reqwest::Proxy::all(&url)?),
+                chunk_builder.proxy(reqwest::Proxy::all(&url)?),
+            ),
         };
         Ok(Self {
             client: builder.build()?,
+            chunk_client: chunk_builder.build()?,
+            is_proxied,
         })
     }
 
@@ -249,6 +265,23 @@ impl Downloader {
             return Err(rejected(
                 "orphan partial or journal; preserve for explicit recovery",
             ));
+        }
+        // For fresh downloads (or multi-segment resume) on Range-capable large files,
+        // use parallel chunk workers across fresh sockets so round-robin proxies scale linearly.
+        if partial_len.is_none() && !has_journal {
+            if let parallel_range::ParallelOutcome::Completed {
+                part_path,
+                meta_path,
+                total,
+                strong_etag,
+            } = self
+                .try_parallel_range_download(request, &url, token, &progress)
+                .await?
+            {
+                return self
+                    .finish(request, token, &part_path, &meta_path, total, strong_etag)
+                    .await;
+            }
         }
         let source_identity = format!("{:x}", sha2::Sha256::digest(request.url.as_bytes()));
         let mut journal = if has_journal {
@@ -662,12 +695,15 @@ mod round43_phase_tests {
     async fn waiting_response_has_zero_progress_before_timeout() {
         tokio::time::timeout(Duration::from_secs(3), async {
             let (request, _dir, server) = fixture(b"", Duration::from_millis(150)).await;
+            let client = reqwest::Client::builder()
+                .no_proxy()
+                .read_timeout(Duration::from_millis(50))
+                .build()
+                .unwrap();
             let downloader = Downloader {
-                client: reqwest::Client::builder()
-                    .no_proxy()
-                    .read_timeout(Duration::from_millis(50))
-                    .build()
-                    .unwrap(),
+                chunk_client: client.clone(),
+                client,
+                is_proxied: false,
             };
             let events = Arc::new(Mutex::new(Vec::new()));
             let out = events.clone();
@@ -730,6 +766,66 @@ mod round43_phase_tests {
         })
         .await
         .unwrap();
+    }
+    #[tokio::test]
+    async fn parallel_range_downloads_large_file_with_md5_and_cleanup() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let total_len: usize = 5 * 1024 * 1024 + 12345; // > 4 MiB => 2 parallel chunks
+        let payload: Arc<Vec<u8>> = Arc::new((0..total_len).map(|i| ((i * 31 + 7) % 251) as u8).collect());
+        let expected_md5 = format!("{:x}", Md5::digest(&*payload));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let data = payload.clone();
+        let server = tokio::spawn(async move {
+            for _ in 0..8 {
+                let Ok((mut sock, _)) = listener.accept().await else { break };
+                let data = data.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let Ok(n) = sock.read(&mut buf).await else { return };
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let first_line = req.lines().next().unwrap_or("");
+                    if first_line.starts_with("HEAD ") {
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nETag: \"par-v1\"\r\nConnection: close\r\n\r\n",
+                            data.len()
+                        );
+                        let _ = sock.write_all(resp.as_bytes()).await;
+                    } else if let Some(range_line) = req.lines().find(|l| l.to_ascii_lowercase().starts_with("range:")) {
+                        let spec = range_line.split(':').nth(1).unwrap().trim().trim_start_matches("bytes=");
+                        let (s, e) = spec.split_once('-').unwrap();
+                        let start: usize = s.parse().unwrap();
+                        let end: usize = e.parse().unwrap();
+                        let slice = &data[start..=end];
+                        let hdr = format!(
+                            "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nETag: \"par-v1\"\r\nConnection: close\r\n\r\n",
+                            slice.len(), start, end, data.len()
+                        );
+                        let _ = sock.write_all(hdr.as_bytes()).await;
+                        let _ = sock.write_all(slice).await;
+                    }
+                });
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let request = DownloadRequest {
+            url: format!("http://{addr}/big.bin"),
+            destination: dir.path().join("big.bin"),
+            size: Some(total_len as u64),
+            md5: Some(expected_md5),
+        };
+        let result = Downloader::new(NetworkRoute::Direct)
+            .unwrap()
+            .download(&request, &CancellationToken::new(), |_| {})
+            .await
+            .unwrap();
+        assert_eq!(result.bytes, total_len as u64);
+        assert!(result.md5_verified);
+        assert_eq!(tokio::fs::read(&request.destination).await.unwrap(), *payload);
+        let (sp, sm) = parallel_range::seg_sidecar_paths(&request.destination);
+        assert!(!sp.exists());
+        assert!(!sm.exists());
+        server.abort();
     }
 }
 

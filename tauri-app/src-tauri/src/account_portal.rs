@@ -119,6 +119,10 @@ pub(crate) fn launch(mut command: Command) -> Result<(), ()> {
     )
 }
 
+pub(crate) fn open_validated_url(destination: &str) -> Result<(), String> {
+    guarded_open(&OPEN_GATE, destination, launch).map_err(str::to_string)
+}
+
 #[tauri::command]
 pub async fn open_account_portal(request: OpenRequest) -> Result<(), String> {
     let _ = request;

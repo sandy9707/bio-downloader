@@ -40,10 +40,19 @@ impl NodeTierSnapshot {
     }
 }
 
+/// Minimum active node pool size for a higher tier to be selected on its own.
+/// If a tier has fewer than 5 nodes, step down cumulatively (preserving faster nodes)
+/// so parallel downloads always have enough round-robin proxies instead of pinning on 1-4 nodes.
+const MIN_TIER_POOL_SIZE: usize = 5;
+
 /// Classify node probe results into 3 user-facing tiers:
-/// - 优选节点 (`preferred`): delay <= 280ms (~>= 6 Mbps equivalent on 512 KiB / low-RTT probe)
-/// - 次选节点 (`secondary`): delay <= 750ms (~>= 2 Mbps equivalent)
-/// - 保底节点 (`fallback`): reachable with delay > 750ms
+/// - 优选节点 (`preferred`): delay <= 550ms (low-RTT Asia / QUIC dedicated lines)
+/// - 次选节点 (`secondary`): 551ms..=1500ms (trans-Pacific US dedicated lines, 15-38 Mbps)
+/// - 保底节点 (`fallback`): reachable with delay > 1500ms
+///
+/// Selection requires at least `MIN_TIER_POOL_SIZE` (5) nodes before restricting to
+/// `preferred` or `preferred + secondary`; otherwise falls back to all reachable nodes
+/// (`保底节点`, even if fewer than 5 are reachable), and only falls back to `all` when 0 pass.
 pub(crate) fn classify_node_tiers(
     all_names: &[String],
     results: &[(String, Option<u64>)],
@@ -54,9 +63,9 @@ pub(crate) fn classify_node_tiers(
     for (name, delay_ms) in results {
         let Some(ms) = delay_ms else { continue; };
         if *ms == 0 { continue; }
-        if *ms <= 280 {
+        if *ms <= 550 {
             preferred.push((name.clone(), *ms));
-        } else if *ms <= 750 {
+        } else if *ms <= 1500 {
             secondary.push((name.clone(), *ms));
         } else {
             fallback.push((name.clone(), *ms));
@@ -66,13 +75,37 @@ pub(crate) fn classify_node_tiers(
     secondary.sort_by_key(|(_, ms)| *ms);
     fallback.sort_by_key(|(_, ms)| *ms);
 
+    let pref_and_sec_len = preferred.len() + secondary.len();
+    let total_reachable_len = pref_and_sec_len + fallback.len();
+
     let (tier, tier_label, active_nodes): (&'static str, &'static str, Vec<String>) =
-        if !preferred.is_empty() {
-            ("preferred", "优选节点", preferred.iter().map(|(n, _)| n.clone()).collect())
-        } else if !secondary.is_empty() {
-            ("secondary", "次选节点", secondary.iter().map(|(n, _)| n.clone()).collect())
-        } else if !fallback.is_empty() {
-            ("fallback", "保底节点", fallback.iter().map(|(n, _)| n.clone()).collect())
+        if preferred.len() >= MIN_TIER_POOL_SIZE {
+            (
+                "preferred",
+                "优选节点",
+                preferred.iter().map(|(n, _)| n.clone()).collect(),
+            )
+        } else if pref_and_sec_len >= MIN_TIER_POOL_SIZE {
+            (
+                "secondary",
+                "次选节点",
+                preferred
+                    .iter()
+                    .chain(secondary.iter())
+                    .map(|(n, _)| n.clone())
+                    .collect(),
+            )
+        } else if total_reachable_len > 0 {
+            (
+                "fallback",
+                "保底节点",
+                preferred
+                    .iter()
+                    .chain(secondary.iter())
+                    .chain(fallback.iter())
+                    .map(|(n, _)| n.clone())
+                    .collect(),
+            )
         } else {
             ("all", "全量节点", all_names.to_vec())
         };
@@ -98,10 +131,10 @@ fn probe_single_node_delay(controller_port: u16, secret: &str, name: &str) -> Op
     use std::time::Duration;
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], controller_port));
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok()?;
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(4500)));
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(5500)));
     let _ = stream.set_write_timeout(Some(Duration::from_millis(1000)));
     let req = format!(
-        "GET /proxies/{name}/delay?timeout=3500&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204 HTTP/1.0\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {secret}\r\nConnection: close\r\n\r\n"
+        "GET /proxies/{name}/delay?timeout=4500&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204 HTTP/1.0\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {secret}\r\nConnection: close\r\n\r\n"
     );
     stream.write_all(req.as_bytes()).ok()?;
     let mut resp = Vec::new();
@@ -993,39 +1026,81 @@ mod tests;
 mod tier_unit_tests {
     use super::*;
     #[test]
-    fn classifies_preferred_secondary_fallback_tiers() {
-        let all = vec!["node-0".into(), "node-1".into(), "node-2".into(), "node-3".into(), "node-4".into()];
+    fn classifies_preferred_when_at_least_five_nodes() {
+        let all: Vec<String> = (0..7).map(|i| format!("node-{i}")).collect();
         let results = vec![
             ("node-0".into(), Some(120)),
             ("node-1".into(), Some(260)),
-            ("node-2".into(), Some(450)),
-            ("node-3".into(), Some(1100)),
-            ("node-4".into(), None),
+            ("node-2".into(), Some(310)),
+            ("node-3".into(), Some(450)),
+            ("node-4".into(), Some(520)),
+            ("node-5".into(), Some(980)),
+            ("node-6".into(), None),
         ];
         let (snap, active) = classify_node_tiers(&all, &results);
         assert_eq!(snap.tier, "preferred");
         assert_eq!(snap.tier_label, "优选节点");
-        assert_eq!(snap.preferred_count, 2);
+        assert_eq!(snap.preferred_count, 5);
         assert_eq!(snap.secondary_count, 1);
-        assert_eq!(snap.fallback_count, 1);
-        assert_eq!(snap.active_count, 2);
-        assert_eq!(snap.total_count, 5);
-        assert_eq!(active, vec!["node-0", "node-1"]);
+        assert_eq!(snap.fallback_count, 0);
+        assert_eq!(snap.active_count, 5);
+        assert_eq!(snap.total_count, 7);
+        assert_eq!(active, vec!["node-0", "node-1", "node-2", "node-3", "node-4"]);
     }
     #[test]
-    fn falls_back_to_secondary_then_fallback_then_all() {
-        let all = vec!["node-0".into(), "node-1".into()];
-        let (s2, a2) = classify_node_tiers(&all, &[("node-0".into(), Some(500)), ("node-1".into(), Some(950))]);
+    fn steps_down_to_secondary_and_fallback_when_under_five_nodes() {
+        let all: Vec<String> = (0..8).map(|i| format!("node-{i}")).collect();
+        // 2 preferred + 3 secondary = 5 -> cumulative secondary pool
+        let (s2, a2) = classify_node_tiers(
+            &all,
+            &[
+                ("node-0".into(), Some(200)),
+                ("node-1".into(), Some(400)),
+                ("node-2".into(), Some(900)),
+                ("node-3".into(), Some(1100)),
+                ("node-4".into(), Some(1400)),
+                ("node-5".into(), Some(2100)),
+            ],
+        );
         assert_eq!(s2.tier, "secondary");
         assert_eq!(s2.tier_label, "次选节点");
-        assert_eq!(a2, vec!["node-0"]);
-        let (s3, a3) = classify_node_tiers(&all, &[("node-0".into(), Some(1200)), ("node-1".into(), None)]);
+        assert_eq!(a2, vec!["node-0", "node-1", "node-2", "node-3", "node-4"]);
+
+        // 0 preferred + 1 secondary + 6 fallback -> skips secondary (<5), uses all 7 reachable in fallback
+        let (s3, a3) = classify_node_tiers(
+            &all,
+            &[
+                ("node-0".into(), Some(800)),
+                ("node-1".into(), Some(1700)),
+                ("node-2".into(), Some(1800)),
+                ("node-3".into(), Some(1900)),
+                ("node-4".into(), Some(2000)),
+                ("node-5".into(), Some(2100)),
+                ("node-6".into(), Some(2200)),
+                ("node-7".into(), None),
+            ],
+        );
         assert_eq!(s3.tier, "fallback");
         assert_eq!(s3.tier_label, "保底节点");
-        assert_eq!(a3, vec!["node-0"]);
-        let (s4, a4) = classify_node_tiers(&all, &[("node-0".into(), None), ("node-1".into(), None)]);
-        assert_eq!(s4.tier, "all");
-        assert_eq!(a4, all);
+        assert_eq!(s3.active_count, 7);
+        assert_eq!(a3[0], "node-0");
+
+        // Even when total reachable < 5, still uses reachable fallback nodes
+        let (s4, a4) = classify_node_tiers(
+            &all,
+            &[
+                ("node-0".into(), Some(700)),
+                ("node-1".into(), Some(1800)),
+                ("node-2".into(), None),
+            ],
+        );
+        assert_eq!(s4.tier, "fallback");
+        assert_eq!(a4, vec!["node-0", "node-1"]);
+
+        // 0 reachable -> all
+        let (s5, a5) = classify_node_tiers(&all, &[("node-0".into(), None), ("node-1".into(), None)]);
+        assert_eq!(s5.tier, "all");
+        assert_eq!(a5, all);
     }
 }
 

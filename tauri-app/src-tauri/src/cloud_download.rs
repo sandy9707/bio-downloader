@@ -1,0 +1,571 @@
+//! Native in-app Cloud Download IPC bridge for BioDownloader Pro.
+//!
+//! Mirrors BioDownloader Lite's `lite-cloud.js` contract against `BACKEND_BASE_URL`,
+//! keeping the user's authentication token strictly inside Rust (never exposed to JS).
+
+use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+const ALLOWED_TYPES: &[&str] = &[
+    "sra_raw",
+    "ebi_raw",
+    "ena_raw",
+    "geo_suppl",
+    "links",
+    "zenodo",
+    "huggingface",
+    "ftp",
+    "sftp",
+    "bioproject_runs",
+    "bioproject_ebi_runs",
+];
+const PAY_TYPES: &[&str] = &["balance", "alipay", "wxpay"];
+const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+
+static ALLOWED_CHECKOUT_URLS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn allowed_checkout_urls() -> &'static Mutex<HashSet<String>> {
+    ALLOWED_CHECKOUT_URLS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn remember_checkout_url(url: &str) {
+    let mut set = allowed_checkout_urls()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if set.len() > 64 {
+        set.clear();
+    }
+    set.insert(url.to_owned());
+}
+
+fn is_safe_id(s: &str, max_len: usize) -> bool {
+    !s.is_empty()
+        && s.len() <= max_len
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+fn is_valid_project(s: &str) -> bool {
+    let up = s.to_ascii_uppercase();
+    let rest = if let Some(r) = up.strip_prefix("PRJNA") {
+        r
+    } else if let Some(r) = up.strip_prefix("PRJEB") {
+        r
+    } else if let Some(r) = up.strip_prefix("PRJDB") {
+        r
+    } else {
+        return false;
+    };
+    !rest.is_empty() && rest.len() <= 20 && rest.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn sanitize_text(raw: &str, token: Option<&str>) -> String {
+    let mut text: String = raw
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    text = text.trim().to_owned();
+    if let Some(tok) = token {
+        if !tok.is_empty() && text.contains(tok) {
+            text = text.replace(tok, "[REDACTED]");
+        }
+    }
+    text.chars().take(200).collect()
+}
+
+fn sanitize_task(task: &Value) -> Option<Value> {
+    let obj = task.as_object()?;
+    let id = obj.get("id").and_then(Value::as_str).unwrap_or("");
+    if id.is_empty() {
+        return None;
+    }
+    let files: Vec<Value> = obj
+        .get("files")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .enumerate()
+                .map(|(idx, f)| {
+                    let size = f.get("size").and_then(Value::as_u64).unwrap_or(0);
+                    let total_bytes = f
+                        .get("totalBytes")
+                        .and_then(Value::as_u64)
+                        .filter(|&v| v > 0)
+                        .unwrap_or(size);
+                    json!({
+                        "index": f.get("index").and_then(Value::as_u64).unwrap_or(idx as u64),
+                        "name": f.get("name").and_then(Value::as_str).unwrap_or(""),
+                        "status": f.get("status").and_then(Value::as_str).unwrap_or(""),
+                        "size": size,
+                        "totalBytes": total_bytes,
+                        "receivedBytes": f.get("receivedBytes").and_then(Value::as_u64).unwrap_or(0),
+                        "percentage": f.get("percentage").and_then(Value::as_f64).unwrap_or(0.0),
+                        "bytesPerSecond": f.get("bytesPerSecond").and_then(Value::as_f64).unwrap_or(0.0),
+                        "speed": f.get("speed").and_then(Value::as_str).unwrap_or(""),
+                        "remotePath": f.get("remotePath").and_then(Value::as_str).unwrap_or(""),
+                        "error": f.get("error").and_then(Value::as_str).unwrap_or(""),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Some(json!({
+        "id": id,
+        "accessKey": obj.get("accessKey").and_then(Value::as_str).unwrap_or(""),
+        "taskName": obj.get("taskName").and_then(Value::as_str).unwrap_or(""),
+        "projectName": obj.get("projectName").and_then(Value::as_str).unwrap_or(""),
+        "type": obj.get("type").and_then(Value::as_str).unwrap_or(""),
+        "status": obj.get("status").and_then(Value::as_str).unwrap_or(""),
+        "createdAt": obj.get("createdAt").cloned().unwrap_or(Value::Null),
+        "updatedAt": obj.get("updatedAt").cloned().unwrap_or(Value::Null),
+        "completedAt": obj.get("completedAt").cloned().unwrap_or(Value::Null),
+        "averageDownloadSpeed": obj.get("averageDownloadSpeed").and_then(Value::as_f64).unwrap_or(0.0),
+        "totalBytes": obj.get("totalBytes").and_then(Value::as_u64).unwrap_or(0),
+        "billedBytes": obj.get("billedBytes").and_then(Value::as_u64).unwrap_or(0),
+        "shareLink": obj.get("shareLink").and_then(Value::as_str).unwrap_or(""),
+        "shareError": obj.get("shareError").and_then(Value::as_str).unwrap_or(""),
+        "localDeleted": obj.get("localDeleted").and_then(Value::as_bool).unwrap_or(false),
+        "remoteDeleted": obj.get("remoteDeleted").and_then(Value::as_bool).unwrap_or(false),
+        "files": files,
+    }))
+}
+
+fn validate_https_no_creds(raw: &str) -> Option<url::Url> {
+    let parsed = url::Url::parse(raw).ok()?;
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
+        return None;
+    }
+    Some(parsed)
+}
+
+fn build_http_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(12))
+        .timeout(Duration::from_secs(timeout_secs))
+        .build()
+        .map_err(|_| "网络客户端初始化失败".to_string())
+}
+
+#[tauri::command]
+pub async fn cloud_download_action(
+    account: tauri::State<'_, super::commands::AccountState>,
+    request: Value,
+) -> Result<Value, String> {
+    let input = request
+        .as_object()
+        .ok_or_else(|| "请求参数无效".to_string())?;
+    let action = input
+        .get("action")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "缺少云下载操作类型".to_string())?;
+
+    let token_opt: Option<String> = {
+        let guard = account.lock().await;
+        guard.session_token().map(str::to_owned)
+    };
+    let require_token = || -> Result<String, String> {
+        token_opt
+            .clone()
+            .filter(|t| !t.is_empty())
+            .ok_or_else(|| "请先在「我的」登录账号".to_string())
+    };
+
+    let base = account_client::BACKEND_BASE_URL;
+    let mut method = reqwest::Method::POST;
+    let path: String;
+    let mut query_pairs: Vec<(&str, String)> = Vec::new();
+    let mut payload: Option<Value> = None;
+    let mut timeout_secs: u64 = 25;
+
+    match action {
+        "quota" => {
+            let tok = require_token()?;
+            method = reqwest::Method::GET;
+            path = "/api/user/info".into();
+            query_pairs.push(("token", tok));
+        }
+        "projectRuns" => {
+            let project: String = input
+                .get("project")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect::<String>()
+                .to_ascii_uppercase();
+            if !is_valid_project(&project) {
+                return Err("请输入正确的 BioProject 编号（PRJNA / PRJEB / PRJDB）".into());
+            }
+            path = "/api/cloud/project/runs".into();
+            payload = Some(json!({ "project": project }));
+            timeout_secs = 60;
+        }
+        "resolve" => {
+            let kind = input.get("type").and_then(Value::as_str).unwrap_or("").trim();
+            if !ALLOWED_TYPES.contains(&kind) {
+                return Err("不支持的数据源类型".into());
+            }
+            let ids: Vec<String> = input
+                .get("ids")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(|s| s.trim().to_owned())
+                        .filter(|s| !s.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if ids.is_empty() || ids.len() > 500 {
+                return Err("请提供 1 到 500 条有效编号或链接".into());
+            }
+            let project: String = input
+                .get("project")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect::<String>()
+                .to_ascii_uppercase();
+            if !project.is_empty() && !is_valid_project(&project) {
+                return Err("BioProject 编号格式无效".into());
+            }
+            path = "/api/cloud/resolve".into();
+            payload = Some(json!({ "type": kind, "ids": ids, "project": project }));
+            timeout_secs = 75;
+        }
+        "start" => {
+            let tok = require_token()?;
+            let kind = input.get("type").and_then(Value::as_str).unwrap_or("").trim();
+            if !ALLOWED_TYPES.contains(&kind) {
+                return Err("不支持的数据源类型".into());
+            }
+            let raw_files = input
+                .get("files")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "请至少勾选 1 个有效文件".to_string())?;
+            if raw_files.is_empty() || raw_files.len() > 500 {
+                return Err("请至少勾选 1 个有效文件（单次上限 500 项）".into());
+            }
+            let concurrent = input
+                .get("concurrent")
+                .and_then(Value::as_u64)
+                .unwrap_or(3)
+                .clamp(1, 5);
+            let mut files = Vec::with_capacity(raw_files.len());
+            for f in raw_files {
+                let name = f.get("name").and_then(Value::as_str).unwrap_or("").trim();
+                let url = f.get("url").and_then(Value::as_str).unwrap_or("").trim();
+                if name.is_empty() || url.is_empty() {
+                    continue;
+                }
+                let mut item = serde_json::Map::new();
+                item.insert("name".into(), json!(name));
+                item.insert("url".into(), json!(url));
+                item.insert("size".into(), json!(f.get("size").and_then(Value::as_u64).unwrap_or(0)));
+                item.insert("folder".into(), json!(f.get("folder").and_then(Value::as_str).unwrap_or("")));
+                if let Some(md5) = f.get("md5").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                    item.insert("md5".into(), json!(md5));
+                }
+                if let Some(acc) = f.get("accession").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                    item.insert("accession".into(), json!(acc));
+                }
+                if let Some(src) = f.get("source").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                    item.insert("source".into(), json!(src));
+                }
+                files.push(Value::Object(item));
+            }
+            if files.is_empty() {
+                return Err("选中的文件信息不完整".into());
+            }
+            path = "/api/cloud/download/start".into();
+            payload = Some(json!({ "type": kind, "files": files, "concurrent": concurrent, "token": tok }));
+            timeout_secs = 40;
+        }
+        "tasks" => {
+            let tok = require_token()?;
+            path = "/api/cloud/tasks/list".into();
+            payload = Some(json!({ "token": tok }));
+        }
+        "taskStatus" => {
+            let _ = require_token()?;
+            let task_id = input.get("taskId").and_then(Value::as_str).unwrap_or("").trim();
+            let key = input.get("key").and_then(Value::as_str).unwrap_or("").trim();
+            if !is_safe_id(task_id, 96) || !is_safe_id(key, 128) {
+                return Err("任务标识无效".into());
+            }
+            method = reqwest::Method::GET;
+            path = format!("/api/cloud/task/{task_id}/access/{key}");
+        }
+        "retryFile" => {
+            let tok = require_token()?;
+            let task_id = input.get("taskId").and_then(Value::as_str).unwrap_or("").trim();
+            let key = input.get("key").and_then(Value::as_str).unwrap_or("").trim();
+            let index = input
+                .get("index")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| "重试参数无效".to_string())?;
+            if !is_safe_id(task_id, 96) || !is_safe_id(key, 128) || index > 5000 {
+                return Err("重试参数无效".into());
+            }
+            path = format!("/api/cloud/task/{task_id}/file/{index}/retry");
+            payload = Some(json!({ "token": tok, "key": key }));
+        }
+        "cancelTask" => {
+            let tok = require_token()?;
+            let task_id = input.get("taskId").and_then(Value::as_str).unwrap_or("").trim();
+            let key = input.get("key").and_then(Value::as_str).unwrap_or("").trim();
+            if !is_safe_id(task_id, 96) || !is_safe_id(key, 128) {
+                return Err("任务标识无效".into());
+            }
+            path = format!("/api/cloud/task/{task_id}/cancel");
+            payload = Some(json!({ "token": tok, "key": key }));
+        }
+        "refreshShare" => {
+            let tok = require_token()?;
+            let task_id = input.get("taskId").and_then(Value::as_str).unwrap_or("").trim();
+            let key = input.get("key").and_then(Value::as_str).unwrap_or("").trim();
+            if !is_safe_id(task_id, 96) || !is_safe_id(key, 128) {
+                return Err("任务标识无效".into());
+            }
+            path = format!("/api/cloud/task/{task_id}/share/refresh");
+            payload = Some(json!({ "token": tok, "key": key }));
+            timeout_secs = 40;
+        }
+        "packages" => {
+            method = reqwest::Method::GET;
+            path = "/api/pay/packages".into();
+        }
+        "buyPackage" => {
+            let tok = require_token()?;
+            let pkg_id = input
+                .get("packageId")
+                .filter(|v| v.is_string() || v.is_u64())
+                .cloned()
+                .ok_or_else(|| "套餐参数无效".to_string())?;
+            let pay_type = input.get("payType").and_then(Value::as_str).unwrap_or("").trim();
+            let quantity = input.get("quantity").and_then(Value::as_u64).unwrap_or(1);
+            if !PAY_TYPES.contains(&pay_type) || !(1..=99).contains(&quantity) {
+                return Err("支付方式或数量无效".into());
+            }
+            path = "/api/pay/create".into();
+            payload = Some(json!({
+                "token": tok,
+                "packageId": pkg_id,
+                "payType": pay_type,
+                "quantity": quantity,
+            }));
+        }
+        _ => return Err("未知云下载操作".into()),
+    }
+
+    let client = build_http_client(timeout_secs)?;
+    let url = format!("{base}{path}");
+    let mut req = client.request(method, &url);
+    if !query_pairs.is_empty() {
+        req = req.query(&query_pairs);
+    }
+    if let Some(body) = payload {
+        let bytes = serde_json::to_vec(&body).map_err(|_| "请求编码失败".to_string())?;
+        req = req.header("Content-Type", "application/json").body(bytes);
+    }
+
+    let mut resp = req
+        .send()
+        .await
+        .map_err(|_| "云下载服务暂不可用，请检查网络后重试".to_string())?;
+    let status = resp.status().as_u16();
+    let mut buf = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|_| "读取云下载响应中断".to_string())?
+    {
+        if buf.len() + chunk.len() > MAX_RESPONSE_BYTES {
+            return Err("云下载返回数据过大".into());
+        }
+        buf.extend_from_slice(&chunk);
+    }
+
+    if status == 401 {
+        return Err("登录状态已失效，请重新登录".into());
+    }
+
+    let result: Value = serde_json::from_slice(&buf).unwrap_or_else(|_| json!({}));
+    if status >= 400
+        || result.get("success") == Some(&Value::Bool(false))
+        || result.get("ok") == Some(&Value::Bool(false))
+        || result.get("error").is_some_and(|v| v.is_string() && !v.as_str().unwrap_or("").is_empty())
+    {
+        let raw_msg = result
+            .get("error")
+            .and_then(Value::as_str)
+            .or_else(|| result.get("message").and_then(Value::as_str))
+            .unwrap_or("操作失败");
+        let clean = sanitize_text(raw_msg, token_opt.as_deref());
+        return Err(if clean.is_empty() {
+            format!("云下载服务返回异常（HTTP {status}）")
+        } else {
+            clean
+        });
+    }
+
+    match action {
+        "quota" => {
+            let rem = result
+                .get("remainingTraffic")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let lim_limit = result.get("limitedTrafficLimit").and_then(Value::as_u64).unwrap_or(0);
+            let lim_used = result.get("limitedTrafficConsumed").and_then(Value::as_u64).unwrap_or(0);
+            let perm_limit = result.get("permanentTrafficLimit").and_then(Value::as_u64).unwrap_or(0);
+            let perm_used = result.get("permanentTrafficConsumed").and_then(Value::as_u64).unwrap_or(0);
+            Ok(json!({
+                "username": result.get("username").and_then(Value::as_str).unwrap_or(""),
+                "uid": result.get("uid").and_then(Value::as_str).unwrap_or(""),
+                "balance": result.get("balance").and_then(Value::as_f64).unwrap_or(0.0),
+                "remainingTraffic": rem,
+                "actualCloudBytes": rem / 2,
+                "limitedRemaining": lim_limit.saturating_sub(lim_used),
+                "permanentRemaining": perm_limit.saturating_sub(perm_used),
+                "expireAt": result.get("expireAt").cloned().unwrap_or(Value::Null),
+                "isActive": result.get("isActive").and_then(Value::as_bool).unwrap_or(false),
+            }))
+        }
+        "projectRuns" => {
+            let runs: Vec<String> = result
+                .get("runs")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok(json!({
+                "project": result.get("project").and_then(Value::as_str).unwrap_or("").to_ascii_uppercase(),
+                "runs": runs,
+                "cached": result.get("cached").and_then(Value::as_bool).unwrap_or(false),
+            }))
+        }
+        "resolve" => {
+            let files: Vec<Value> = result
+                .get("files")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .map(|f| {
+                            json!({
+                                "name": f.get("name").and_then(Value::as_str).unwrap_or(""),
+                                "url": f.get("url").and_then(Value::as_str).unwrap_or(""),
+                                "size": f.get("size").and_then(Value::as_u64).unwrap_or(0),
+                                "folder": f.get("folder").and_then(Value::as_str).unwrap_or(""),
+                                "md5": f.get("md5").and_then(Value::as_str).unwrap_or(""),
+                                "accession": f.get("accession").and_then(Value::as_str).unwrap_or(""),
+                                "source": f.get("source").and_then(Value::as_str).unwrap_or(""),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok(json!({
+                "resolvedType": result.get("resolvedType").and_then(Value::as_str).unwrap_or(""),
+                "totalBytes": result.get("totalBytes").and_then(Value::as_u64).unwrap_or(0),
+                "files": files,
+            }))
+        }
+        "start" => Ok(json!({
+            "taskId": result.get("taskId").and_then(Value::as_str).unwrap_or(""),
+            "accessKey": result.get("accessKey").and_then(Value::as_str).unwrap_or(""),
+            "status": result.get("status").and_then(Value::as_str).unwrap_or("pending"),
+        })),
+        "tasks" => {
+            let tasks: Vec<Value> = result
+                .get("tasks")
+                .and_then(Value::as_array)
+                .map(|arr| arr.iter().filter_map(sanitize_task).collect())
+                .unwrap_or_default();
+            Ok(json!({ "tasks": tasks }))
+        }
+        "taskStatus" => Ok(json!({
+            "task": result.get("task").and_then(sanitize_task).unwrap_or(Value::Null),
+        })),
+        "refreshShare" => {
+            let link = result
+                .get("link")
+                .and_then(Value::as_str)
+                .or_else(|| result.get("shareLink").and_then(Value::as_str))
+                .unwrap_or("");
+            Ok(json!({ "ok": true, "link": link }))
+        }
+        "packages" => {
+            let packages: Vec<Value> = result
+                .get("packages")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .map(|p| {
+                            json!({
+                                "id": p.get("id").cloned().unwrap_or(Value::Null),
+                                "name": p.get("name").and_then(Value::as_str).unwrap_or(""),
+                                "price": p.get("price").and_then(Value::as_f64).unwrap_or(0.0),
+                                "days": p.get("days").and_then(Value::as_u64).unwrap_or(0),
+                                "trafficBytes": p.get("trafficBytes").and_then(Value::as_u64).unwrap_or(0),
+                                "maxDevices": p.get("maxDevices").and_then(Value::as_u64).unwrap_or(2),
+                                "permanent": p.get("permanent").and_then(Value::as_bool).unwrap_or(false),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok(json!({ "packages": packages }))
+        }
+        "buyPackage" => {
+            let checkout = result
+                .get("checkoutUrl")
+                .and_then(Value::as_str)
+                .and_then(validate_https_no_creds)
+                .map(|u| u.to_string())
+                .unwrap_or_default();
+            if !checkout.is_empty() {
+                remember_checkout_url(&checkout);
+            }
+            Ok(json!({
+                "isBalancePay": result.get("isBalancePay").and_then(Value::as_bool).unwrap_or(false),
+                "orderId": result.get("orderId").and_then(Value::as_str).unwrap_or(""),
+                "checkoutUrl": checkout,
+                "message": sanitize_text(
+                    result.get("message").and_then(Value::as_str).unwrap_or(""),
+                    token_opt.as_deref()
+                ),
+            }))
+        }
+        _ => Ok(json!({ "ok": true })),
+    }
+}
+
+#[tauri::command]
+pub async fn open_cloud_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    let parsed = validate_https_no_creds(trimmed).ok_or_else(|| "仅支持安全 HTTPS 链接".to_string())?;
+    let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
+    let allowed_host = host == "biodown.ye.aimeals.cn"
+        || host == "pan.baidu.com"
+        || host == "yun.baidu.com";
+    let is_known_checkout = allowed_checkout_urls()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(parsed.as_str());
+    if !allowed_host && !is_known_checkout {
+        return Err("不支持打开此外部域名".into());
+    }
+    let href = parsed.to_string();
+    tauri::async_runtime::spawn_blocking(move || super::account_portal::open_validated_url(&href))
+        .await
+        .map_err(|_| "打开浏览器失败".to_string())?
+}

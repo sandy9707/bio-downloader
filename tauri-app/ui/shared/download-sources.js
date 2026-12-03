@@ -1,0 +1,85 @@
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.BioDownloadSources = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  const sources = [
+    { id:'bioproject', label:'综合查询', project:true, example:'PRJNA727404', exampleText:'PRJNA727404（8 个 Run）', placeholder:'支持 PRJNA / SRP / SRR / HRA / CRA / GSE / GPL / GSM 编号' },
+    { id:'sra_raw', label:'SRA', example:'SRR390728', exampleText:'SRR390728', placeholder:'每行一个，例如 SRR390728 / CRR' },
+    { id:'ebi_raw', label:'EBI', example:'ERR164407', exampleText:'ERR164407', placeholder:'每行一个，例如 ERR164407' },
+    { id:'geo_suppl', label:'GEO', example:'GSE13575', exampleText:'GSE13575', placeholder:'每行一个，例如 GSE13575、GPL570 或 GSM461177' },
+    { id:'links', label:'直链下载', example:'https://raw.githubusercontent.com/sandy9707/bio-downloader/main/README.md', exampleText:'项目 README.md', placeholder:'每行一个完整 HTTP(S) 下载链接' },
+    { id:'other', label:'其他数据源', children:['zenodo','huggingface','ftp','sftp'] }
+  ];
+  const unifiedExamples = Object.freeze([
+    { id:'PRJNA727404', tag:'BioProject', desc:'NCBI 项目（8 个 Run）' },
+    { id:'SRP318499', tag:'SRP', desc:'SRA Study 编号' },
+    { id:'SRR390728', tag:'SRR', desc:'单个 SRA Run' },
+    { id:'HRA006275', tag:'HRA', desc:'CNCB GSA-Human 人类组学' },
+    { id:'CRA002390', tag:'CRA', desc:'CNCB GSA 国内项目' },
+    { id:'GSE13575', tag:'GSE', desc:'GEO 系列（Matrix + 补充文件）' },
+    { id:'GPL570', tag:'GPL', desc:'GEO 平台（Annot + Table）' },
+    { id:'GSM461177', tag:'GSM', desc:'GEO 样本（补充文件 + 关联 SRA）' }
+  ]);
+  const extras = [
+    { id:'zenodo', label:'Zenodo', example:'10.5281/zenodo.22080384', exampleText:'10.5281/zenodo.22080384（约 12 KB）', placeholder:'每行一个 Record ID、DOI 或链接' },
+    { id:'huggingface', label:'Hugging Face', example:'lhoestq/demo1', exampleText:'lhoestq/demo1（小型示例）', placeholder:'每行一个，例如 lhoestq/demo1' },
+    { id:'ftp', label:'FTP 资源', example:'ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE13nnn/GSE13575/suppl/GSE13575_RAW.tar', exampleText:'NCBI FTP 补充数据示例', placeholder:'每行一个 FTP 下载链接，支持 ftp://[user:pass@]host[:port]/path' },
+    { id:'sftp', label:'SFTP 传输', example:'sftp://demo:password@test.rebex.net/readme.txt', exampleText:'公网 SFTP 测试文件示例', placeholder:'每行一个 SFTP 下载链接，格式: sftp://[user:pass@]host[:port]/path' }
+  ];
+  const all = [...sources.filter(s => s.id !== 'other'), ...extras];
+  const byId = Object.fromEntries(all.map(s => [s.id, s]));
+  const accessionTypes = new Set(['bioproject','sra_raw','ena_raw','ebi_raw','geo_suppl']);
+  const aliases = { ena_raw:'ebi_raw' };
+
+  function canonicalType(type) {
+    return aliases[type] || type;
+  }
+
+  function normalizeValue(type, raw) {
+    let value = String(raw || '').trim();
+    if (accessionTypes.has(type)) return value.toUpperCase().replace(/\s+/g, '');
+    if (type === 'zenodo') {
+      const match = value.match(/(?:zenodo\.|records\/)(\d{4,})/i);
+      return match ? match[1] : value;
+    }
+    if (type === 'huggingface') {
+      const match = value.match(/(?:huggingface\.co\/datasets\/)?([\w.-]+\/[\w.-]+)/i);
+      return match ? match[1].replace(/\/$/, '') : value;
+    }
+    return value;
+  }
+  function normalizeList(type, raw) {
+    const separator = accessionTypes.has(type) ? /[\s,，;；]+/ : /[\r\n]+/;
+    return [...new Set(String(raw || '').split(separator).map(v => normalizeValue(type, v)).filter(Boolean))];
+  }
+  function applyRuns(textarea, runs) {
+    const normalized = normalizeList('sra_raw', Array.isArray(runs) ? runs.join('\n') : runs);
+    if (textarea) textarea.value = normalized.join('\n');
+    return normalized;
+  }
+  function renderPrimaryButtons(onclickName, className) {
+    return sources.map((s, i) => `<button class="${className}${i === 0 ? ' active' : ''}" data-type="${s.id}" data-download-type="${s.id}" onclick="${onclickName}('${s.id}',this)">${s.label}</button>`).join('');
+  }
+  // The resolver's input tab and discovery attempts describe the query. The
+  // selected URL is the evidence for the provider of this particular file.
+  const providerLabels = Object.freeze({ aws: 'AWS / SRA', cncb: 'CNCB / GSA', ena: 'EBI / ENA', cngb: 'CNGB', ncbi: 'NCBI', geo: 'NCBI / GEO', zenodo: 'Zenodo', huggingface: 'Hugging Face', broad: 'Broad', unknown: '未知' });
+  function actualProvider(row) {
+    let url;
+    try { url = new URL(row?.url || row?.fileObj?.url); } catch { return 'unknown'; }
+    if (!['https:', 'http:', 'ftp:', 'sftp:'].includes(url.protocol)) return 'unknown';
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    const within = domain => host === domain || host.endsWith('.' + domain);
+    const bucket = /^(?:sra-pub-run-odp|sra-pub-sars-cov2)\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/;
+    if (bucket.test(host) || (/^s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/.test(host) && /^\/(sra-pub-run-odp|sra-pub-sars-cov2)\//.test(url.pathname))) return 'aws';
+    if (within('cncb.ac.cn') || within('big.ac.cn')) return 'cncb';
+    if (within('cngb.org')) return 'cngb';
+    if (within('ebi.ac.uk')) return 'ena';
+    if (within('ncbi.nlm.nih.gov')) return url.pathname.startsWith('/geo/') ? 'geo' : 'ncbi';
+    if (within('zenodo.org')) return 'zenodo';
+    if (within('huggingface.co')) return 'huggingface';
+    if (within('singlecell.broadinstitute.org')) return 'broad';
+    return 'unknown';
+  }
+  return { sources, extras, all, byId, unifiedExamples, accessionTypes, aliases, canonicalType, normalizeValue, normalizeList, applyRuns, renderPrimaryButtons, actualProvider, providerLabels };
+});

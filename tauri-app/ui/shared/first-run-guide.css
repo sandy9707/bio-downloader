@@ -1,0 +1,28 @@
+#firstRunGuide {
+  box-sizing: border-box;
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: clamp(18px, 3vw, 28px);
+  margin: auto;
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--card-bg);
+  color: var(--text-main);
+  box-shadow: 0 20px 62px rgb(15 23 42 / 23%);
+}
+#firstRunGuide:not([open]) { display: none; }
+#firstRunGuide::backdrop { background: rgb(15 23 42 / 55%); }
+.guide-heading, .guide-actions, .guide-step-actions { display: flex; align-items: center; gap: .6rem; }
+.guide-heading, .guide-actions { justify-content: space-between; }
+.guide-heading h2 { margin: 0; font-size: clamp(1.18rem, 2.2vw, 1.42rem); font-weight: 670; letter-spacing: -.025em; }
+#guideStep { font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: .87rem; white-space: nowrap; }
+#guideInstruction { color: var(--text-color); line-height: 1.6; margin: .45rem 0 1.15rem; }
+#guideImage { width: 100%; height: auto; margin: 0; display: block; border-radius: 8px; border: 1px solid var(--border-color); }
+.guide-actions { margin-top: 1.25rem; }
+.guide-actions .btn, #openFirstRunGuide { min-height: 34px; font-size: .86rem; white-space: nowrap; }
+.guide-skip { color: var(--text-muted); border: 0; background: none; cursor: pointer; font: inherit; padding: .4rem .3rem; }
+.guide-skip:hover { color: var(--text-primary); text-decoration: underline; }
+.guide-actions [hidden] { display: none !important; }
+#firstRunGuide :focus-visible, #openFirstRunGuide:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
+@media (max-width: 520px) { #firstRunGuide { padding: 16px; } .guide-step-actions { gap: .3rem; } .guide-actions .btn { padding: .45rem .65rem; } }

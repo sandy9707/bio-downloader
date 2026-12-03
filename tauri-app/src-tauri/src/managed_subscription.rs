@@ -111,7 +111,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Nodes, &'static str> {
     for (index, proxy) in proxies.iter().enumerate() {
         let map = proxy.as_object().ok_or(INVALID)?;
         let kind = text(map, "type")?;
-        if !matches!(kind, "ss" | "trojan" | "vless" | "vmess") {
+        if !matches!(kind, "ss" | "trojan" | "vless" | "vmess" | "hysteria2") {
             last_unsupported = Some("unsupported subscription node protocol");
             continue;
         }
@@ -120,6 +120,8 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Nodes, &'static str> {
             &["cipher"]
         } else if kind == "trojan" {
             &["sni", "alpn", "skip-cert-verify", "network"]
+        } else if kind == "hysteria2" {
+            &["ports", "mport", "sni", "alpn", "skip-cert-verify", "fingerprint", "up", "down", "obfs", "obfs-password"]
         } else if kind == "vmess" {
             &["uuid", "alterId", "cipher", "tls", "servername", "sni", "alpn", "skip-cert-verify", "network"]
         } else {
@@ -223,13 +225,59 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Nodes, &'static str> {
             }
             node["cipher"] = json!(cipher);
         } else {
-            if map
-                .get("network")
-                .is_some_and(|v| v.as_str() != Some("tcp"))
-
+            if kind != "hysteria2"
+                && map
+                    .get("network")
+                    .is_some_and(|v| v.as_str() != Some("tcp"))
             {
                 last_unsupported = Some("unsupported subscription TLS transport");
                 continue;
+            }
+            if kind == "hysteria2" {
+                for key in ["ports", "mport"] {
+                    if map.contains_key(key) {
+                        let range_str = text(map, key)?;
+                        if range_str.len() > 128
+                            || !range_str
+                                .bytes()
+                                .all(|b| b.is_ascii_digit() || b == b'-' || b == b',')
+                        {
+                            return Err(INVALID);
+                        }
+                        node[key] = json!(range_str);
+                    }
+                }
+                if map.contains_key("fingerprint") {
+                    let fp = text(map, "fingerprint")?;
+                    if fp.len() > 128
+                        || !fp.bytes().all(|b| b.is_ascii_hexdigit() || b == b':')
+                    {
+                        return Err(INVALID);
+                    }
+                    node["fingerprint"] = json!(fp);
+                }
+                for key in ["up", "down"] {
+                    if map.contains_key(key) {
+                        let bw = text(map, key)?;
+                        if bw.len() > 32
+                            || !bw
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b == b' ' || b == b'.')
+                        {
+                            return Err(INVALID);
+                        }
+                        node[key] = json!(bw);
+                    }
+                }
+                if map.contains_key("obfs") {
+                    if text(map, "obfs")? != "salamander" {
+                        return Err(INVALID);
+                    }
+                    node["obfs"] = json!("salamander");
+                }
+                if map.contains_key("obfs-password") {
+                    node["obfs-password"] = json!(text(map, "obfs-password")?);
+                }
             }
             let mut skip_cert_verify = false;
             if let Some(value) = map.get("skip-cert-verify") {
