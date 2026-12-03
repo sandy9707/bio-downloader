@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { settlementText, accountAction, accountReducer, accountSucceeded, newAccount, newQuery, queryReducer, newTransfers, transferReducer, manifestDrafts, directDrafts, submitRequest, sourceReason, removeSubmitted, controlReason, retryText, progress, COMMANDS } from '../state.mjs';
+import { settlementText, accountAction, accountReducer, accountSucceeded, newAccount, newQuery, queryReducer, newTransfers, transferReducer, manifestDrafts, directDrafts, submitRequest, sourceReason, removeSubmitted, controlReason, retryText, progress, COMMANDS, destinationKey, requestDestination, findActiveDestinationConflict } from '../state.mjs';
 const source = { sourceName: 'fixture', url: 'https://example.invalid/a.fastq', protocol: 'https', available: true, pending: false };
 const manifest = { accession: 'SRR1', access: 'public', files: [{ filename: 'a.fastq', size: null, md5: 'a'.repeat(32), sources: [source] }] };
 const snap = (id = 'a', sequence = 1, generation = 1, epoch = 'A', extra = {}) => ({ key: { id, generation }, process_epoch: epoch, sequence, state: 'running', durable: false, bytes: 5, total: 10, received_bytes:5, attempt:1, store_revision:1, bytes_per_second:0, ...extra });
@@ -105,4 +105,22 @@ test('product source does not persist credentials or contain mock switch / remot
  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
  assert.doesNotMatch(app, /localStorage|sessionStorage|window\.api|mock|consume_transfer/);
  assert.doesNotMatch(html, /<iframe|<webview/i);
+});
+test('destinationKey and findActiveDestinationConflict block active/paused duplicates across Windows separators and casing', () => {
+ assert.equal(
+  destinationKey('C:\\Users\\we\\Desktop\\ERR164407.fastq.gz'),
+  destinationKey('c:/Users/we/Desktop//err164407.fastq.gz')
+ );
+ assert.equal(
+  destinationKey('\\\\NAS\\bio\\Sample.fq.gz'),
+  destinationKey('//nas/bio/sample.fq.gz')
+ );
+ const req = { directory: 'C:\\Users\\we\\Desktop', folder: null, name: 'ERR164407.fastq.gz' };
+ assert.equal(requestDestination(req), 'C:\\Users\\we\\Desktop\\ERR164407.fastq.gz');
+ const paused = { key: { id: 't1', generation: 1 }, state: 'paused', destination: 'C:\\Users\\we\\Desktop\\ERR164407.fastq.gz' };
+ const cancelled = { key: { id: 't2', generation: 1 }, state: 'cancelled', destination: 'C:\\Users\\we\\Desktop\\ERR164407.fastq.gz' };
+ const tasks = new Map([['t2', cancelled], ['t1', paused]]);
+ assert.equal(findActiveDestinationConflict(tasks, req), paused);
+ tasks.delete('t1');
+ assert.equal(findActiveDestinationConflict(tasks, req), null);
 });

@@ -7,7 +7,8 @@ import {
   submitRequest, newQuery, queryReducer, removeSubmitted, newTransfers,
   transferReducer, controlReason, formatBytes, progress, accountAction,
   accountSucceeded, newAccount, accountReducer, httpUrl, createAccountQueue,
-  uncertainBridgeError, validSnapshot, settlementText
+  uncertainBridgeError, validSnapshot, settlementText,
+  destinationKey, requestDestination, findActiveDestinationConflict
 } from './state.mjs';
 import { acceptRates, projectRate, aggregateRates, rateText } from './rate.mjs';
 import { taskErrorText, taskRetryText, taskPhaseText } from './error-detail.mjs';
@@ -1094,126 +1095,163 @@ async function submit(mode = 'accelerated') {
     $('directory').focus();
     return;
   }
-  if (mode === 'accelerated' && !acceleration.ready) {
-    message('submit-status', '正在自动开启下载加速器…');
-    await setAcceleration(true);
-    if (!acceleration.ready) {
-      message('submit-status', $('acceleration-status')?.textContent || '加速器启动失败，请检查账号流量或网络状态。', true);
-      return;
-    }
-  }
-  if (!drafts.some(d => d.selected) && candidates.some(d => d.selected && selectable(d))) {
-    const fresh = adopt(drafts, candidates);
-    drafts.push(...fresh);
-    candidates = [];
-    renderCandidates();
-    renderDrafts();
-  }
-  // If acceleration is now ready, retry items that previously failed only because direct probing timed out.
-  if (mode === 'accelerated' && acceleration.ready) {
-    for (const d of drafts) {
-      if (!d.selected) continue;
-      const cur = d.sources[d.sourceIndex];
-      if (cur && cur.pending === false && cur.available === false && ['timeout', 'transport'].includes(cur.probeError)) {
-        cur.pending = true;
-        cur.probeError = null;
-        cur.httpStatus = null;
-      }
-    }
-  }
-  const pendingSelected = drafts.filter(d => d.selected && d.sources[d.sourceIndex]?.pending !== false && !probeReason(probe, d));
-  if (pendingSelected.length) {
-    message('submit-status', `正在核验 ${pendingSelected.length} 个文件来源可用性…`);
-    for (const d of pendingSelected) {
-      await verifyDraft(d);
-    }
-  }
-  let batch = [];
-  const skippedUnavailable = [];
-  try {
-    const selectedDrafts = drafts.filter(d => d.selected);
-    for (const d of selectedDrafts) {
-      const cur = d.sources[d.sourceIndex];
-      const badReason = sourceReason(d.access, cur);
-      if (badReason) {
-        const detail = cur && cur.pending === false && cur.available === false
-          ? probeErrorLabel(cur.probeError, cur.httpStatus)
-          : badReason;
-        skippedUnavailable.push(`${d.filename}（${detail}）`);
-        d.selected = false;
-        continue;
-      }
-      batch.push({
-        id: d.id,
-        repairMd5: d.md5 || null,
-        request: submitRequest(d, $('directory').value.trim(), $('folder').value.trim(), $('verify-md5').checked, mode)
-      });
-    }
-    if (skippedUnavailable.length) renderDrafts();
-    if (!batch.length) {
-      throw new Error(skippedUnavailable.length
-        ? `所选文件均无法下载：${skippedUnavailable.slice(0, 3).join('；')}${skippedUnavailable.length > 3 ? ` 等 ${skippedUnavailable.length} 项` : ''}`
-        : '请至少勾选 1 个可下载文件');
-    }
-    if (batch.length > 1000) throw new Error('单批最多提交 1000 个文件');
-  } catch (error) {
-    message('submit-status', String(error), true);
-    showToast(String(error), true);
-    return;
-  }
-
   submitBusy = true;
-  const generation = ++submitGeneration, epoch = transfers.epoch, syncGeneration = transfers.syncGeneration;
-  message('submit-status', '正在创建下载任务…');
+  const generation = ++submitGeneration;
   renderGates();
   try {
-    if (mode === 'direct' && $('engine-http')) {
-      batch.forEach(entry => { entry.engine = engineChoice(entry.request.url); });
-      const external = batch.filter(entry => entry.engine !== 'native');
-      if (external.length) {
-        await runExternalBatch(external);
-        batch = batch.filter(entry => entry.engine === 'native');
-        if (!batch.length || cancelExternalBatch) return;
+    if (mode === 'accelerated' && !acceleration.ready) {
+      message('submit-status', '正在自动开启下载加速器…');
+      await setAcceleration(true);
+      if (generation !== submitGeneration) return;
+      if (!acceleration.ready) {
+        message('submit-status', $('acceleration-status')?.textContent || '加速器启动失败，请检查账号流量或网络状态。', true);
+        return;
       }
     }
-    const snapshots = await invoke('submit_transfers', {
-      requests: batch.map(b => b.request),
-      repairMd5: batch.map(b => b.repairMd5)
-    });
-    if (generation !== submitGeneration) return;
-    if (!Array.isArray(snapshots) || snapshots.some(s => !validSnapshot(s))) {
-      throw new Error('提交回执异常，请先前往传输列表核对任务状态');
+    if (!drafts.some(d => d.selected) && candidates.some(d => d.selected && selectable(d))) {
+      const fresh = adopt(drafts, candidates);
+      drafts.push(...fresh);
+      candidates = [];
+      renderCandidates();
+      renderDrafts();
     }
-    if ((epoch && transfers.epoch !== epoch) || snapshots.some(s => transfers.retired.has(s.process_epoch))) {
-      message('submit-status', '进程状态已刷新，请先在传输列表核对任务。', true);
-      await syncTransfers();
+    // If acceleration is now ready, retry items that previously failed only because direct probing timed out.
+    if (mode === 'accelerated' && acceleration.ready) {
+      for (const d of drafts) {
+        if (!d.selected) continue;
+        const cur = d.sources[d.sourceIndex];
+        if (cur && cur.pending === false && cur.available === false && ['timeout', 'transport'].includes(cur.probeError)) {
+          cur.pending = true;
+          cur.probeError = null;
+          cur.httpStatus = null;
+        }
+      }
+    }
+    const pendingSelected = drafts.filter(d => d.selected && d.sources[d.sourceIndex]?.pending !== false && !probeReason(probe, d));
+    if (pendingSelected.length) {
+      message('submit-status', `正在核验 ${pendingSelected.length} 个文件来源可用性…`);
+      for (const d of pendingSelected) {
+        await verifyDraft(d);
+        if (generation !== submitGeneration) return;
+      }
+    }
+    let batch = [];
+    const skippedUnavailable = [];
+    const skippedActive = [];
+    const skippedBatchDup = [];
+    const seenDest = new Set();
+    try {
+      const selectedDrafts = drafts.filter(d => d.selected);
+      for (const d of selectedDrafts) {
+        const cur = d.sources[d.sourceIndex];
+        const badReason = sourceReason(d.access, cur);
+        if (badReason) {
+          const detail = cur && cur.pending === false && cur.available === false
+            ? probeErrorLabel(cur.probeError, cur.httpStatus)
+            : badReason;
+          skippedUnavailable.push(`${d.filename}（${detail}）`);
+          d.selected = false;
+          continue;
+        }
+        const request = submitRequest(d, $('directory').value.trim(), $('folder').value.trim(), $('verify-md5').checked, mode);
+        const existing = findActiveDestinationConflict(transfers.tasks, request);
+        if (existing) {
+          skippedActive.push({ name: d.name, state: STATES[existing.state] || existing.state });
+          continue;
+        }
+        const destKey = destinationKey(requestDestination(request));
+        if (destKey && seenDest.has(destKey)) {
+          skippedBatchDup.push(d.name);
+          continue;
+        }
+        if (destKey) seenDest.add(destKey);
+        batch.push({
+          id: d.id,
+          repairMd5: d.md5 || null,
+          request
+        });
+      }
+      if (skippedUnavailable.length) renderDrafts();
+      if (!batch.length && skippedActive.length) {
+        const msg = skippedActive.length === 1
+          ? `「${skippedActive[0].name}」已在传输列表中（${skippedActive[0].state}），请直接在传输列表继续或取消后再重新下载`
+          : `${skippedActive.length} 个所选文件已在传输列表中，请直接在传输列表继续或取消后再重新下载`;
+        message('submit-status', msg, true);
+        showToast(msg, true);
+        filter = 'active';
+        for (const tab of document.querySelectorAll('[data-filter]')) {
+          const isAct = tab.dataset.filter === 'active';
+          tab.classList.toggle('selected', isAct);
+          tab.setAttribute('aria-pressed', String(isAct));
+        }
+        showView('transfers-tab');
+        return;
+      }
+      if (!batch.length) {
+        throw new Error(skippedUnavailable.length
+          ? `所选文件均无法下载：${skippedUnavailable.slice(0, 3).join('；')}${skippedUnavailable.length > 3 ? ` 等 ${skippedUnavailable.length} 项` : ''}`
+          : '请至少勾选 1 个可下载文件');
+      }
+      if (batch.length > 1000) throw new Error('单批最多提交 1000 个文件');
+    } catch (error) {
+      message('submit-status', String(error), true);
+      showToast(String(error), true);
       return;
     }
-    for (const snapshot of snapshots) absorb(snapshot);
-    if (transfers.epoch && (epoch === null || epoch === transfers.epoch) && syncGeneration === transfers.syncGeneration && snapshots.length === batch.length) {
-      snapshots.forEach((s, i) => {
-        if (s.process_epoch === transfers.epoch) requests.set(`${s.process_epoch}:${s.key.id}`, structuredClone(batch[i].request));
+
+    const epoch = transfers.epoch, syncGeneration = transfers.syncGeneration;
+    message('submit-status', '正在创建下载任务…');
+    try {
+      if (mode === 'direct' && $('engine-http')) {
+        batch.forEach(entry => { entry.engine = engineChoice(entry.request.url); });
+        const external = batch.filter(entry => entry.engine !== 'native');
+        if (external.length) {
+          await runExternalBatch(external);
+          batch = batch.filter(entry => entry.engine === 'native');
+          if (!batch.length || cancelExternalBatch) return;
+        }
+      }
+      const snapshots = await invoke('submit_transfers', {
+        requests: batch.map(b => b.request),
+        repairMd5: batch.map(b => b.repairMd5)
       });
+      if (generation !== submitGeneration) return;
+      if (!Array.isArray(snapshots) || snapshots.some(s => !validSnapshot(s))) {
+        throw new Error('提交回执异常，请先前往传输列表核对任务状态');
+      }
+      if ((epoch && transfers.epoch !== epoch) || snapshots.some(s => transfers.retired.has(s.process_epoch))) {
+        message('submit-status', '进程状态已刷新，请先在传输列表核对任务。', true);
+        await syncTransfers();
+        return;
+      }
+      for (const snapshot of snapshots) absorb(snapshot);
+      if (transfers.epoch && (epoch === null || epoch === transfers.epoch) && syncGeneration === transfers.syncGeneration && snapshots.length === batch.length) {
+        snapshots.forEach((s, i) => {
+          if (s.process_epoch === transfers.epoch) requests.set(`${s.process_epoch}:${s.key.id}`, structuredClone(batch[i].request));
+        });
+      }
+      drafts = removeSubmitted(drafts, batch.map(b => b.id));
+      const notes = [];
+      if (skippedActive.length) notes.push(`跳过 ${skippedActive.length} 个已在传输中`);
+      if (skippedBatchDup.length) notes.push(`忽略 ${skippedBatchDup.length} 个重复项`);
+      if (skippedUnavailable.length) notes.push(`跳过 ${skippedUnavailable.length} 个不可用`);
+      const skipNote = notes.length ? `（${notes.join('，')}）` : '';
+      message('submit-status', `已开始下载 ${batch.length} 个文件，正在传输列表显示实时进度。${skipNote}`);
+      showToast(`已开始下载 ${batch.length} 个文件${skipNote}`);
+      renderDrafts();
+      filter = 'active';
+      for (const tab of document.querySelectorAll('[data-filter]')) {
+        const isAct = tab.dataset.filter === 'active';
+        tab.classList.toggle('selected', isAct);
+        tab.setAttribute('aria-pressed', String(isAct));
+      }
+      showView('transfers-tab');
+      await refreshSummary();
+    } catch (error) {
+      message('submit-status', `提交失败：${String(error)}`, true);
+      announce(`提交未确认：${String(error)}`, true);
+      await syncTransfers();
     }
-    drafts = removeSubmitted(drafts, batch.map(b => b.id));
-    const skipNote = skippedUnavailable.length
-      ? `（已跳过 ${skippedUnavailable.length} 个不可用项：${skippedUnavailable.slice(0, 2).join('、')}${skippedUnavailable.length > 2 ? ' 等' : ''}）`
-      : '';
-    message('submit-status', `已开始下载 ${batch.length} 个文件，正在传输列表显示实时进度。${skipNote}`);
-    showToast(`已开始下载 ${batch.length} 个文件${skippedUnavailable.length ? `（跳过 ${skippedUnavailable.length} 个不可用）` : ''}`);
-    renderDrafts();
-    filter = 'active';
-    for (const tab of document.querySelectorAll('[data-filter]')) {
-      const isAct = tab.dataset.filter === 'active';
-      tab.classList.toggle('selected', isAct);
-      tab.setAttribute('aria-pressed', String(isAct));
-    }
-    showView('transfers-tab');
-    await refreshSummary();
-  } catch (error) {
-    message('submit-status', `提交失败：${String(error)}`, true);
-    announce(`提交未确认：${String(error)}`, true);
-    await syncTransfers();
   } finally {
     if (generation === submitGeneration) {
       submitBusy = false;

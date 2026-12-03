@@ -246,3 +246,31 @@ export function accountReducer(state, action) {
 }
 export function formatBytes(value) { if (value == null || !Number.isFinite(value)) return '大小未知'; if (value < 0 || value > Number.MAX_SAFE_INTEGER) return '超出安全精度范围'; if (value === 0) return '0 B'; const i = Math.min(4, Math.max(0, Math.floor(Math.log(value) / Math.log(1024)))); return `${(value / 1024 ** i).toFixed(i ? 2 : 0)} ${['B', 'KiB', 'MiB', 'GiB', 'TiB'][i]}`; }
 export function progress(task) { return task.total > 0 ? Math.max(0, Math.min(100, task.bytes / task.total * 100)) : null; }
+export function destinationKey(value) {
+  const s = String(value || '').trim();
+  if (!s) return '';
+  const unc = /^(?:\\\\|\/\/)/.test(s);
+  const leading = !unc && (s.startsWith('/') || s.startsWith('\\'));
+  const body = s.replace(/^[\\/]+/, '').replace(/[\\/]+/g, '/');
+  const raw = unc ? `//${body}` : (leading ? `/${body}` : body);
+  const trimmed = raw.length > 1 && !(raw.length === 3 && raw[1] === ':') ? raw.replace(/\/+$/, '') : raw;
+  return /^[a-z]:/i.test(trimmed) || trimmed.startsWith('//') ? trimmed.toLowerCase() : trimmed;
+}
+export function requestDestination(request) {
+  const dir = String(request?.directory || '').trim().replace(/[\\/]+$/, '');
+  const parts = [dir];
+  if (request?.folder) parts.push(String(request.folder).trim());
+  if (request?.name) parts.push(String(request.name).trim());
+  const sep = /^[a-z]:/i.test(dir) || /^\\\\/.test(dir) ? '\\' : '/';
+  return parts.filter(Boolean).join(sep);
+}
+export function findActiveDestinationConflict(tasks, request) {
+  const target = destinationKey(requestDestination(request));
+  if (!target || !tasks) return null;
+  const list = tasks instanceof Map ? tasks.values() : tasks;
+  for (const task of list) {
+    if (!task || ['completed', 'failed', 'cancelled'].includes(task.state)) continue;
+    if (destinationKey(task.destination) === target) return task;
+  }
+  return null;
+}

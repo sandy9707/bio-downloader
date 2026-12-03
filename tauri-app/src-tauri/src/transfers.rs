@@ -565,11 +565,32 @@ impl TransferService {
             );
         }
         let files: Vec<_> = requests.iter().map(validate).collect::<Result<_, _>>()?;
+        let mut batch_destinations = std::collections::HashSet::with_capacity(files.len());
+        for (request, file) in requests.iter().zip(&files) {
+            if !batch_destinations.insert(destination_conflict_key(&file.destination)) {
+                return Err(format!(
+                    "同一批次包含重复保存路径（{}），请取消重复项或修改保存文件名",
+                    request.name
+                ));
+            }
+        }
         let accepted = {
             let mut state = lock(&self.state);
             let mut scheduler = lock(self.registry.get());
             if state.fault {
                 return Err("persistence fault; retry persistence first".into());
+            }
+            let existing_tasks = scheduler.tasks();
+            for (request, file) in requests.iter().zip(&files) {
+                if let Some(conflict) =
+                    active_destination_conflict(&existing_tasks, &file.destination, None)
+                {
+                    return Err(format!(
+                        "「{}」已在传输列表中（{}），请直接在传输列表中继续或取消后再重新下载",
+                        request.name,
+                        active_state_label(conflict.state)
+                    ));
+                }
             }
             let mut candidate = scheduler.clone();
             let mut records = state.records.clone();
@@ -1088,6 +1109,17 @@ impl TransferService {
             let previous = candidate.task(&old).map_err(|e| e.to_string())?;
             if !matches!(previous.state, TaskState::Failed | TaskState::Cancelled) {
                 return Err("only failed/cancelled tasks can retry".into());
+            }
+            let existing_tasks = candidate.tasks();
+            if let Some(conflict) = active_destination_conflict(
+                &existing_tasks,
+                &previous.file.destination,
+                Some(&old.id),
+            ) {
+                return Err(format!(
+                    "该保存路径已有未完成任务（{}），请先在传输列表中处理现有任务",
+                    active_state_label(conflict.state)
+                ));
             }
             let request = state
                 .records
@@ -2181,6 +2213,62 @@ pub(crate) fn validate(r: &SubmitRequest) -> Result<FileSnapshot, String> {
         destination,
         expected_bytes: r.size,
         expected_md5: r.md5.clone(),
+    })
+}
+fn destination_conflict_key(destination: &str) -> String {
+    let mut normalized = String::with_capacity(destination.len());
+    let mut prev_sep = false;
+    for ch in destination.trim().chars() {
+        let is_sep = ch == '/' || ch == '\\';
+        if is_sep {
+            if !prev_sep || normalized.len() <= 1 {
+                normalized.push('/');
+            }
+        } else {
+            normalized.push(ch);
+        }
+        prev_sep = is_sep;
+    }
+    while normalized.len() > 1 && normalized.ends_with('/') {
+        if normalized.len() == 3 && normalized.as_bytes()[1] == b':' {
+            break;
+        }
+        normalized.pop();
+    }
+    let is_windows_drive = normalized.len() >= 2
+        && normalized.as_bytes()[0].is_ascii_alphabetic()
+        && normalized.as_bytes()[1] == b':';
+    if cfg!(any(windows, target_os = "macos"))
+        || is_windows_drive
+        || normalized.starts_with("//")
+    {
+        normalized.to_lowercase()
+    } else {
+        normalized
+    }
+}
+fn active_state_label(state: TaskState) -> &'static str {
+    match state {
+        TaskState::Preparing => "准备中",
+        TaskState::Queued => "排队中",
+        TaskState::Running => "正在下载",
+        TaskState::RetryWaiting => "等待重试",
+        TaskState::Paused => "已暂停",
+        TaskState::Completed => "已完成",
+        TaskState::Failed => "下载失败",
+        TaskState::Cancelled => "已取消",
+    }
+}
+fn active_destination_conflict<'a>(
+    tasks: &'a [TaskSnapshot],
+    destination: &str,
+    ignore_id: Option<&str>,
+) -> Option<&'a TaskSnapshot> {
+    let target = destination_conflict_key(destination);
+    tasks.iter().find(|t| {
+        !t.state.is_terminal()
+            && ignore_id != Some(t.key.id.as_str())
+            && destination_conflict_key(&t.file.destination) == target
     })
 }
 pub(crate) async fn prepare_directory(r: &SubmitRequest) -> Result<(), String> {
@@ -3681,5 +3769,59 @@ mod tests {
         assert_eq!(std::fs::read(dir.0.join("keep.bin")).unwrap(), b"existing");
         let snapshot = serde_json::to_string(&service.snapshots()).unwrap();
         assert!(!snapshot.contains("http://"));
+    }
+
+    #[test]
+    fn rejects_duplicate_destination_in_batch_and_active_or_paused_tasks() {
+        let server = Server::new();
+        let dir = Directory::new();
+        let service = service(2);
+
+        // 1. Same destination twice inside one batch must be rejected atomically.
+        let batch_err = service
+            .submit(vec![
+                request(&server, &dir, "dup.bin"),
+                request(&server, &dir, "dup.bin"),
+            ])
+            .unwrap_err();
+        assert!(batch_err.contains("重复保存路径"), "{batch_err}");
+        assert!(service.snapshots().is_empty());
+
+        // 2. Active/paused task blocks duplicate submit for the same destination.
+        let first = service
+            .submit(vec![request(&server, &dir, "dup.bin")])
+            .unwrap()
+            .remove(0)
+            .key;
+        wait(&service, &first, |s| s.bytes > 0 || s.state == "running");
+        service.pause(&first).unwrap();
+        wait(&service, &first, |s| s.state == "paused");
+        let paused_err = service
+            .submit(vec![request(&server, &dir, "dup.bin")])
+            .unwrap_err();
+        assert!(paused_err.contains("已在传输列表中"), "{paused_err}");
+        assert_eq!(service.snapshots().len(), 1);
+
+        // 3. Cancelling the old task frees the destination for a fresh submit,
+        //    and while the new task is non-terminal, retrying the cancelled old task is blocked.
+        service.cancel(&first).unwrap();
+        wait(&service, &first, |s| s.state == "cancelled");
+        let second = service
+            .submit(vec![request(&server, &dir, "dup.bin")])
+            .unwrap()
+            .remove(0)
+            .key;
+        service.pause(&second).unwrap();
+        wait(&service, &second, |s| s.state == "paused");
+        let retry_err = service.retry(&first).unwrap_err();
+        assert!(retry_err.contains("已有未完成任务"), "{retry_err}");
+        service.cancel(&second).unwrap();
+        wait(&service, &second, |s| s.state == "cancelled");
+
+        // 4. Windows-style path separator/case normalization matches duplicates.
+        assert_eq!(
+            destination_conflict_key(r"C:\Users\we\Desktop\ERR164407.fastq.gz"),
+            destination_conflict_key(r"c:/Users/we/Desktop//err164407.fastq.gz")
+        );
     }
 }
