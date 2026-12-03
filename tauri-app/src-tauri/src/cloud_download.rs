@@ -9,6 +9,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 const ALLOWED_TYPES: &[&str] = &[
+    "bioproject",
     "sra_raw",
     "ebi_raw",
     "ena_raw",

@@ -160,7 +160,25 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
   margin-bottom: 0.35rem;
+}
+#cloud-tab .cd-toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+#cloud-tab .example-picker-wrap:not(.has-menu) .example-picker-menu {
+  display: none !important;
+}
+#cloud-tab .cd-project-result {
+  margin-top: 0.7rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-color);
 }
 #cloud-tab .cd-table-wrap {
   max-height: 320px;
