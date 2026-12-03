@@ -3,9 +3,13 @@ use serde_json::{json, Map, Value};
 use yaml_rust2::parser::{Event, Parser};
 
 const INVALID: &str = "subscription configuration rejected";
+#[derive(Clone)]
 pub(super) struct Nodes(Vec<Value>, usize);
 impl Nodes {
     pub(super) fn counts(&self) -> (usize, usize) { (self.0.len(), self.1) }
+    pub(super) fn names(&self) -> Vec<String> {
+        self.0.iter().filter_map(|v| v["name"].as_str().map(str::to_owned)).collect()
+    }
 }
 impl std::fmt::Debug for Nodes {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -305,10 +309,35 @@ pub(super) fn loopback_config(port: u16, controller: u16, secret: &str) -> std::
 impl Nodes {
     // Only host-owned settings reach this builder. Output never Debug/IPC/logged.
     pub(super) fn config(&self, port: u16, controller: u16, secret: &str, reject: bool) -> std::io::Result<Vec<u8>> {
-        let names: Vec<_> = self.0.iter().map(|v| v["name"].clone()).collect();
+        let names = self.names();
+        self.config_with_active(port, controller, secret, reject, &names)
+    }
+    pub(super) fn config_with_active(
+        &self,
+        port: u16,
+        controller: u16,
+        secret: &str,
+        reject: bool,
+        active_names: &[String],
+    ) -> std::io::Result<Vec<u8>> {
+        let all_names = self.names();
+        let selected: Vec<Value> = if active_names.is_empty() {
+            all_names.iter().map(|n| json!(n)).collect()
+        } else {
+            active_names
+                .iter()
+                .filter(|n| all_names.contains(n))
+                .map(|n| json!(n))
+                .collect()
+        };
+        let active_group = if selected.len() <= 1 {
+            json!({"name":"managed","type":"select","proxies":selected})
+        } else {
+            json!({"name":"managed","type":"load-balance","strategy":"round-robin","proxies":selected})
+        };
         let mut config = base_config(port, controller, secret)?;
         config["proxies"] = json!(self.0);
-        config["proxy-groups"] = json!([{"name":"managed","type":"select","proxies":names}]);
+        config["proxy-groups"] = json!([active_group]);
         config["rules"] = json!([if reject { "MATCH,REJECT" } else { "MATCH,managed" }]);
         Ok(serde_json::to_vec(&config)?)
     }

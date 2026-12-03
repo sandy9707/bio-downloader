@@ -41,7 +41,7 @@ fn round67_localhost_ss_aead_normal_host() {
         leaf: OwnedLeaf::create(root.0.path.join(format!("round67-server-{}", uuid::Uuid::new_v4()))).unwrap(),
         session: uuid::Uuid::new_v4(), binary_identity: binary.digest,
         proxy_port: 0, proxy_secret: secret.clone(), controller_port: control_port,
-        stopped: false, account_payload: None,
+        stopped: false, nodes: None, account_payload: None,
     };
     let mut config: Value = serde_json::from_slice(&subscription::loopback_config(0, control_port, &secret).unwrap()).unwrap();
     config["listeners"] = json!([{"name":"round67-ss","type":"shadowsocks","listen":"127.0.0.1","port":ss_port,"cipher":"aes-128-gcm","password":credential,"udp":false}]);

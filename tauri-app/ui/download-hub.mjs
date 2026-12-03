@@ -1,9 +1,9 @@
 import {httpUrl} from './state.mjs';
 export const modes = {
-  accession:['项目、Study、样本、实验或 Run 编号','例如 PRJNA727404、SRP318499、HRA006275 或 SRR390728','支持 BioProject、SRP/ERP/DRP、SAMN、SRX、SRR/ERR/DRR、HRA/CRA/CRR；多个编号可用空格或换行分隔。'],
+  accession:['综合查询（支持 BioProject / SRP / SRR / HRA / CRA / GSE / GPL / GSM）','例如 PRJNA727404、SRP318499、HRA006275、GSE13575、GPL570 或 GSM461177','支持 BioProject、SRP/ERP/DRP、SAMN、SRX、SRR/ERR/DRR、HRA/CRA/CRR，以及 GEO 的 GSE（Matrix + 补充文件）、GPL（Annot + Platform Table）、GSM（补充文件 + 关联 SRA）；多个编号可用空格或换行分隔。'],
   raw:['请输入 SRA 原始数据编号（多项用空格或换行分隔）','例如 SRR390728','直接拉取 NCBI 公开 .sra 原始归档文件并生成待下载队列。'],
   ebi:['请输入 EBI FASTQ 编号（多项用空格或换行分隔）','例如 ERR164407 或 SRR390728','优先解析 ENA / EBI 高速 .fastq.gz 测序文件并直接生成待下载队列。'],
-  geo:['请输入 GEO 系列编号（多项用空格或换行分隔）','例如 GSE13575 或 GSE10072','自动解析 NCBI GEO 系列下的补充文件（RAW.tar / 矩阵等）并生成待下载队列。'],
+  geo:['请输入 GEO 编号（支持 GSE / GPL / GSM，多项用空格或换行分隔）','例如 GSE13575、GPL570 或 GSM461177','自动解析 GSE（Series Matrix + 补充文件）、GPL（Annot 注释 + Platform Table）、GSM（样本补充文件 + 关联 SRA）。'],
   links:['请输入直接下载链接（每行一条 HTTP/HTTPS 链接）','https://ftp.sra.ebi.ac.uk/...','每行一条无凭据 HTTP(S) 下载直链，自动加入待下载队列。'],
   zenodo:['请输入 Zenodo 记录编号、DOI 或页面链接','例如 10.5281/zenodo.1000000 或 https://zenodo.org/records/123456','自动解析 Zenodo 公开记录下的附件并加入队列。'],
   huggingface:['请输入 Hugging Face 公开模型或数据集 ID','例如 datasets/lhoestq/demo1 或 sshleifer/tiny-gpt2','查询公开仓库文件列表，勾选所需文件后加入下载队列。'],
@@ -24,7 +24,7 @@ export function queryIds(input, mode){
       const n=/^(?:https?:\/\/zenodo\.org\/records?\/)?(\d+)\/?$/i.exec(text);
       if(n)return 'ZENODO'+n[1];
     }
-    const id=text.toUpperCase(); const allowed=mode==='raw'||mode==='ebi'?/^[SED]RR\d+$/:mode==='geo'?/^GSE\d+$/:/^(?:PRJ(?:NA|EB|DB|CA)|CRA|CRR|[SED]R[PRXS]|SAM(?:N|D|EA)|HRA|GSE)\d+$/;
+    const id=text.toUpperCase(); const allowed=mode==='raw'||mode==='ebi'?/^[SED]RR\d+$/:mode==='geo'?/^(?:GSE|GPL|GSM)\d+$/:/^(?:PRJ(?:NA|EB|DB|CA)|CRA|CRR|[SED]R[PRXS]|SAM(?:N|D|EA)|HRA|GSE|GPL|GSM)\d+$/;
     if(mode==='zenodo'||!allowed.test(id))throw Error('当前来源无法识别该编号：'+text.slice(0,45));return mode==='raw'?'RAW'+id:id;
   }))];if(!ids.length||ids.length>100)throw Error('每批请输入 1 至 100 个编号');return ids;
 }

@@ -102,29 +102,172 @@ impl Resolver {
         if digits(id, "GSE") {
             let serial = &id[3..];
             let bucket = format!("GSE{}nnn", &serial[..serial.len().saturating_sub(3)]);
-            let base = format!("https://ftp.ncbi.nlm.nih.gov/geo/series/{bucket}/{id}/suppl/");
-            let body = self.get(&base).await?;
-            let document = Html::parse_document(&body);
             let mut m = manifest(
                 id,
                 format!("https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={id}"),
             );
-            let heading = Selector::parse("h1").unwrap();
-            let exact = format!("Index of /geo/series/{bucket}/{id}/suppl");
-            if !document
-                .select(&heading)
-                .any(|h| h.text().collect::<String>().trim().trim_end_matches('/') == exact)
-            {
-                return Err(bad());
-            }
-            for a in document.select(&Selector::parse("a[href]").unwrap()) {
-                let href = a.value().attr("href").unwrap();
-                if !safe_name(href) || !href.starts_with(&format!("{id}_")) || href.contains('%') {
+            let mut seen = HashSet::new();
+            let dirs = [
+                ("matrix", "NCBI GEO (Matrix)"),
+                ("suppl", "NCBI GEO (Suppl)"),
+            ];
+            let mut any_dir_ok = false;
+            for (sub, label) in dirs {
+                let base = format!("https://ftp.ncbi.nlm.nih.gov/geo/series/{bucket}/{id}/{sub}/");
+                let Ok(body) = self.get(&base).await else { continue; };
+                let document = Html::parse_document(&body);
+                let heading = Selector::parse("h1").unwrap();
+                let exact = format!("Index of /geo/series/{bucket}/{id}/{sub}");
+                if !document
+                    .select(&heading)
+                    .any(|h| h.text().collect::<String>().trim().trim_end_matches('/') == exact)
+                {
                     continue;
                 }
-                let mut f = file(id, href, "GEO");
-                f.sources.push(source(&format!("{base}{href}"), "NCBI GEO"));
-                m.files.push(f);
+                any_dir_ok = true;
+                for a in document.select(&Selector::parse("a[href]").unwrap()) {
+                    let href = a.value().attr("href").unwrap();
+                    if !safe_name(href)
+                        || href.eq_ignore_ascii_case("filelist.txt")
+                        || href.contains('%')
+                        || !seen.insert(href.to_owned())
+                    {
+                        continue;
+                    }
+                    let mut f = file(id, href, "GEO");
+                    f.sources.push(source(&format!("{base}{href}"), label));
+                    m.files.push(f);
+                }
+            }
+            if !any_dir_ok {
+                return Err(bad());
+            }
+            m.expected_files = Some(m.files.len());
+            return Ok(Some(m));
+        }
+        if digits(id, "GPL") {
+            let serial = &id[3..];
+            let bucket = format!("GPL{}nnn", &serial[..serial.len().saturating_sub(3)]);
+            let mut m = manifest(
+                id,
+                format!("https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={id}"),
+            );
+            let mut seen = HashSet::new();
+            for (sub, label) in [("annot", "NCBI GEO (Annot)"), ("suppl", "NCBI GEO (Suppl)")] {
+                let base = format!("https://ftp.ncbi.nlm.nih.gov/geo/platforms/{bucket}/{id}/{sub}/");
+                let Ok(body) = self.get(&base).await else { continue; };
+                let document = Html::parse_document(&body);
+                let heading = Selector::parse("h1").unwrap();
+                let exact = format!("Index of /geo/platforms/{bucket}/{id}/{sub}");
+                if !document
+                    .select(&heading)
+                    .any(|h| h.text().collect::<String>().trim().trim_end_matches('/') == exact)
+                {
+                    continue;
+                }
+                for a in document.select(&Selector::parse("a[href]").unwrap()) {
+                    let href = a.value().attr("href").unwrap();
+                    if !safe_name(href)
+                        || href.eq_ignore_ascii_case("filelist.txt")
+                        || href.contains('%')
+                        || !seen.insert(href.to_owned())
+                    {
+                        continue;
+                    }
+                    let mut f = file(id, href, "GEO");
+                    f.sources.push(source(&format!("{base}{href}"), label));
+                    m.files.push(f);
+                }
+            }
+            let quick_url = format!(
+                "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={id}&targ=self&form=text&view=quick"
+            );
+            let has_platform = self
+                .get(&quick_url)
+                .await
+                .map(|txt| txt.contains(&format!("^PLATFORM = {id}")))
+                .unwrap_or(false);
+            if has_platform || !m.files.is_empty() {
+                let table_name = format!("{id}_table.txt");
+                if seen.insert(table_name.clone()) {
+                    let table_url = format!(
+                        "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={id}&targ=self&form=text&view=data"
+                    );
+                    let mut f = file(id, &table_name, "GEO");
+                    f.sources.push(source(&table_url, "NCBI GEO (Table)"));
+                    m.files.push(f);
+                }
+            }
+            if m.files.is_empty() {
+                return Err(bad());
+            }
+            m.expected_files = Some(m.files.len());
+            return Ok(Some(m));
+        }
+        if digits(id, "GSM") {
+            let serial = &id[3..];
+            let bucket = format!("GSM{}nnn", &serial[..serial.len().saturating_sub(3)]);
+            let mut m = manifest(
+                id,
+                format!("https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={id}"),
+            );
+            let mut seen = HashSet::new();
+            let base = format!("https://ftp.ncbi.nlm.nih.gov/geo/samples/{bucket}/{id}/suppl/");
+            if let Ok(body) = self.get(&base).await {
+                let document = Html::parse_document(&body);
+                let heading = Selector::parse("h1").unwrap();
+                let exact = format!("Index of /geo/samples/{bucket}/{id}/suppl");
+                if document
+                    .select(&heading)
+                    .any(|h| h.text().collect::<String>().trim().trim_end_matches('/') == exact)
+                {
+                    for a in document.select(&Selector::parse("a[href]").unwrap()) {
+                        let href = a.value().attr("href").unwrap();
+                        if !safe_name(href)
+                            || href.eq_ignore_ascii_case("filelist.txt")
+                            || href.contains('%')
+                            || !seen.insert(href.to_owned())
+                        {
+                            continue;
+                        }
+                        let mut f = file(id, href, "GEO");
+                        f.sources.push(source(&format!("{base}{href}"), "NCBI GEO (Sample)"));
+                        m.files.push(f);
+                    }
+                }
+            }
+            let quick_url = format!(
+                "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={id}&targ=self&form=text&view=quick"
+            );
+            if let Ok(quick) = self.get(&quick_url).await {
+                let linked_id = quick
+                    .split(|c: char| !c.is_ascii_alphanumeric())
+                    .find(|tok| {
+                        ["SRX", "ERX", "DRX", "SRR", "ERR", "DRR", "SAMN", "SAMEA", "SAMD"]
+                            .iter()
+                            .any(|p| digits(tok, p))
+                    })
+                    .map(str::to_owned);
+                if let Some(rel) = linked_id {
+                    let fields = "run_accession,study_accession,secondary_study_accession,sample_accession,secondary_sample_accession,experiment_accession,library_layout,fastq_ftp,fastq_md5,fastq_bytes";
+                    let ena_url = format!(
+                        "https://www.ebi.ac.uk/ena/portal/api/filereport?accession={rel}&result=read_run&fields={fields}&format=json&limit=200"
+                    );
+                    if let Ok(raw) = self.get(&ena_url).await {
+                        let mut linked_manifest = manifest(&rel, format!("https://www.ebi.ac.uk/ena/browser/view/{rel}"));
+                        if read_ena_collection(&mut linked_manifest, &raw).is_ok() {
+                            for run in linked_manifest.runs {
+                                if !m.runs.contains(&run) {
+                                    m.runs.push(run);
+                                }
+                            }
+                            m.files.extend(linked_manifest.files);
+                        }
+                    }
+                }
+            }
+            if m.files.is_empty() && m.runs.is_empty() {
+                return Err(bad());
             }
             m.expected_files = Some(m.files.len());
             return Ok(Some(m));

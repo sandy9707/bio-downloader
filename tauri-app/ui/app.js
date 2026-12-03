@@ -30,14 +30,14 @@ let connected = false, listenerReady = false, query = newQuery(), drafts = [], d
 let transfers = newTransfers(), summary = null, summaryError = '', account = newAccount();
 let submitBusy = false, saveBusy = false, logoutBusy = false, submitGeneration = 0, operation = 0;
 let transferPage = 1, filter = 'active';
-let summaryGeneration = 0, summaryChain = Promise.resolve(), unlisten = null, disposed = false;
+let summaryGeneration = 0, summaryChain = Promise.resolve(), unlisten = null, unlistenAcceleration = null, disposed = false;
 let rates = new Map();
 let acceleration = { supported: false, ready: false }, accelerationBusy = false;
 let osDefaultDownloadDirectory = '';
 let toastTimer = null;
 
 const SOURCE_EXAMPLES = {
-  accession: 'SRP318499',
+  accession: 'PRJNA727404',
   raw: 'SRR390728',
   ebi: 'ERR164407',
   geo: 'GSE13575',
@@ -47,6 +47,17 @@ const SOURCE_EXAMPLES = {
   remoteFile: 'ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE13nnn/GSE13575/matrix/GSE13575_series_matrix.txt.gz',
   ftp: 'ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE13nnn/GSE13575/matrix/GSE13575_series_matrix.txt.gz'
 };
+
+const UNIFIED_EXAMPLES = [
+  { id: 'PRJNA727404', tag: 'BioProject', desc: 'NCBI 项目（8 个 Run）' },
+  { id: 'SRP318499', tag: 'SRP', desc: 'SRA Study 编号' },
+  { id: 'SRR390728', tag: 'SRR', desc: '单个 SRA Run' },
+  { id: 'HRA006275', tag: 'HRA', desc: 'CNCB GSA-Human 人类组学' },
+  { id: 'CRA002390', tag: 'CRA', desc: 'CNCB GSA 国内项目' },
+  { id: 'GSE13575', tag: 'GSE', desc: 'GEO 系列（Matrix + 补充文件）' },
+  { id: 'GPL570', tag: 'GPL', desc: 'GEO 平台（Annot + Table）' },
+  { id: 'GSM461177', tag: 'GSM', desc: 'GEO 样本（补充文件 + 关联 SRA）' }
+];
 
 const titles = {
   'download-hub': '下载中心',
@@ -118,7 +129,7 @@ async function setAcceleration(enable) {
   try {
     await invoke(enable ? 'enable_acceleration' : 'disable_acceleration');
     await refreshAcceleration();
-    showToast(enable ? '⚡ 海外下载加速器已开启' : '加速器已关闭');
+    showToast(enable ? '海外下载加速器已开启' : '加速器已关闭');
   } catch (error) {
     const originalError = String(error);
     await refreshAcceleration();
@@ -150,7 +161,9 @@ function applyTheme(theme) {
   document.body.classList.toggle('dark-mode', dark);
   const btn = $('theme-toggle');
   if (btn) {
-    btn.textContent = dark ? '☀️ 亮色模式' : '🌙 夜间模式';
+    btn.innerHTML = dark
+      ? '<svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg><span>浅色外观</span>'
+      : '<svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg><span>深色外观</span>';
     btn.setAttribute('aria-pressed', String(dark));
   }
 }
@@ -203,7 +216,7 @@ function renderPreferences() {
   if ($('settings-choose-directory')) $('settings-choose-directory').disabled = !connected || s.busy || settingsPicker.busy;
   if ($('preferences-save')) {
     $('preferences-save').disabled = !connected || s.busy || settingsPicker.busy || !preferences.dirty();
-    $('preferences-save').textContent = s.busy ? '正在保存…' : preferences.dirty() ? '💾 保存设置（有未保存修改）' : '💾 保存设置';
+    $('preferences-save').textContent = s.busy ? '正在保存…' : preferences.dirty() ? '保存设置（有未保存修改）' : '保存设置';
   }
   if ($('preferences-form')) $('preferences-form').setAttribute('aria-busy', String(s.busy || settingsPicker.busy));
   message('preferences-status', s.error ? `${s.message} ${s.error}` : s.message, !!s.error);
@@ -259,7 +272,7 @@ async function refreshEngineResources() {
   try {
     const info = await invoke('inspect_engine_resources');
     for (const name of ['aria2', 'mihomo']) {
-      message(`plugins-${name}`, info[name] ? '✅ 随包组件校验通过' : '⚠️ 资源未就绪或当前平台不支持');
+      message(`plugins-${name}`, info[name] ? '随包组件校验通过' : '资源未就绪或当前平台不支持');
     }
     await showEnginePaths();
     message('plugins-notice', '组件状态检测完成');
@@ -318,6 +331,9 @@ function showView(id) {
     void refreshEngineResources();
     if (refreshLinuxWeb) refreshLinuxWeb();
   }
+  if (id === 'transfers-tab' && connected && listenerReady && !transfers.syncing) {
+    void syncTransfers();
+  }
   if (id === 'cloud-tab' && $('cloud-workspace-open')) $('cloud-workspace-open').disabled = !connected || disposed;
   if (id === 'store-tab' && !storeLoaded) void loadStore();
   if (id === 'settings-tab') void loadEngineAssignments();
@@ -347,27 +363,64 @@ function renderGates() {
   if (label) {
     label.textContent = accelerationBusy ? '正在切换…' : acceleration.ready ? '加速器已开启' : '加速器已关闭';
   }
+  const totalNodes = Number(acceleration.totalNodeCount ?? acceleration.parsedNodeCount ?? 0);
+  const activeNodes = Number(acceleration.activeNodeCount ?? totalNodes);
+  const prefCount = Number(acceleration.preferredNodeCount ?? 0);
+  const secCount = Number(acceleration.secondaryNodeCount ?? 0);
+  const fbCount = Number(acceleration.fallbackNodeCount ?? 0);
+  const isOptimizing = Boolean(acceleration.optimizing);
+  const tierShort = acceleration.tier === 'preferred' ? '优选' : acceleration.tier === 'secondary' ? '次选' : acceleration.tier === 'fallback' ? '保底' : '全量';
+
   if ($('sidebar-acceleration-status')) {
     $('sidebar-acceleration-status').textContent = accelerationBusy
-      ? '正在连接高速节点…'
+      ? '正在秒开全量高速节点…'
       : !connected
         ? '等待连接原生服务…'
-        : !account.user
-          ? '登录账号后可开启加速'
-          : acceleration.ready
-            ? '高速通道就绪 · 仅加速任务计费'
+        : acceleration.ready
+          ? isOptimizing
+            ? `全量 ${totalNodes || activeNodes} 节点已秒开 · 后台优选中`
+            : totalNodes > 0
+              ? `${acceleration.tierLabel || '高速节点'}就绪 · ${activeNodes}/${totalNodes} 节点`
+              : '高速通道就绪 · 仅加速任务计费'
+          : !account.user
+            ? '登录账号后可开启加速'
             : acceleration.supported
               ? '加速器未开启 · 下载时自动启用'
               : '随包加速组件未就绪';
   }
+  const tierStrip = $('sidebar-node-tiers');
+  if (tierStrip) {
+    const showTiers = Boolean(acceleration.ready && totalNodes > 0);
+    tierStrip.hidden = !showTiers;
+    if (showTiers) {
+      if ($('tier-preferred-count')) $('tier-preferred-count').textContent = String(prefCount);
+      if ($('tier-secondary-count')) $('tier-secondary-count').textContent = String(secCount);
+      if ($('tier-fallback-count')) $('tier-fallback-count').textContent = String(fbCount);
+    }
+  }
+  const optCount = $('optimize-node-count');
+  if (optCount) {
+    if (acceleration.ready && totalNodes > 0) {
+      optCount.hidden = false;
+      optCount.textContent = isOptimizing
+        ? `测速 ${Number(acceleration.testedNodeCount || 0)}/${totalNodes}`
+        : `${tierShort} ${activeNodes}/${totalNodes}`;
+    } else {
+      optCount.hidden = true;
+      optCount.textContent = '';
+    }
+  }
   if ($('btn-optimize-conn')) {
     $('btn-optimize-conn').disabled = !connected || accelerationBusy;
+    $('btn-optimize-conn').title = acceleration.ready && totalNodes > 0
+      ? `当前 ${acceleration.tierLabel || '全量节点'}（${activeNodes}/${totalNodes}）：优选节点 ${prefCount} · 次选节点 ${secCount} · 保底节点 ${fbCount}。点击重新异步优选`
+      : '开启加速并自动在后台优选高速节点池';
   }
 
   const blocked = !connected || !listenerReady || !transfers.ready || !!fault() || !!summaryError || saveBusy || summary?.readyForDownloads !== true;
   if ($('choose-directory')) {
     $('choose-directory').disabled = !connected || disposed || directoryPicker.busy;
-    $('choose-directory').textContent = directoryPicker.busy ? '正在打开…' : '📁 选择文件夹';
+    $('choose-directory').textContent = directoryPicker.busy ? '正在打开…' : '选择文件夹';
     $('choose-directory').setAttribute('aria-busy', String(directoryPicker.busy));
   }
   if ($('query-button')) {
@@ -375,10 +428,10 @@ function renderGates() {
     $('query-button').textContent = query.busy
       ? '正在查询…'
       : query.source === 'links' || query.source === 'remoteFile'
-        ? '➕ 加入队列'
+        ? '加入队列'
         : query.source === 'ftp'
-          ? '🔍 核验镜像并入队'
-          : '🔍 查询文件';
+          ? '核验镜像并入队'
+          : '查询文件';
   }
   if ($('cancel-query')) {
     $('cancel-query').disabled = !query.busy;
@@ -390,7 +443,7 @@ function renderGates() {
   const hasSystemProto = chosen.some(d => d.sources[d.sourceIndex]?.systemProtocol);
   const accelDisabled = hasSystemProto || blocked || submitBusy || !!probe.busy || !selected || accelerationBusy;
 
-  const accelText = submitBusy ? '正在提交…' : accelerationBusy ? '正在开启加速器…' : `🚀 加速下载已选 ${selected} 项`;
+  const accelText = submitBusy ? '正在提交…' : accelerationBusy ? '正在开启加速器…' : `加速下载已选 ${selected} 项`;
   const accelHint = !selected
     ? '请先在上方查询并勾选至少 1 个文件'
     : !account.user
@@ -427,7 +480,7 @@ function renderGates() {
   if ($('logout')) $('logout').disabled = !connected || logoutBusy;
   $('account-portal-open').disabled = !connected || disposed || accountPortal.busy;
   if ($('account-portal-open')) {
-    $('account-portal-open').textContent = accountPortal.busy ? '正在打开浏览器…' : '🌐 在浏览器管理套餐与订单';
+    $('account-portal-open').textContent = accountPortal.busy ? '正在打开浏览器…' : '在浏览器管理套餐与订单';
     $('account-portal-open').setAttribute('aria-busy', String(accountPortal.busy));
   }
   if ($('store-open')) $('store-open').disabled = !connected || disposed || accountPortal.busy;
@@ -627,7 +680,7 @@ function renderCandidates() {
   const count = candidates.filter(d => d.selected).length;
   $('result-count').textContent = `第 ${resultPage} / ${pages} 页 · 已选 ${selectedRows} / ${allRows.length} 个 Run（${count} 个文件）`;
   $('result-adopt').disabled = !count || measuring;
-  $('result-adopt').textContent = `➕ 将已选 ${count} 项加入清单`;
+  $('result-adopt').textContent = `将已选 ${count} 项加入清单`;
 
   const cols = activeTableColumns();
   if (!allRows.length || !cols.length) {
@@ -721,7 +774,7 @@ function renderDrafts() {
   $('draft-empty').hidden = drafts.length > 0;
   $('draft-rows').innerHTML = visibleDrafts().map(d => {
     const reason = sourceReason(d.access, d.sources[d.sourceIndex]);
-    return `<tr data-draft="${escape(d.id)}"><td><input type="checkbox" data-field="selected" aria-label="选择 ${escape(d.name)}" ${d.selected ? 'checked' : ''} ${selectable(d) ? '' : 'disabled'}></td><td><strong>${escape(d.filename)}</strong><span class="file-meta">${escape(d.accession)}${d.run ? ` · ${escape(d.run)}` : ''}</span><label class="sr-only" for="name-${escape(d.id)}">保存文件名</label><input id="name-${escape(d.id)}" type="text" data-field="name" value="${escape(d.name)}" aria-label="${escape(d.filename)} 的保存文件名" spellcheck="false"></td><td><select data-field="sourceIndex" aria-label="${escape(d.filename)} 的来源">${d.sources.length ? d.sources.map((s, i) => `<option value="${i}" ${i === d.sourceIndex ? 'selected' : ''}>${escape(s.sourceName || '官方源')} · ${escape(s.protocol || 'https')}</option>`).join('') : '<option>无可用源</option>'}</select><span class="source-reason">${escape(reason || (d.sources[d.sourceIndex]?.headerVerified ? '✅ 已核实响应头大小' : d.sources[d.sourceIndex]?.systemProtocol ? 'FTP/SFTP 直连协议' : d.accession === '直接链接' ? '直链就绪 · 可直接下载或检验大小' : '元数据已就绪'))}</span><button type="button" class="btn-sm" data-probe="${escape(d.id)}" ${!connected || probeReason(probe, d) ? 'disabled' : ''}>${probe.busy?.draftId === d.id ? '检验中…' : '检验大小'}</button></td><td><strong>${formatBytes(d.size)}</strong><span class="file-meta">MD5: <span class="reference selectable">${escape(d.md5 || '未提供')}</span></span></td></tr>`;
+    return `<tr data-draft="${escape(d.id)}"><td><input type="checkbox" data-field="selected" aria-label="选择 ${escape(d.name)}" ${d.selected ? 'checked' : ''} ${selectable(d) ? '' : 'disabled'}></td><td><strong>${escape(d.filename)}</strong><span class="file-meta">${escape(d.accession)}${d.run ? ` · ${escape(d.run)}` : ''}</span><label class="sr-only" for="name-${escape(d.id)}">保存文件名</label><input id="name-${escape(d.id)}" type="text" data-field="name" value="${escape(d.name)}" aria-label="${escape(d.filename)} 的保存文件名" spellcheck="false"></td><td><select data-field="sourceIndex" aria-label="${escape(d.filename)} 的来源">${d.sources.length ? d.sources.map((s, i) => `<option value="${i}" ${i === d.sourceIndex ? 'selected' : ''}>${escape(s.sourceName || '官方源')} · ${escape(s.protocol || 'https')}</option>`).join('') : '<option>无可用源</option>'}</select><span class="source-reason">${escape(reason || (d.sources[d.sourceIndex]?.headerVerified ? '已核实响应头大小' : d.sources[d.sourceIndex]?.systemProtocol ? 'FTP/SFTP 直连协议' : d.accession === '直接链接' ? '直链就绪 · 可直接下载或检验大小' : '元数据已就绪'))}</span><button type="button" class="btn-sm" data-probe="${escape(d.id)}" ${!connected || probeReason(probe, d) ? 'disabled' : ''}>${probe.busy?.draftId === d.id ? '检验中…' : '检验大小'}</button></td><td><strong>${formatBytes(d.size)}</strong><span class="file-meta">MD5: <span class="reference selectable">${escape(d.md5 || '未提供')}</span></span></td></tr>`;
   }).join('');
   $('draft-page').textContent = `第 ${draftPage} / ${pages} 页`;
   $('draft-prev').disabled = draftPage <= 1;
@@ -755,17 +808,17 @@ async function runQuery(event) {
     if (source === 'remoteFile') {
       const fresh = adopt(drafts, systemFileDrafts(input, generation));
       drafts.push(...fresh);
-      query = queryReducer(query, { type: 'success', generation, message: `✅ 已加入 ${fresh.length} 个 FTP/SFTP 文件（FTP/SFTP 请使用 BioDownloader Lite 进行本地直连）。` });
+      query = queryReducer(query, { type: 'success', generation, message: `已加入 ${fresh.length} 个 FTP/SFTP 文件（FTP/SFTP 请使用 BioDownloader Lite 进行本地直连）。` });
     } else if (source === 'ftp') {
       const files = await officialFtpDrafts(input, generation, request => invoke('probe_source', { request }), () => generation === query.generation);
       if (generation !== query.generation) return;
       const fresh = adopt(drafts, files);
       drafts.push(...fresh);
-      query = queryReducer(query, { type: 'success', generation, message: `✅ 已核验 ${files.length} 个官方镜像文件（新增 ${fresh.length} 项入队），请选择目录开始下载。` });
+      query = queryReducer(query, { type: 'success', generation, message: `已核验 ${files.length} 个官方镜像文件（新增 ${fresh.length} 项入队），请选择目录开始下载。` });
     } else if (source === 'links') {
       const fresh = adopt(drafts, directDrafts(input, `q${generation}`));
       drafts.push(...fresh);
-      query = queryReducer(query, { type: 'success', generation, message: `✅ 已将 ${fresh.length} 条下载链接加入队列，选择保存目录后即可开始下载。` });
+      query = queryReducer(query, { type: 'success', generation, message: `已将 ${fresh.length} 条下载链接加入队列，选择保存目录后即可开始下载。` });
     } else {
       const ids = queryIds(input, source).map(id => source === 'raw' ? id.replace(/^RAW/, '') : id);
       let last = null;
@@ -784,9 +837,9 @@ async function runQuery(event) {
         const fresh = adopt(drafts, candidates);
         drafts.push(...fresh);
         candidates = [];
-        query = queryReducer(query, { type: 'success', generation, manifest: last, message: `✅ 查询成功，已将 ${fresh.length} 个文件加入待下载队列，选择目录后即可开始下载。` });
+        query = queryReducer(query, { type: 'success', generation, manifest: last, message: `查询成功，已将 ${fresh.length} 个文件加入待下载队列，选择目录后即可开始下载。` });
       } else {
-        query = queryReducer(query, { type: 'success', generation, manifest: last, message: `✅ 已生成多来源对照表（共 ${groupedCandidateRows().length} 个 Run / ${candidates.length} 个文件），可点各列上方「校验全部」或底部「加入清单」。` });
+        query = queryReducer(query, { type: 'success', generation, manifest: last, message: `已生成多来源对照表（共 ${groupedCandidateRows().length} 个 Run / ${candidates.length} 个文件），可点各列上方「校验全部」或底部「加入清单」。` });
       }
     }
     renderDrafts();
@@ -931,11 +984,11 @@ async function runExternalBatch(batch) {
       const item = document.createElement('li');
       try {
         const bytes = await invoke('external_direct', { kind: entry.engine, request: entry.request });
-        item.textContent = `✅ ${entry.request.name} · ${entry.engine} · 已完成（${formatBytes(bytes)}）`;
+        item.textContent = `${entry.request.name} · ${entry.engine} · 已完成（${formatBytes(bytes)}）`;
         drafts = removeSubmitted(drafts, [entry.id]);
         renderDrafts();
       } catch (error) {
-        item.textContent = `❌ ${entry.request.name} · ${entry.engine} · ${String(error)}`;
+        item.textContent = `${entry.request.name} · ${entry.engine} · ${String(error)}`;
       }
       $('external-receipts').prepend(item);
     }
@@ -1031,7 +1084,7 @@ async function submit(mode = 'accelerated') {
       });
     }
     drafts = removeSubmitted(drafts, batch.map(b => b.id));
-    message('submit-status', `✅ 已开始下载 ${batch.length} 个文件，正在传输列表显示实时进度。`);
+    message('submit-status', `已开始下载 ${batch.length} 个文件，正在传输列表显示实时进度。`);
     showToast(`已开始下载 ${batch.length} 个文件`);
     renderDrafts();
     filter = 'active';
@@ -1138,8 +1191,8 @@ function renderTransfers() {
       button.textContent = id === 'history-md5'
         ? `校验 MD5 (${scope.length})`
         : id === 'history-forget'
-          ? `🗑️ 清空记录 (${scope.length})`
-          : `✕ 取消任务 (${scope.length})`;
+          ? `清空记录 (${scope.length})`
+          : `取消任务 (${scope.length})`;
     }
   }
   if ($('transfer-selection-count')) {
@@ -1166,7 +1219,7 @@ function renderTransfers() {
   );
 
   const names = { pause: '暂停', resume: '继续', cancel: '取消', retry: '重试', authorize: '重供链接' };
-  const emptyIcons = { active: '📥', completed: '✅', failed: '⚠️', cancelled: '⏹️' };
+  const emptyIcons = { active: '', completed: '', failed: '', cancelled: '' };
   const emptyTexts = { active: '暂无正在下载的任务', completed: '暂无已完成的下载记录', failed: '暂无下载失败的任务', cancelled: '暂无已取消的任务' };
 
   const listEl = $('transfer-list');
@@ -1180,7 +1233,7 @@ function renderTransfers() {
             ? []
             : [t.state === 'paused' ? 'resume' : 'pause', 'cancel'];
         if (t.needs_authorization) actions.unshift('authorize');
-        return `<article class="transfer-item" data-task="${escape(t.key.id)}"><div class="tl-body"><label class="transfer-name"><input type="checkbox" data-select-transfer aria-label="选择 ${escape(t.name)}" ${transferSelection.get(t.key.id) === t.key.generation ? 'checked' : ''} ${batchBusy || !transfers.ready ? 'disabled' : ''}> ${escape(t.name)}</label><div class="transfer-progress-row">${pct === null ? '<span>正在获取文件总大小…</span>' : `<progress max="100" value="${pct}" aria-label="${escape(t.name)} 下载进度"></progress><span>${pct.toFixed(1)}%</span>`}</div><div class="transfer-meta"><span>${formatBytes(t.bytes)} / ${formatBytes(t.total)}</span><span data-rate>—</span><span class="state">${escape(t.state === 'running' ? taskPhaseText(t) || STATES[t.state] : STATES[t.state])}</span><span>${t.md5_verified ? '✅ MD5 已核验一致' : t.redownloadable_mismatch ? '❌ MD5 不一致' : 'MD5 未核验'}</span></div><p class="task-detail">保存位置：${escape(t.destination)}</p><p class="task-detail">${escape(settlementText(t))}</p><p class="task-detail retry-text"></p>${t.needs_authorization ? `<p class="auth-warning">重启后恢复此任务需点击右侧「重供链接」确认原始地址，再点击「继续」。</p>` : ''}<p class="task-error" data-error-text hidden></p></div><div class="tl-actions">${actions.map(action => { const reason = controlReason(t, action, options); return `<button data-action="${action}" ${reason ? 'disabled' : ''} title="${escape(reason || names[action])}" aria-label="${names[action]} ${escape(t.name)}">${names[action]}</button>`; }).join('')}${t.state === 'completed' ? `<button data-action="md5one" ${!connected || !transfers.ready || batchBusy ? 'disabled' : ''}>校验 MD5</button>` : ''}${t.state === 'completed' && /\.(?:fq|fastq)\.gz$/i.test(t.name) ? `<button data-action="repair" ${!connected || !transfers.ready || repairBusy ? 'disabled' : ''} title="扫描全部 gzip 块，损坏时定向修复生成新副本">校验并修复</button>` : ''}<button data-action="folder" ${!connected || !transfers.ready ? 'disabled' : ''}>📂 打开目录</button></div></article>`;
+        return `<article class="transfer-item" data-task="${escape(t.key.id)}"><div class="tl-body"><label class="transfer-name"><input type="checkbox" data-select-transfer aria-label="选择 ${escape(t.name)}" ${transferSelection.get(t.key.id) === t.key.generation ? 'checked' : ''} ${batchBusy || !transfers.ready ? 'disabled' : ''}> ${escape(t.name)}</label><div class="transfer-progress-row">${pct === null ? '<span>正在获取文件总大小…</span>' : `<progress max="100" value="${pct}" aria-label="${escape(t.name)} 下载进度"></progress><span>${pct.toFixed(1)}%</span>`}</div><div class="transfer-meta"><span>${formatBytes(t.bytes)} / ${formatBytes(t.total)}</span><span data-rate>—</span><span class="state">${escape(t.state === 'running' ? taskPhaseText(t) || STATES[t.state] : STATES[t.state])}</span><span>${t.md5_verified ? 'MD5 已核验一致' : t.redownloadable_mismatch ? 'MD5 不一致' : 'MD5 未核验'}</span></div><p class="task-detail">保存位置：${escape(t.destination)}</p><p class="task-detail">${escape(settlementText(t))}</p><p class="task-detail retry-text"></p>${t.needs_authorization ? `<p class="auth-warning">重启后恢复此任务需点击右侧「重供链接」确认原始地址，再点击「继续」。</p>` : ''}<p class="task-error" data-error-text hidden></p></div><div class="tl-actions">${actions.map(action => { const reason = controlReason(t, action, options); return `<button data-action="${action}" ${reason ? 'disabled' : ''} title="${escape(reason || names[action])}" aria-label="${names[action]} ${escape(t.name)}">${names[action]}</button>`; }).join('')}${t.state === 'completed' ? `<button data-action="md5one" ${!connected || !transfers.ready || batchBusy ? 'disabled' : ''}>校验 MD5</button>` : ''}${t.state === 'completed' && /\.(?:fq|fastq)\.gz$/i.test(t.name) ? `<button data-action="repair" ${!connected || !transfers.ready || repairBusy ? 'disabled' : ''} title="扫描全部 gzip 块，损坏时定向修复生成新副本">校验并修复</button>` : ''}<button data-action="folder" ${!connected || !transfers.ready ? 'disabled' : ''}>打开目录</button></div></article>`;
       }).join('')
       : `<div class="empty-state"><div class="empty-icon">${emptyIcons[filter]}</div><p>${emptyTexts[filter]}</p></div>`;
 
@@ -1246,7 +1299,7 @@ async function startRepair(task) {
     await invoke('start_fastq_repair', { key: task.key });
     while (!disposed) {
       const r = await invoke('fastq_repair_status');
-      panel.textContent = `${task.name} · ${r.phase} · 已扫描 ${formatBytes(r.scanned)} / ${formatBytes(r.total)} · 补取 ${formatBytes(r.fetched)} · 修补 ${r.patched} 块${r.verified_md5 ? ' · ✅ 全文 MD5 通过' : ''}${r.output ? ` · 输出：${r.output}` : ''}`;
+      panel.textContent = `${task.name} · ${r.phase} · 已扫描 ${formatBytes(r.scanned)} / ${formatBytes(r.total)} · 补取 ${formatBytes(r.fetched)} · 修补 ${r.patched} 块${r.verified_md5 ? ' · 全文 MD5 通过' : ''}${r.output ? ` · 输出：${r.output}` : ''}`;
       if (!r.busy) break;
       await new Promise(resolve => setTimeout(resolve, 650));
     }
@@ -1268,9 +1321,9 @@ async function verifySingleTaskMd5(task) {
     token = await invoke('begin_history_md5');
     const status = await invoke('verify_transfer_md5', { epoch: transfers.epoch, key: task.key, token });
     await syncTransfers();
-    if (status === 'match') showToast(`✅ ${task.name} 全文 MD5 校验一致！`);
+    if (status === 'match') showToast(`${task.name} 全文 MD5 校验一致！`);
     else if (status === 'no_reference') showToast(`ℹ️ ${task.name} 无官方参考 MD5，已完成本地文件检查`);
-    else showToast(`❌ ${task.name} 与参考 MD5 不一致，原文件已保留`, true);
+    else showToast(`${task.name} 与参考 MD5 不一致，原文件已保留`, true);
   } catch (error) {
     showToast(`校验失败：${String(error)}`, true);
   } finally {
@@ -1445,7 +1498,7 @@ function renderAccount() {
   if ($('logged-in-profile')) $('logged-in-profile').hidden = !u;
 
   if ($('header-username')) {
-    $('header-username').textContent = u ? `👤 ${u.username}` : '👤 未登录 · 点击登录';
+    $('header-username').textContent = u ? `${u.username}` : '未登录 · 点击登录';
   }
   if ($('header-traffic-wrap')) {
     $('header-traffic-wrap').hidden = !u;
@@ -1528,7 +1581,7 @@ async function runAccount(action, fields = {}, { silent = false } = {}) {
     }
     if (action === 'confirmPasswordReset') {
       switchAuthTab('login');
-      message('account-status', '✅ 密码重置成功，请使用新密码登录。');
+      message('account-status', '密码重置成功，请使用新密码登录。');
     }
     return response;
   } catch (error) {
@@ -1684,7 +1737,7 @@ function renderOrdersModal() {
     return;
   }
   body.innerHTML = rows.slice(0, 60).map(o => {
-    const statusText = o.status === 'paid' ? '✅ 已支付' : o.status === 'pending' ? '⏳ 待支付' : escape(o.status || '未知');
+    const statusText = o.status === 'paid' ? '已支付' : o.status === 'pending' ? '⏳ 待支付' : escape(o.status || '未知');
     const canPay = o.status === 'pending' && /^ORD_[A-Za-z0-9_]{1,76}$/.test(o.orderId || '');
     return `<div class="modal-row"><div><strong>${escape(o.name || '流量订单')}</strong><div class="file-meta">${escape(o.orderId || '')} · ${escape(o.createdAt || '')}</div></div><div class="toolbar"><strong>¥${Number(o.amount || 0).toFixed(2)}</strong><span>${statusText}</span>${canPay ? `<button type="button" class="btn-sm primary" data-pay-order="${escape(o.orderId)}">去付款</button>` : ''}</div></div>`;
   }).join('');
@@ -1797,7 +1850,12 @@ for (const button of document.querySelectorAll('[data-source]')) {
     }
     if ($('fill-example')) {
       const ex = SOURCE_EXAMPLES[source] || '';
-      $('fill-example').textContent = `填入示例：${ex.length > 26 ? ex.slice(0, 24) + '…' : ex}`;
+      $('fill-example').textContent = source === 'accession'
+        ? `填入示例：${ex} ▾`
+        : `填入示例：${ex.length > 26 ? ex.slice(0, 24) + '…' : ex}`;
+    }
+    if ($('fill-example-wrap')) {
+      $('fill-example-wrap').classList.toggle('has-menu', source === 'accession');
     }
     if (source === 'ebi') queryFormat = 'fastq';
     else if (source === 'accession' || source === 'raw') queryFormat = 'sra';
@@ -1806,6 +1864,30 @@ for (const button of document.querySelectorAll('[data-source]')) {
     renderQuery();
   });
 }
+
+function initUnifiedExampleMenu() {
+  const wrap = $('fill-example-wrap');
+  const menu = $('fill-example-menu');
+  if (!wrap || !menu || typeof menu.appendChild !== 'function' || typeof document.createElement !== 'function') return;
+  wrap.classList?.toggle?.('has-menu', query.source === 'accession');
+  const head = menu.querySelector?.('.example-picker-head');
+  if (typeof menu.replaceChildren === 'function') menu.replaceChildren();
+  if (head) menu.appendChild(head);
+  for (const item of UNIFIED_EXAMPLES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'example-picker-item';
+    btn.setAttribute('role', 'menuitem');
+    btn.innerHTML = `<span class="example-picker-left"><span class="example-picker-tag">${escape(item.tag)}</span><span class="example-picker-code">${escape(item.id)}</span></span><span class="example-picker-desc">${escape(item.desc)}</span>`;
+    btn.addEventListener('click', () => {
+      $('query-input').value = item.id;
+      invalidateQuery();
+      $('query-input').focus();
+    });
+    menu.appendChild(btn);
+  }
+}
+initUnifiedExampleMenu();
 
 $('fill-example')?.addEventListener('click', () => {
   const ex = SOURCE_EXAMPLES[query.source];
@@ -1888,7 +1970,7 @@ async function probeColumn(colId) {
       }
       renderCandidates();
     }
-    message('result-probe-status', `✅ ${COLUMN_LABELS[colId] || colId} 校验完成：${okCount} / ${targets.length} 项可用。`);
+    message('result-probe-status', `${COLUMN_LABELS[colId] || colId} 校验完成：${okCount} / ${targets.length} 项可用。`);
   } catch (error) {
     if (current()) message('result-probe-status', String(error), true);
   } finally {
@@ -1924,7 +2006,7 @@ $('hub-result-rows')?.addEventListener('click', e => {
     }
     const fresh = adopt(drafts, picked.map(p => p.item));
     drafts.push(...fresh);
-    message('submit-status', `✅ 已从 ${COLUMN_LABELS[colAdoptBtn.dataset.colAdopt] || colAdoptBtn.dataset.colAdopt} 加入 ${fresh.length} 项到下载清单。`);
+    message('submit-status', `已从 ${COLUMN_LABELS[colAdoptBtn.dataset.colAdopt] || colAdoptBtn.dataset.colAdopt} 加入 ${fresh.length} 项到下载清单。`);
     showToast(`已加入 ${fresh.length} 项到清单`);
     renderDrafts();
     return;
@@ -1987,7 +2069,7 @@ $('result-next')?.addEventListener('click', () => { resultPage++; renderCandidat
 $('result-adopt')?.addEventListener('click', () => {
   const fresh = adopt(drafts, candidates);
   drafts.push(...fresh);
-  message('submit-status', `✅ 已将 ${fresh.length} 项加入待下载队列。`);
+  message('submit-status', `已将 ${fresh.length} 项加入待下载队列。`);
   showToast(`已加入 ${fresh.length} 个文件到队列`);
   renderDrafts();
 });
@@ -2093,7 +2175,18 @@ $('btn-optimize-conn')?.addEventListener('click', async () => {
     showToast('请先登录账号以优化加速通道');
     return;
   }
-  await setAcceleration(true);
+  if (!acceleration.ready) {
+    await setAcceleration(true);
+    return;
+  }
+  try {
+    acceleration = await invoke('optimize_acceleration');
+    message('acceleration-status', acceleration.message || '');
+    renderGates();
+    showToast('已在后台重新测速并按优选 / 次选 / 保底节点池动态调度');
+  } catch (error) {
+    showToast(String(error), true);
+  }
 });
 
 $('enable-acceleration')?.addEventListener('click', () => setAcceleration(true));
@@ -2300,6 +2393,28 @@ $('transfer-list')?.addEventListener('click', event => {
 $('refresh-transfers')?.addEventListener('click', () => void syncTransfers());
 $('retry-persistence')?.addEventListener('click', retryPersistence);
 $('theme-toggle')?.addEventListener('click', toggleTheme);
+$('sidebar-toggle')?.addEventListener('click', () => document.body.classList.toggle('sidebar-collapsed'));
+const onProKeydown = event => {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+  const key = (event.key || '').toLowerCase();
+  if (key === 'k') {
+    event.preventDefault();
+    const hubBtn = document.querySelector('.nav-item[data-view="download-hub"]');
+    if (hubBtn) hubBtn.click();
+    const inp = $('query-input');
+    if (inp) { inp.focus(); inp.select?.(); }
+  } else if (key === ',') {
+    event.preventDefault();
+    const setBtn = document.querySelector('.nav-item[data-view="settings-tab"]');
+    if (setBtn) setBtn.click();
+  } else if (key >= '1' && key <= '7') {
+    const order = ['download-hub', 'transfers-tab', 'cloud-tab', 'store-tab', 'profile-tab', 'plugins-tab', 'settings-tab'];
+    const target = order[Number(key) - 1];
+    const navBtn = target && document.querySelector(`.nav-item[data-view="${target}"]`);
+    if (navBtn) { event.preventDefault(); navBtn.click(); }
+  }
+};
+document.addEventListener('keydown', onProKeydown);
 $('verify-md5')?.addEventListener('change', () => downloadDefaults.touchMd5());
 
 $('settings-theme')?.addEventListener('change', () => preferences.edit({ theme: $('settings-theme').value }));
@@ -2310,7 +2425,7 @@ $('settings-clear-directory')?.addEventListener('click', () => { settingsPicker.
 $('preferences-form')?.addEventListener('submit', async event => {
   event.preventDefault();
   await preferences.save();
-  if (!preferences.state.error) showToast('✅ 设置已保存');
+  if (!preferences.state.error) showToast('设置已保存');
 });
 $('preferences-reload')?.addEventListener('click', () => { settingsPicker.invalidate(); preferences.cancelLegacy(); void preferences.load(); });
 $('legacy-settings-read')?.addEventListener('click', () => { if (!settingsPicker.busy) void preferences.chooseLegacy(); });
@@ -2335,7 +2450,7 @@ for (const button of document.querySelectorAll('[data-speed-target]')) {
     try {
       const r = await invoke('measure_direct_speed', { target: button.dataset.speedTarget });
       const extra = button.dataset.speedTarget === 'sra' && acceleration.ready ? ' · 加速器当前已启用' : '';
-      message(outId, `✅ ${(r.bytesPerSecond / 1000000).toFixed(2)} MB/s（读取 ${formatBytes(r.bytes)}，耗时 ${r.elapsedSeconds.toFixed(1)} 秒）${extra}`);
+      message(outId, `${(r.bytesPerSecond / 1000000).toFixed(2)} MB/s（读取 ${formatBytes(r.bytes)}，耗时 ${r.elapsedSeconds.toFixed(1)} 秒）${extra}`);
     } catch (error) {
       message(outId, String(error), true);
     } finally {
@@ -2351,7 +2466,7 @@ async function copyInvitation(link) {
   if (link) void accountQueue.action(accountAction('inviteCopy')).catch(() => {});
   try {
     await navigator.clipboard.writeText(value);
-    message('invite-feedback', link ? '✅ 专属邀请链接已复制到剪贴板' : '✅ 邀请码已复制到剪贴板');
+    message('invite-feedback', link ? '专属邀请链接已复制到剪贴板' : '邀请码已复制到剪贴板');
     showToast(link ? '邀请链接已复制' : '邀请码已复制');
   } catch {
     $('invite-code-readonly').value = value;
@@ -2388,9 +2503,9 @@ function handleUpdateProgress(payload) {
     text = `正在校验 ${ver} 更新包完整性（SHA-256）…`;
   } else if (payload.stage === 'ready') {
     preparedReleaseVersion = payload.version || preparedReleaseVersion;
-    text = `✅ 新版本 ${ver} 已在后台下载校验完成，可一键静默安装并自动打开新版。`;
+    text = `新版本 ${ver} 已在后台下载校验完成，可一键静默安装并自动打开新版。`;
   } else if (payload.stage === 'applying') {
-    text = `🚀 正在后台静默安装 ${ver} 并自动打开新版本窗口，请稍候…`;
+    text = `正在后台静默安装 ${ver} 并自动打开新版本窗口，请稍候…`;
   }
   if (!text) return;
   message('release-status', text);
@@ -2418,14 +2533,14 @@ async function runSilentBackgroundUpdateCheck() {
       $('release-install').hidden = false;
       $('release-install').textContent = `立即静默更新至 v${release.latest} 并打开新版`;
     }
-    message('release-status', `🎁 发现新版本 v${release.latest}，正在后台静默下载更新包…`);
+    message('release-status', `发现新版本 v${release.latest}，正在后台静默下载更新包…`);
     const prep = await invoke('prepare_pro_release');
     if (prep?.ready && !disposed) {
       preparedReleaseVersion = prep.latest || release.latest;
       if (!updateBannerDismissed && $('update-banner')) {
         $('update-banner').hidden = false;
         if ($('update-banner-text')) {
-          $('update-banner-text').textContent = `✅ 新版本 v${preparedReleaseVersion} 已在后台静默下载校验完成，点击立即无感升级并打开新版。`;
+          $('update-banner-text').textContent = `新版本 v${preparedReleaseVersion} 已在后台静默下载校验完成，点击立即无感升级并打开新版。`;
         }
         if ($('update-banner-apply')) {
           $('update-banner-apply').hidden = false;
@@ -2433,7 +2548,7 @@ async function runSilentBackgroundUpdateCheck() {
           $('update-banner-apply').textContent = `立即更新至 v${preparedReleaseVersion} 并打开新版`;
         }
       }
-      message('release-status', `✅ 新版本 v${preparedReleaseVersion} 已在后台就绪，点击下方按钮立即静默安装并自动打开新版。`);
+      message('release-status', `新版本 v${preparedReleaseVersion} 已在后台就绪，点击下方按钮立即静默安装并自动打开新版。`);
     }
   } catch {
     // 后台静默检查/预下载失败不打扰正常使用
@@ -2454,15 +2569,15 @@ async function applySilentUpdate() {
     if (res?.upToDate) {
       if (btn) btn.hidden = true;
       if ($('update-banner')) $('update-banner').hidden = true;
-      message('release-status', `✅ 当前已是最新版本（v${res.current}）。`);
+      message('release-status', `当前已是最新版本（v${res.current}）。`);
     } else if (res?.action === 'launched_installer' || res?.action === 'replaced_and_relaunching') {
-      const msg = `✅ 已校验 v${res.version} 更新包，正在后台静默安装并自动打开新版本窗口，请稍候…`;
+      const msg = `已校验 v${res.version} 更新包，正在后台静默安装并自动打开新版本窗口，请稍候…`;
       message('release-status', msg);
       if ($('update-banner-text')) $('update-banner-text').textContent = msg;
     } else if (res?.action === 'opened_dmg') {
-      message('release-status', `✅ 已下载并校验 v${res.version}（目标目录无写入权限），请在弹出的磁盘映像窗口中拖入“应用程序”。`);
+      message('release-status', `已下载并校验 v${res.version}（目标目录无写入权限），请在弹出的磁盘映像窗口中拖入“应用程序”。`);
     } else {
-      message('release-status', `✅ 更新包已下载至：${res?.path || ''}`);
+      message('release-status', `更新包已下载至：${res?.path || ''}`);
     }
   } catch (error) {
     message('release-status', `软件内更新失败：${String(error)}`, true);
@@ -2485,8 +2600,8 @@ $('release-check')?.addEventListener('click', async () => {
       if (release.available) installBtn.textContent = `立即静默更新至 v${release.latest} 并打开新版`;
     }
     const msg = release.available
-      ? `🎁 发现新版本 v${release.latest}（当前 v${release.current}），点击「立即静默更新」将在后台完成安装并自动打开新版。`
-      : `✅ 当前已是最新版本（v${release.current}）。`;
+      ? `发现新版本 v${release.latest}（当前 v${release.current}），点击「立即静默更新」将在后台完成安装并自动打开新版。`
+      : `当前已是最新版本（v${release.current}）。`;
     message('release-status', msg);
     showToast(msg);
   } catch (error) {
@@ -2555,7 +2670,7 @@ $('checkout-form')?.addEventListener('submit', async event => {
   $('checkout-pay').hidden = !intent.id;
   $('checkout-next').hidden = intent.flow.stage !== 'paid';
   if (intent.flow.stage === 'paid') {
-    showToast('✅ 余额购买成功，流量已到账');
+    showToast('余额购买成功，流量已到账');
     void runAccount('info', {}, { silent: true });
   }
 });
@@ -2584,12 +2699,12 @@ $('checkout-review')?.addEventListener('click', async () => {
     listNode.replaceChildren(...orders.map(o => {
       const row = document.createElement('div');
       row.className = 'modal-row';
-      row.textContent = `${o.name || '套餐'} · ${o.orderId || '—'} · ${o.status === 'paid' ? '✅ 已支付' : '⏳ 待支付'} · ¥${Number(o.amount).toFixed(2)}`;
+      row.textContent = `${o.name || '套餐'} · ${o.orderId || '—'} · ${o.status === 'paid' ? '已支付' : '⏳ 待支付'} · ¥${Number(o.amount).toFixed(2)}`;
       return row;
     }));
     if (intent.id && orders.some(o => o.status === 'paid')) {
       $('checkout-pay').hidden = true;
-      message('checkout-status', '✅ 订单已支付成功，正在同步最新流量额度！');
+      message('checkout-status', '订单已支付成功，正在同步最新流量额度！');
       void runAccount('info', {}, { silent: true });
     } else {
       message('checkout-status', orders.length ? '已刷新订单状态，如刚完成付款请稍候几秒再核对。' : '暂未查到订单记录。');
@@ -2622,15 +2737,25 @@ const timer = setInterval(() => {
   }
 }, 1000);
 
+const onProWindowFocus = () => {
+  if (!disposed && connected && listenerReady && !transfers.syncing && !$('transfers-tab')?.hidden) {
+    void syncTransfers();
+  }
+};
+window.addEventListener('focus', onProWindowFocus);
+
 window.addEventListener('beforeunload', () => {
   disposed = true;
   sourceAuthorization.close();
   ++summaryGeneration;
   clearInterval(timer);
   if (backgroundUpdateTimer) { clearTimeout(backgroundUpdateTimer); backgroundUpdateTimer = null; }
-  document.removeEventListener('visibilitychange', invalidateVisibleRates);
+  document.removeEventListener?.('visibilitychange', invalidateVisibleRates);
+  document.removeEventListener?.('keydown', onProKeydown);
+  window.removeEventListener?.('focus', onProWindowFocus);
   rates.clear();
   unlisten?.();
+  unlistenAcceleration?.();
   unlistenUpdateProgress?.();
   requests.clear();
 });
@@ -2665,6 +2790,13 @@ async function boot() {
     unlisten = await native.event.listen('transfer-snapshot', event => absorb(event.payload));
     if (info?.runtime === 'tauri-rust') {
       unlistenUpdateProgress = await native.event.listen('pro-update-progress', event => handleUpdateProgress(event.payload)).catch(() => null);
+      unlistenAcceleration = await native.event.listen('acceleration-status-changed', event => {
+        if (event?.payload && typeof event.payload === 'object') {
+          acceleration = event.payload;
+          message('acceleration-status', acceleration.message || '');
+          renderGates();
+        }
+      }).catch(() => null);
     }
     listenerReady = true;
     await syncTransfers();

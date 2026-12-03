@@ -6,6 +6,7 @@
   <title>BioDownloader Pro</title>
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="download-hub.css">
+  <link rel="stylesheet" href="apple-hig-pro.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -15,51 +16,66 @@
     <div class="brand">
       <div class="brand-row">
         <img src="logo.png" alt="" class="brand-logo">
-        <span class="brand-title">BioDownloader Pro</span>
+        <span class="brand-title">BioDownloader</span>
+        <span class="brand-badge">PRO</span>
       </div>
-      <small id="sidebar-version">v3.0.16</small>
+      <small id="sidebar-version">v3.0.17</small>
     </div>
 
     <nav class="nav-menu" aria-label="主导航">
-      <button type="button" class="nav-item active" data-view="download-hub" aria-current="page">下载中心</button>
-      <button type="button" class="nav-item" data-view="transfers-tab">传输列表 <span id="transfer-count" class="badge" hidden>0</span></button>
-      <button type="button" class="nav-item" data-view="store-tab">流量商店</button>
-      <button type="button" class="nav-item" data-view="cloud-tab">云下载</button>
-      <button type="button" class="nav-item" data-view="profile-tab">我的</button>
-      <button type="button" class="nav-item" data-view="plugins-tab">扩展插件</button>
-      <button type="button" class="nav-item" data-view="settings-tab">设置</button>
+      <div class="sidebar-section-label">工作台</div>
+      <button type="button" class="nav-item active" data-view="download-hub" aria-current="page"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>下载中心</span></button>
+      <button type="button" class="nav-item" data-view="transfers-tab"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span>传输列表</span> <span id="transfer-count" class="badge" hidden>0</span></button>
+      <button type="button" class="nav-item" data-view="cloud-tab"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 0 1 0 9Z"/></svg><span>云下载</span></button>
+      <div class="sidebar-section-label">账户与系统</div>
+      <button type="button" class="nav-item" data-view="store-tab"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span>流量商店</span></button>
+      <button type="button" class="nav-item" data-view="profile-tab"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg><span>我的</span></button>
+      <button type="button" class="nav-item" data-view="plugins-tab"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/><circle cx="12" cy="12" r="3"/></svg><span>扩展插件</span></button>
+      <button type="button" class="nav-item" data-view="settings-tab"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg><span>设置</span></button>
     </nav>
 
-    <div class="speed-panel">
-      <span>实时总速度</span>
-      <strong id="total-speed">0 B/s</strong>
-    </div>
-
-    <button type="button" id="theme-toggle" class="theme-toggle-btn" aria-pressed="false">🌙 夜间模式</button>
-
-    <div class="accelerator-status-panel">
-      <div class="status-indicator">
-        <span class="dot" id="accel-dot"></span>
-        <span id="accel-label">加速器已关闭</span>
+    <div class="sidebar-utility">
+      <div class="accelerator-status-panel">
+        <div class="status-indicator">
+          <span class="dot" id="accel-dot"></span>
+          <span id="accel-label">加速器已关闭</span>
+        </div>
+        <label class="switch" for="sidebar-acceleration" title="开启或关闭下载加速器">
+          <input type="checkbox" id="sidebar-acceleration" role="switch" aria-describedby="sidebar-acceleration-status" disabled>
+          <span class="slider"></span>
+        </label>
       </div>
-      <label class="switch" for="sidebar-acceleration" title="开启或关闭下载加速器">
-        <input type="checkbox" id="sidebar-acceleration" role="switch" aria-describedby="sidebar-acceleration-status" disabled>
-        <span class="slider"></span>
-      </label>
-    </div>
+      <p id="sidebar-acceleration-status" class="sidebar-note" role="status">登录后可开启海外加速</p>
+      <div id="sidebar-node-tiers" class="node-tier-strip" hidden title="优选节点（高速） · 次选节点（中速） · 保底节点（可连通）">
+        <span class="node-tier-pill preferred">优选 <strong id="tier-preferred-count">0</strong></span>
+        <span class="node-tier-pill secondary">次选 <strong id="tier-secondary-count">0</strong></span>
+        <span class="node-tier-pill fallback">保底 <strong id="tier-fallback-count">0</strong></span>
+      </div>
 
-    <button type="button" id="btn-optimize-conn" class="optimize-btn">⚡ 优化连接</button>
-    <p id="sidebar-acceleration-status" class="sidebar-note" role="status">登录后可开启海外加速</p>
+      <div class="speed-panel">
+        <span>实时总速度</span>
+        <strong id="total-speed">0 B/s</strong>
+      </div>
+
+      <button type="button" id="btn-optimize-conn" class="optimize-btn"><svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>优化连接</span><span id="optimize-node-count" class="optimize-count-pill" hidden></span></button>
+      <button type="button" id="theme-toggle" class="theme-toggle-btn" aria-pressed="false">深色外观</button>
+    </div>
   </aside>
 
   <main id="main" class="main-container" tabindex="-1">
     <header class="header-bar">
-      <h1 id="page-title">下载中心</h1>
+      <div class="header-bar-left">
+        <button type="button" id="sidebar-toggle" class="sidebar-toggle-btn" title="显示或隐藏侧边栏" aria-label="显示或隐藏侧边栏">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        </button>
+        <h1 id="page-title">下载中心</h1>
+      </div>
       <div class="header-actions">
-        <button type="button" id="speedtest-open">🚀 测速</button>
-        <button type="button" id="header-checkin" class="btn-checkin">📅 签到</button>
+        <button type="button" id="speedtest-open" class="btn-sm"><svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg><span>测速</span></button>
+        <button type="button" id="header-checkin" class="btn-checkin btn-sm"><svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>签到</span></button>
         <button type="button" id="account-badge" class="user-info-badge">
-          <span id="header-username">👤 未登录 · 点击登录</span>
+          <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+          <span id="header-username">未登录 · 点击登录</span>
           <span class="traffic-mini" id="header-traffic-wrap" hidden>
             <span class="traffic-mini-text"><span>剩余流量</span><span id="header-traffic-text">0 B</span></span>
             <span class="progress-bar-bg"><span class="progress-bar-fill" id="header-traffic-fill"></span></span>
@@ -68,6 +84,7 @@
       </div>
     </header>
 
+    <div class="workspace-scroll">
     <div id="connection" class="notice error" role="status" hidden></div>
     <div id="update-banner" class="notice" role="status" aria-live="polite" hidden style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);">
       <span id="update-banner-text">发现新版本，正在后台静默准备更新…</span>
@@ -88,14 +105,14 @@
     <section id="download-hub" class="tab-view" aria-label="下载中心">
       <div class="hub-top-row">
         <div class="source-pill-bar" aria-label="常用数据源">
-          <button type="button" data-source="accession" class="selected" aria-pressed="true">BioProject 项目</button>
+          <button type="button" data-source="accession" class="selected" aria-pressed="true">综合查询</button>
           <button type="button" data-source="raw" aria-pressed="false">SRA</button>
           <button type="button" data-source="ebi" aria-pressed="false">EBI FASTQ</button>
           <button type="button" data-source="geo" aria-pressed="false">GEO</button>
           <button type="button" data-source="links" aria-pressed="false">直链下载</button>
           <button type="button" id="more-sources" aria-expanded="false" aria-controls="secondary-sources">其他数据源 ▾</button>
         </div>
-        <button type="button" id="guided-toggle" class="extraction-entry-btn" aria-expanded="false" aria-controls="guided-panel">🧭 引导式提取</button>
+        <button type="button" id="guided-toggle" class="extraction-entry-btn" aria-expanded="false" aria-controls="guided-panel">引导式提取</button>
       </div>
 
       <div id="secondary-sources" class="source-pill-bar" aria-label="其他数据源" hidden style="margin-bottom:0.75rem;">
@@ -107,7 +124,7 @@
 
       <section id="guided-panel" class="card" hidden aria-label="引导式提取">
         <div class="section-heading">
-          <h2>🧭 引导式提取（公开数据页 / 链接批量提取）</h2>
+          <h2>引导式提取（公开数据页 / 链接批量提取）</h2>
           <button type="button" id="guided-close" class="btn-sm">收起</button>
         </div>
         <div class="auth-field">
@@ -136,17 +153,22 @@
       <div class="card hub-form">
         <form id="query-form">
           <div class="label-row">
-            <label id="query-label" for="query-input">项目、Study、样本、实验或 Run 编号</label>
-            <button type="button" id="fill-example" class="example-chip">填入示例：SRP318499</button>
+            <label id="query-label" for="query-input">综合查询（支持 BioProject / SRP / SRR / HRA / CRA / GSE / GPL / GSM）</label>
+            <div class="example-picker-wrap" id="fill-example-wrap">
+              <button type="button" id="fill-example" class="example-chip" title="点击填入默认项目示例；悬停可选更多代表性编号">填入示例：PRJNA727404 ▾</button>
+              <div class="example-picker-menu" id="fill-example-menu" role="menu" aria-label="综合查询示例编号">
+                <div class="example-picker-head">点击填入 · 悬停选择代表性编号</div>
+              </div>
+            </div>
           </div>
           <div class="query-row">
-            <textarea id="query-input" rows="3" placeholder="例如 PRJNA727404、SRP318499、HRA006275 或 SRR390728" aria-describedby="query-help"></textarea>
+            <textarea id="query-input" rows="3" placeholder="例如 PRJNA727404、SRP318499、HRA006275、GSE13575、GPL570 或 GSM461177" aria-describedby="query-help"></textarea>
             <div class="query-actions">
-              <button id="query-button" class="primary" type="submit" disabled>🔍 查询文件</button>
+              <button id="query-button" class="primary" type="submit" disabled>查询文件</button>
               <button id="cancel-query" type="button" hidden>取消查询</button>
             </div>
           </div>
-          <p id="query-help" class="help">支持 BioProject、SRP/ERP/DRP、SAMN、SRX、SRR/ERR/DRR、HRA/CRA/CRR；多个编号可用空格或换行分隔。</p>
+          <p id="query-help" class="help">支持 BioProject、SRP/ERP/DRP、SAMN、SRX、SRR/ERR/DRR、HRA/CRA/CRR，以及 GEO 的 GSE（Matrix + 补充文件）、GPL（Annot + Platform Table）、GSM（补充文件 + 关联 SRA）；多个编号可用空格或换行分隔。</p>
           <div id="query-format-bar" class="format-toggle-bar" role="group" aria-label="检索与默认下载格式">
             <span class="format-label">默认下载格式：</span>
             <button type="button" data-query-format="sra" class="selected" aria-pressed="true">SRA 原始归档（默认）</button>
@@ -190,7 +212,7 @@
               <span id="result-count" role="status"></span>
               <button type="button" id="result-next" class="btn-sm">下一页</button>
             </div>
-            <button type="button" id="result-adopt" class="primary btn-sm">➕ 将已选加入清单</button>
+            <button type="button" id="result-adopt" class="primary btn-sm">将已选加入清单</button>
           </div>
         </div>
 
@@ -198,7 +220,7 @@
           <label for="directory">下载目标位置</label>
           <div class="directory-row">
             <input id="directory" type="text" placeholder="请选择保存文件夹，或输入本机已存在的绝对路径…" aria-describedby="directory-help">
-            <button id="choose-directory" type="button" disabled>📁 选择文件夹</button>
+            <button id="choose-directory" type="button" disabled>选择文件夹</button>
           </div>
           <p class="sr-only" id="directory-help">也可输入已存在的绝对路径。</p>
           <p id="directory-status" class="status-line" role="status"></p>
@@ -225,7 +247,7 @@
         </details>
 
         <div class="hub-primary-actions">
-          <button type="button" id="hub-submit-accelerated" class="primary" disabled>🚀 加速下载已选 0 项</button>
+          <button type="button" id="hub-submit-accelerated" class="primary" disabled>加速下载已选 0 项</button>
           <span id="submit-status" class="help" role="status" aria-live="polite" style="margin:0; flex:1;">查询编号并勾选文件、选择保存目录后，点击上方按钮即可开始加速下载。</span>
         </div>
       </div>
@@ -257,7 +279,7 @@
             <tbody id="draft-rows"></tbody>
           </table>
           <div id="draft-empty" class="empty-state">
-            <div class="empty-icon">📁</div>
+            <div class="empty-icon"><svg class="ui-icon ui-icon-lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div>
             <p>上方输入生信编号（如 <code>SRR390728</code>、<code>ERR164407</code>、<code>GSE13575</code>）或粘贴直链，点击「查询文件」即可生成下载队列</p>
           </div>
         </div>
@@ -268,7 +290,7 @@
             <button type="button" id="draft-next" class="btn-sm">下一页</button>
           </div>
           <div class="submit-actions">
-            <button type="button" id="submit-accelerated" class="primary" disabled>🚀 加速下载已选 0 项</button>
+            <button type="button" id="submit-accelerated" class="primary" disabled>加速下载已选 0 项</button>
           </div>
         </div>
       </section>
@@ -285,9 +307,7 @@
         </div>
         <div class="toolbar">
           <label class="sr-only" for="transfer-search">搜索任务名称</label>
-          <input id="transfer-search" type="search" placeholder="🔍 搜索文件名…" class="search-input">
-          <button type="button" id="open-default-folder" class="btn-sm">📂 打开下载目录</button>
-          <button type="button" id="refresh-transfers" class="btn-sm" disabled>🔄 同步</button>
+          <input id="transfer-search" type="search" placeholder="搜索文件名…" class="search-input">
         </div>
       </div>
 
@@ -297,12 +317,12 @@
         <div class="toolbar">
           <button type="button" class="btn-sm" data-transfer-bulk="pause" disabled>⏸ 暂停所选</button>
           <button type="button" class="btn-sm" data-transfer-bulk="resume" disabled>▶ 恢复所选</button>
-          <button type="button" class="btn-sm primary" data-transfer-bulk="retry" disabled>🔄 重试所选</button>
+          <button type="button" class="btn-sm primary" data-transfer-bulk="retry" disabled>重试所选</button>
           <button type="button" class="btn-sm" id="history-md5" disabled>校验未核验 MD5</button>
           <button type="button" class="btn-sm" id="history-stop" hidden>停止校验</button>
           <button type="button" class="btn-sm primary" id="history-redownload" title="仅限仍有完整授权来源的直连任务；原文件保留" hidden>重下 MD5 不一致文件</button>
-          <button type="button" class="btn-sm btn-danger" id="history-cancel" disabled>✕ 取消任务</button>
-          <button type="button" class="btn-sm btn-danger" id="history-forget" disabled>🗑️ 清空记录</button>
+          <button type="button" class="btn-sm btn-danger" id="history-cancel" disabled>取消任务</button>
+          <button type="button" class="btn-sm btn-danger" id="history-forget" disabled>清空记录</button>
         </div>
       </div>
 
@@ -368,8 +388,8 @@
               <h2>流量套餐 <small class="muted" style="font-weight:500;">周期性会员流量包</small></h2>
             </div>
             <div class="toolbar">
-              <button id="store-refresh" type="button" class="btn-sm" disabled>🔄 刷新套餐</button>
-              <button id="store-orders" type="button" class="btn-sm" disabled>📋 我的订单</button>
+              <button id="store-refresh" type="button" class="btn-sm" disabled>刷新套餐</button>
+              <button id="store-orders" type="button" class="btn-sm" disabled>我的订单</button>
               <button id="store-open" type="button" class="btn-sm primary" disabled>前往官网购买</button>
             </div>
           </div>
@@ -386,14 +406,14 @@
           <h2>节点与网络诊断</h2>
           <div class="diag-grid">
             <div class="diag-box">
-              <div class="diag-icon">🚀</div>
+              <div class="diag-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg></div>
               <h3>国内网络下行测速</h3>
               <p class="help">实测您当前本机宽带连接国内镜像源的最大下行吞吐能力（上限 4 MiB）。</p>
               <p id="store-speed-net" class="status-line" role="status">等待检测…</p>
               <button type="button" data-speed-target="network" data-out="store-speed-net">立即检测（国内测速）</button>
             </div>
             <div class="diag-box">
-              <div class="diag-icon">🌐</div>
+              <div class="diag-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z"/></svg></div>
               <h3>海外生信源连通核验</h3>
               <p class="help">实测当前访问海外 SRA 公共数据桶的连通速度，并核对本机加速组件状态。</p>
               <p id="store-speed-sra" class="status-line" role="status">等待核验…</p>
@@ -408,14 +428,14 @@
     <!-- VIEW 4: 云下载 -->
     <section id="cloud-tab" class="tab-view" aria-label="云下载" hidden>
       <div class="card" style="max-width:720px; margin:1rem auto;">
-        <h2 style="margin-bottom:0.75rem;">☁️ 云下载工作台</h2>
+        <h2 style="margin-bottom:0.75rem;">云下载工作台</h2>
         <div class="notice" style="margin-bottom:1rem;">
           <strong>服务公告：云下载服务已重新上线（50G 仅需 10 元）</strong>
           <p style="margin-top:0.35rem;">云端代下载已迁移至新节点恢复运行，支持提交生信编号由云端拉取并转存百度网盘。计费标准由原 3 倍下调为 <strong>2 倍</strong>（100G 套餐 10 元 = <strong>50G 实际云下载</strong>）。</p>
           <p style="margin-top:0.35rem;">实测速度：单文件拉取约 <strong>6–7 GB/小时</strong>，多文件并发约 <strong>15–20 GB/小时</strong>（白天 08:00–20:00 单任务限速 40 Mbps；上传百度网盘实测约 <strong>10.8 MiB/s</strong>）。</p>
         </div>
         <div class="toolbar">
-          <button type="button" id="cloud-workspace-open" class="primary">🌐 打开云下载工作台</button>
+          <button type="button" id="cloud-workspace-open" class="primary">打开云下载工作台</button>
           <button type="button" id="cloud-back-local">返回本地下载中心</button>
         </div>
         <p id="cloud-workspace-notice" class="status-line" role="status"></p>
@@ -493,8 +513,8 @@
       <div id="logged-in-profile" class="profile-grid" hidden>
         <div class="card">
           <div class="section-heading">
-            <h2>👤 账户信息</h2>
-            <button type="button" data-account="info" class="btn-sm">🔄 刷新</button>
+            <h2>账户信息</h2>
+            <button type="button" data-account="info" class="btn-sm">刷新</button>
           </div>
           <p id="account-summary" class="sr-only"></p>
           <dl class="kv-list" id="account-usage">
@@ -528,7 +548,7 @@
           </div>
 
           <div class="profile-divider toolbar" style="justify-content:space-between;">
-            <button type="button" id="reset-token-btn">🔑 重置连接 Token</button>
+            <button type="button" id="reset-token-btn">重置连接 Token</button>
             <button type="button" id="logout" class="btn-danger">注销退出</button>
           </div>
           <p id="profile-action-status" class="status-line" role="status"></p>
@@ -536,26 +556,26 @@
 
         <div class="profile-side-stack">
           <div class="card">
-            <h2 style="margin-bottom:0.85rem;">💰 钱包与账户管理</h2>
+            <h2 style="margin-bottom:0.85rem;">钱包与账户管理</h2>
             <div class="wallet-banner">
               <div style="flex:1; min-width:150px;">
                 <div class="muted">账号可用余额（可购买套餐）</div>
                 <div class="wallet-balance">¥ <span id="prof-balance">0.00</span></div>
               </div>
-              <button type="button" id="profile-checkin" class="btn-checkin btn-sm">📅 每日签到</button>
-              <button type="button" id="open-recharge-btn" class="btn-sm">💳 充值</button>
-              <button type="button" id="open-orders-btn" class="btn-sm">📋 订单</button>
-              <button type="button" id="open-devices-btn" class="btn-sm">📱 设备</button>
+              <button type="button" id="profile-checkin" class="btn-checkin btn-sm">每日签到</button>
+              <button type="button" id="open-recharge-btn" class="btn-sm">充值</button>
+              <button type="button" id="open-orders-btn" class="btn-sm">订单</button>
+              <button type="button" id="open-devices-btn" class="btn-sm">设备</button>
             </div>
             <div class="toolbar" style="margin-top:0.85rem;">
-              <button id="account-portal-open" type="button" class="btn-sm">🌐 在浏览器管理套餐与订单</button>
+              <button id="account-portal-open" type="button" class="btn-sm">在浏览器管理套餐与订单</button>
               <span class="muted" style="font-size:0.78rem;">需单独网页登录原账号</span>
             </div>
             <p id="account-portal-status" role="status" aria-live="polite" class="status-line"></p>
           </div>
 
           <div class="card" id="account-invite">
-            <h2 style="margin-bottom:0.85rem;">🎁 邀请好友获返利</h2>
+            <h2 style="margin-bottom:0.85rem;">邀请好友获返利</h2>
             <div class="auth-field">
               <label>我的专属邀请码</label>
               <div class="code-input-row">
@@ -584,11 +604,11 @@
         <div class="card">
           <div class="section-heading">
             <div>
-              <h2>🧩 扩展插件生态</h2>
+              <h2>扩展插件生态</h2>
               <p class="help">管理随包加速/恢复组件与本机外部下载器，支持重新检测或授权本地程序路径。</p>
             </div>
             <div class="toolbar">
-              <button id="plugins-recheck" type="button" class="btn-sm">🔄 重新检测</button>
+              <button id="plugins-recheck" type="button" class="btn-sm">重新检测</button>
               <button id="external-settings-link" type="button" class="btn-sm primary">按下载类型配置 →</button>
             </div>
           </div>
@@ -657,7 +677,7 @@
         </div>
 
         <section class="card" id="linux-web-tunnel">
-          <h2>🔗 SSH 隧道 · 安全连接远端 Linux Web</h2>
+          <h2>SSH 隧道 · 安全连接远端 Linux Web</h2>
           <p class="help">先在远端服务器运行 <code>./biodl start --host 127.0.0.1</code>。使用本机 OpenSSH 默认密钥或 ssh-agent 认证并建立本地端口转发。</p>
           <div class="ssh-grid">
             <div><label>服务器地址</label><input name="host" type="text" placeholder="服务器 IP 或域名" autocomplete="off"></div>
@@ -682,12 +702,12 @@
     <section id="settings-tab" class="tab-view" aria-label="设置" hidden>
       <div class="settings-wrap">
         <div class="card">
-          <h2>⚙️ 全局设置</h2>
+          <h2>全局设置</h2>
 
           <div class="capability-row">
             <div>
-              <strong>🔔 软件版本与更新</strong>
-              <p class="help">当前运行：<span id="runtime">BioDownloader Pro v3.0.16</span> · <span id="engine-summary">正在读取调度状态…</span></p>
+              <strong>软件版本与更新</strong>
+              <p class="help">当前运行：<span id="runtime">BioDownloader Pro v3.0.17</span> · <span id="engine-summary">正在读取调度状态…</span></p>
             </div>
             <div class="toolbar">
               <button type="button" id="release-check" class="btn-sm">检查更新</button>
@@ -699,7 +719,7 @@
 
           <form id="preferences-form" style="margin-top:0.85rem;">
             <div class="field-group">
-              <label for="settings-directory">📁 默认下载文件夹</label>
+              <label for="settings-directory">默认下载文件夹</label>
               <div class="directory-row">
                 <input id="settings-directory" readonly type="text" placeholder="尚未设置；每次启动自动填充此路径">
                 <button id="settings-choose-directory" type="button">选择文件夹</button>
@@ -710,7 +730,7 @@
 
             <div class="capability-row">
               <div>
-                <label for="settings-concurrency" style="margin:0;"><strong>⚡ 最大同时下载文件数</strong></label>
+                <label for="settings-concurrency" style="margin:0;"><strong>最大同时下载文件数</strong></label>
                 <p class="help" id="settings-concurrency-help">同一源站主机最多并发 2 个文件；调低并发时已在运行的任务会自然完成。</p>
               </div>
               <select id="settings-concurrency" aria-describedby="settings-concurrency-help" style="width:120px;">
@@ -724,7 +744,7 @@
 
             <div class="capability-row">
               <div>
-                <label for="settings-theme" style="margin:0;"><strong>🎨 界面外观主题</strong></label>
+                <label for="settings-theme" style="margin:0;"><strong>界面外观主题</strong></label>
                 <p class="help">可跟随操作系统自动切换，或固定亮色 / 夜间模式。</p>
               </div>
               <select id="settings-theme" style="width:140px;">
@@ -736,7 +756,7 @@
 
             <div class="capability-row">
               <div>
-                <strong>🛡️ 新下载默认开启参考 MD5 全文核验</strong>
+                <strong>新下载默认开启参考 MD5 全文核验</strong>
                 <p class="help">默认关闭以减少大文件落盘后的额外校验耗时；也可在「传输列表 → 已完成」按需手动核验。</p>
               </div>
               <label class="switch" for="settings-md5">
@@ -746,7 +766,7 @@
             </div>
 
             <div class="toolbar" style="margin-top:1rem;">
-              <button id="preferences-save" class="primary" type="submit" disabled>💾 保存设置</button>
+              <button id="preferences-save" class="primary" type="submit" disabled>保存设置</button>
               <button id="preferences-reload" type="button">重新读取已存设置</button>
             </div>
             <p id="preferences-status" class="status-line" role="status" aria-live="polite"></p>
@@ -756,7 +776,7 @@
         <section class="card" id="engine-assignment">
           <div class="section-heading">
             <div>
-              <h2>🔧 按下载类型配置加速引擎</h2>
+              <h2>按下载类型配置加速引擎</h2>
               <p class="help">自动保存至本地数据库，重启软件保持生效；加速通道固定使用内置受控内核。</p>
             </div>
             <button id="engine-path-link" type="button" class="btn-sm">设置外部程序路径 →</button>
@@ -792,20 +812,21 @@
         </section>
 
         <div class="card">
-          <h2>💬 客户支持与官方渠道</h2>
+          <h2>客户支持与官方渠道</h2>
           <p class="help" style="margin-top:0.45rem;">
-            📢 <strong>官方支持 QQ 群：1102855142</strong>（工作时间：周一至周五 9:00–21:00）<br>
-            🌐 <strong>Pro 官网与下载页：</strong><code>https://biodown-pro.ye.aimeals.cn/download</code>
+            <strong>官方支持 QQ 群：1102855142</strong>（工作时间：周一至周五 9:00–21:00）<br>
+            <strong>Pro 官网与下载页：</strong><code>https://biodown-pro.ye.aimeals.cn/download</code>
           </p>
         </div>
       </div>
     </section>
+    </div>
   </main>
 
   <!-- 弹窗 1：顶栏测速 -->
   <dialog id="speedtest-panel" aria-labelledby="speedtest-title">
     <div class="section-heading">
-      <h2 id="speedtest-title">🚀 网络与下载源测速</h2>
+      <h2 id="speedtest-title">网络与下载源测速</h2>
       <form method="dialog"><button class="btn-sm">关闭</button></form>
     </div>
     <p class="help" style="margin-bottom:0.85rem;">通过本机网络实测下载样本数据（每次上限 4 MiB，最长 12 秒，免计加速流量）。</p>
@@ -819,7 +840,7 @@
   <!-- 弹窗 2：套餐购买确认 -->
   <dialog id="purchase-dialog" aria-labelledby="purchase-title">
     <div class="section-heading">
-      <h2 id="purchase-title">🛒 确认购买套餐</h2>
+      <h2 id="purchase-title">确认购买套餐</h2>
       <button type="button" id="checkout-close" class="btn-sm">关闭</button>
     </div>
     <form id="checkout-form">
@@ -853,7 +874,7 @@
   <!-- 弹窗 3：签到成功 -->
   <dialog id="checkin-dialog" aria-labelledby="checkin-title">
     <div style="text-align:center; padding:0.5rem 0;">
-      <h2 id="checkin-title" style="font-size:1.3rem;">🎉 每日签到</h2>
+      <h2 id="checkin-title" style="font-size:1.3rem;">每日签到</h2>
       <p id="checkin-reward" style="font-size:2rem; font-weight:800; color:#10b981; margin:1rem 0 0.4rem;">-</p>
       <p id="checkin-detail" class="help" style="margin-bottom:1.25rem;">签到赠送流量自动计入永久流量，永不过期。</p>
       <form method="dialog"><button class="primary">我知道了</button></form>
@@ -863,7 +884,7 @@
   <!-- 弹窗 4：余额充值 -->
   <dialog id="recharge-dialog" aria-labelledby="recharge-title">
     <div class="section-heading">
-      <h2 id="recharge-title">💳 充值到账户余额</h2>
+      <h2 id="recharge-title">充值到账户余额</h2>
       <form method="dialog"><button class="btn-sm">关闭</button></form>
     </div>
     <p class="help">充值后余额可用于在流量商店直接抵扣购买任意套餐（含永久流量包）。</p>
@@ -887,14 +908,14 @@
   <!-- 弹窗 5：我的订单 -->
   <dialog id="orders-dialog" aria-labelledby="orders-title">
     <div class="section-heading">
-      <h2 id="orders-title">📋 我的订单记录</h2>
+      <h2 id="orders-title">我的订单记录</h2>
       <form method="dialog"><button class="btn-sm">关闭</button></form>
     </div>
     <div class="toolbar" style="margin-bottom:0.5rem;">
       <button type="button" class="btn-sm selected" data-order-filter="all">全部</button>
       <button type="button" class="btn-sm" data-order-filter="pending">待支付</button>
       <button type="button" class="btn-sm" data-order-filter="paid">已支付</button>
-      <button type="button" id="orders-refresh" class="btn-sm" style="margin-left:auto;">🔄 刷新</button>
+      <button type="button" id="orders-refresh" class="btn-sm" style="margin-left:auto;">刷新</button>
     </div>
     <div id="orders-list-body" class="modal-list">正在加载订单…</div>
   </dialog>
@@ -902,7 +923,7 @@
   <!-- 弹窗 6：设备与登录记录 -->
   <dialog id="devices-dialog" aria-labelledby="devices-title">
     <div class="section-heading">
-      <h2 id="devices-title">📱 设备管理与最近登录</h2>
+      <h2 id="devices-title">设备管理与最近登录</h2>
       <form method="dialog"><button class="btn-sm">关闭</button></form>
     </div>
     <p class="help">设备上限仅统计桌面与命令行客户端，浏览器网页登录不占用设备数。</p>

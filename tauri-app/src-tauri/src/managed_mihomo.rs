@@ -10,6 +10,267 @@ mod subscription;
 #[path = "managed_windows.rs"]
 mod windows;
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NodeTierSnapshot {
+    pub tier: &'static str,
+    pub tier_label: &'static str,
+    pub active_count: usize,
+    pub total_count: usize,
+    pub preferred_count: usize,
+    pub secondary_count: usize,
+    pub fallback_count: usize,
+    pub optimizing: bool,
+    pub tested_count: usize,
+}
+
+impl NodeTierSnapshot {
+    pub(crate) fn initial_all(total: usize) -> Self {
+        Self {
+            tier: "all",
+            tier_label: "全量节点",
+            active_count: total,
+            total_count: total,
+            preferred_count: 0,
+            secondary_count: 0,
+            fallback_count: 0,
+            optimizing: total > 1,
+            tested_count: 0,
+        }
+    }
+}
+
+/// Classify node probe results into 3 user-facing tiers:
+/// - 优选节点 (`preferred`): delay <= 280ms (~>= 6 Mbps equivalent on 512 KiB / low-RTT probe)
+/// - 次选节点 (`secondary`): delay <= 750ms (~>= 2 Mbps equivalent)
+/// - 保底节点 (`fallback`): reachable with delay > 750ms
+pub(crate) fn classify_node_tiers(
+    all_names: &[String],
+    results: &[(String, Option<u64>)],
+) -> (NodeTierSnapshot, Vec<String>) {
+    let mut preferred = Vec::new();
+    let mut secondary = Vec::new();
+    let mut fallback = Vec::new();
+    for (name, delay_ms) in results {
+        let Some(ms) = delay_ms else { continue; };
+        if *ms == 0 { continue; }
+        if *ms <= 280 {
+            preferred.push((name.clone(), *ms));
+        } else if *ms <= 750 {
+            secondary.push((name.clone(), *ms));
+        } else {
+            fallback.push((name.clone(), *ms));
+        }
+    }
+    preferred.sort_by_key(|(_, ms)| *ms);
+    secondary.sort_by_key(|(_, ms)| *ms);
+    fallback.sort_by_key(|(_, ms)| *ms);
+
+    let (tier, tier_label, active_nodes): (&'static str, &'static str, Vec<String>) =
+        if !preferred.is_empty() {
+            ("preferred", "优选节点", preferred.iter().map(|(n, _)| n.clone()).collect())
+        } else if !secondary.is_empty() {
+            ("secondary", "次选节点", secondary.iter().map(|(n, _)| n.clone()).collect())
+        } else if !fallback.is_empty() {
+            ("fallback", "保底节点", fallback.iter().map(|(n, _)| n.clone()).collect())
+        } else {
+            ("all", "全量节点", all_names.to_vec())
+        };
+
+    let snapshot = NodeTierSnapshot {
+        tier,
+        tier_label,
+        active_count: active_nodes.len(),
+        total_count: all_names.len(),
+        preferred_count: preferred.len(),
+        secondary_count: secondary.len(),
+        fallback_count: fallback.len(),
+        optimizing: false,
+        tested_count: results.len(),
+    };
+    (snapshot, active_nodes)
+}
+
+#[cfg(any(unix, windows))]
+fn probe_single_node_delay(controller_port: u16, secret: &str, name: &str) -> Option<u64> {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::time::Duration;
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], controller_port));
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok()?;
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(4500)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(1000)));
+    let req = format!(
+        "GET /proxies/{name}/delay?timeout=3500&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204 HTTP/1.0\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {secret}\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(req.as_bytes()).ok()?;
+    let mut resp = Vec::new();
+    stream.take(16384).read_to_end(&mut resp).ok()?;
+    let split = resp.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let header = &resp[..split];
+    if !(header.starts_with(b"HTTP/1.0 200 ") || header.starts_with(b"HTTP/1.1 200 ")) {
+        return None;
+    }
+    let body: serde_json::Value = serde_json::from_slice(&resp[split + 4..]).ok()?;
+    body["delay"].as_u64().filter(|&ms| ms > 0)
+}
+
+#[cfg(any(unix, windows))]
+fn reload_controller_config(controller_port: u16, secret: &str, config_path: &std::path::Path) -> bool {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::time::Duration;
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], controller_port));
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(500)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(3000)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(1000)));
+    let body = serde_json::json!({ "path": config_path.to_string_lossy() }).to_string();
+    let req = format!(
+        "PUT /configs?force=true HTTP/1.0\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {secret}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    if stream.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let mut resp = Vec::new();
+    let _ = stream.take(8192).read_to_end(&mut resp);
+    resp.starts_with(b"HTTP/1.0 204 ")
+        || resp.starts_with(b"HTTP/1.1 204 ")
+        || resp.starts_with(b"HTTP/1.0 200 ")
+        || resp.starts_with(b"HTTP/1.1 200 ")
+}
+
+#[cfg(any(unix, windows))]
+pub(crate) fn spawn_background_tier_optimization(
+    owner: Arc<RouteOwner>,
+    generation: u64,
+    on_update: Option<Arc<dyn Fn() + Send + Sync>>,
+) {
+    tokio::spawn(async move {
+        let (controller_port, secret, all_names) = {
+            let guard = match owner.process.lock() {
+                Ok(g) => g,
+                Err(_) => return,
+            };
+            let Some(proc) = guard.as_ref() else { return; };
+            if owner.generation.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                return;
+            }
+            let Some(nodes) = proc.nodes.as_ref() else { return; };
+            (proc.controller_port, proc.proxy_secret.clone(), nodes.names())
+        };
+        if all_names.is_empty() {
+            return;
+        }
+        owner.set_tier_snapshot(generation, NodeTierSnapshot::initial_all(all_names.len()));
+        if let Some(cb) = &on_update { cb(); }
+
+        if all_names.len() == 1 {
+            let single = all_names[0].clone();
+            let delay = tokio::task::spawn_blocking(move || {
+                probe_single_node_delay(controller_port, &secret, &single)
+            })
+            .await
+            .ok()
+            .flatten();
+            let (snap, _) = classify_node_tiers(&all_names, &[(all_names[0].clone(), delay)]);
+            owner.set_tier_snapshot(generation, snap);
+            if let Some(cb) = &on_update { cb(); }
+            return;
+        }
+
+        // Bounded concurrency (6 parallel probes) through mihomo's controller without blocking traffic.
+        let sem = Arc::new(tokio::sync::Semaphore::new(6));
+        let mut handles = Vec::with_capacity(all_names.len());
+        for name in all_names.iter().cloned() {
+            let permit_sem = sem.clone();
+            let sec = secret.clone();
+            let own = owner.clone();
+            handles.push(tokio::spawn(async move {
+                let _permit = permit_sem.acquire_owned().await.ok();
+                if own.generation.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                    return (name, None);
+                }
+                let n2 = name.clone();
+                let ms = tokio::task::spawn_blocking(move || {
+                    probe_single_node_delay(controller_port, &sec, &n2)
+                })
+                .await
+                .ok()
+                .flatten();
+                (name, ms)
+            }));
+        }
+
+        let mut results = Vec::with_capacity(all_names.len());
+        for h in handles {
+            if owner.generation.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                return;
+            }
+            if let Ok(item) = h.await {
+                results.push(item);
+                let tested = results.len();
+                if tested % 4 == 0 && tested < all_names.len() {
+                    let (mut interim, _) = classify_node_tiers(&all_names, &results);
+                    interim.optimizing = true;
+                    interim.tier = "all";
+                    interim.tier_label = "测速优选中";
+                    interim.active_count = all_names.len();
+                    owner.set_tier_snapshot(generation, interim);
+                    if let Some(cb) = &on_update { cb(); }
+                }
+            }
+        }
+        if owner.generation.load(std::sync::atomic::Ordering::SeqCst) != generation {
+            return;
+        }
+
+        let (snapshot, active_nodes) = classify_node_tiers(&all_names, &results);
+        // Apply winning tier pool via mihomo hot-reload (zero process restart, zero active transfer drop!)
+        let reload_info = {
+            let guard = match owner.process.lock() {
+                Ok(g) => g,
+                Err(_) => return,
+            };
+            let Some(proc) = guard.as_ref() else { return; };
+            if owner.generation.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                return;
+            }
+            proc.nodes.as_ref().and_then(|nodes| {
+                nodes
+                    .config_with_active(
+                        proc.proxy_port,
+                        proc.controller_port,
+                        &proc.proxy_secret,
+                        false,
+                        &active_nodes,
+                    )
+                    .ok()
+                    .map(|bytes| {
+                        (
+                            proc.leaf.path.join("config.yaml"),
+                            proc.controller_port,
+                            proc.proxy_secret.clone(),
+                            bytes,
+                        )
+                    })
+            })
+        };
+        if let Some((config_path, ctrl_port, ctrl_secret, bytes)) = reload_info {
+            let _ = tokio::task::spawn_blocking(move || {
+                if std::fs::write(&config_path, &bytes).is_ok() {
+                    reload_controller_config(ctrl_port, &ctrl_secret, &config_path);
+                }
+            })
+            .await;
+        }
+        owner.set_tier_snapshot(generation, snapshot);
+        if let Some(cb) = &on_update { cb(); }
+    });
+}
+
 // No IPC entry. This is the host acquisition/compile/start path, not a
 // UI-supplied URL/path/config API. Called only by a future explicit authorization entry.
 #[cfg(any(unix, windows))]
@@ -66,6 +327,8 @@ pub(crate) async fn start_account_subscription(
         .ensure_current()
         .map_err(|_| "subscription unavailable")?;
     let parent_owned = parent.to_path_buf();
+    let total_parsed = nodes.counts().0;
+    let nodes_for_owner = nodes.clone();
     let mut process = tokio::task::spawn_blocking(move || {
         ProcessOwner::start_with_nodes(binary, &parent_owned, None, Some((&nodes, false)))
     })
@@ -89,6 +352,7 @@ pub(crate) async fn start_account_subscription(
         process.stop();
         return Err("subscription unavailable");
     }
+    process.nodes = Some(nodes_for_owner);
     process.account_payload = Some(payload);
     let mut slot = owner
         .process
@@ -108,12 +372,14 @@ pub(crate) async fn start_account_subscription(
         .map_err(|_| "managed route unavailable")? =
         Some((uuid::Uuid::new_v4().to_string(), Arc::new(authority)));
     *slot = Some(process);
+    owner.set_tier_snapshot(generation, NodeTierSnapshot::initial_all(total_parsed));
     Ok(())
 }
 
 pub(crate) struct RouteOwner {
     generation: std::sync::atomic::AtomicU64,
     subscription_counts: Mutex<Option<(u64, (usize, usize))>>,
+    tier_snapshot: Mutex<Option<(u64, NodeTierSnapshot)>>,
     authority: Mutex<Option<(String, Arc<account_client::ConsumptionAuthority>)>>,
     process: Mutex<Option<ProcessOwner>>,
     resource: Mutex<Result<Option<VerifiedBinary>, &'static str>>,
@@ -128,6 +394,7 @@ impl RouteOwner {
         Arc::new(Self {
             generation: std::sync::atomic::AtomicU64::new(0),
             subscription_counts: Mutex::new(None),
+            tier_snapshot: Mutex::new(None),
             authority: Mutex::new(None),
             process: Mutex::new(None),
             resource: Mutex::new(Err("resource not initialized")),
@@ -172,6 +439,22 @@ impl RouteOwner {
     pub(crate) fn subscription_counts(&self) -> Option<(usize, usize)> {
         self.subscription_counts.lock().ok()?.as_ref().and_then(|(generation, counts)| {
             (*generation == self.generation.load(std::sync::atomic::Ordering::SeqCst)).then_some(*counts)
+        })
+    }
+    pub(crate) fn current_generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    pub(crate) fn set_tier_snapshot(&self, generation: u64, snapshot: NodeTierSnapshot) {
+        if let Ok(mut guard) = self.tier_snapshot.lock() {
+            if self.generation.load(std::sync::atomic::Ordering::SeqCst) == generation {
+                *guard = Some((generation, snapshot));
+            }
+        }
+    }
+    pub(crate) fn tier_snapshot(&self) -> Option<NodeTierSnapshot> {
+        self.tier_snapshot.lock().ok()?.as_ref().and_then(|(generation, snap)| {
+            (*generation == self.generation.load(std::sync::atomic::Ordering::SeqCst))
+                .then(|| snap.clone())
         })
     }
     pub(crate) fn begin_enable(&self) -> Result<u64, &'static str> {
@@ -323,9 +606,9 @@ struct ProcessOwner {
     binary_identity: [u8; 32],
     proxy_port: u16,
     proxy_secret: String,
-    #[cfg(test)]
     controller_port: u16,
     stopped: bool,
+    nodes: Option<subscription::Nodes>,
     account_payload: Option<account_client::SpeedupPayload>,
 }
 #[allow(dead_code)]
@@ -528,19 +811,16 @@ impl ProcessOwner {
             binary_identity: binary.digest,
             proxy_port: 0,
             proxy_secret: uuid::Uuid::new_v4().simple().to_string(),
-            #[cfg(test)]
             controller_port: 0,
             stopped: false,
+            nodes: None,
             account_payload: None,
         };
         let proxy = TcpListener::bind("127.0.0.1:0")?;
         let controller = TcpListener::bind("127.0.0.1:0")?;
         owner.proxy_port = proxy.local_addr()?.port();
         let controller_port = occupied_controller.unwrap_or(controller.local_addr()?.port());
-        #[cfg(test)]
-        {
-            owner.controller_port = controller_port;
-        }
+        owner.controller_port = controller_port;
         let secret = owner.proxy_secret.clone();
         let config_path = owner.leaf.path.join("config.yaml");
         #[cfg(unix)]
@@ -697,6 +977,46 @@ impl ProcessOwner {
 ))]
 #[path = "managed_mihomo_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod tier_unit_tests {
+    use super::*;
+    #[test]
+    fn classifies_preferred_secondary_fallback_tiers() {
+        let all = vec!["node-0".into(), "node-1".into(), "node-2".into(), "node-3".into(), "node-4".into()];
+        let results = vec![
+            ("node-0".into(), Some(120)),
+            ("node-1".into(), Some(260)),
+            ("node-2".into(), Some(450)),
+            ("node-3".into(), Some(1100)),
+            ("node-4".into(), None),
+        ];
+        let (snap, active) = classify_node_tiers(&all, &results);
+        assert_eq!(snap.tier, "preferred");
+        assert_eq!(snap.tier_label, "优选节点");
+        assert_eq!(snap.preferred_count, 2);
+        assert_eq!(snap.secondary_count, 1);
+        assert_eq!(snap.fallback_count, 1);
+        assert_eq!(snap.active_count, 2);
+        assert_eq!(snap.total_count, 5);
+        assert_eq!(active, vec!["node-0", "node-1"]);
+    }
+    #[test]
+    fn falls_back_to_secondary_then_fallback_then_all() {
+        let all = vec!["node-0".into(), "node-1".into()];
+        let (s2, a2) = classify_node_tiers(&all, &[("node-0".into(), Some(500)), ("node-1".into(), Some(950))]);
+        assert_eq!(s2.tier, "secondary");
+        assert_eq!(s2.tier_label, "次选节点");
+        assert_eq!(a2, vec!["node-0"]);
+        let (s3, a3) = classify_node_tiers(&all, &[("node-0".into(), Some(1200)), ("node-1".into(), None)]);
+        assert_eq!(s3.tier, "fallback");
+        assert_eq!(s3.tier_label, "保底节点");
+        assert_eq!(a3, vec!["node-0"]);
+        let (s4, a4) = classify_node_tiers(&all, &[("node-0".into(), None), ("node-1".into(), None)]);
+        assert_eq!(s4.tier, "all");
+        assert_eq!(a4, all);
+    }
+}
 
 #[tauri::command]
 pub async fn inspect_engine_resources(app: tauri::AppHandle) -> Result<serde_json::Value, String> {

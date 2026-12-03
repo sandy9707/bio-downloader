@@ -274,6 +274,7 @@ pub fn run() {
             commands::account_logout,
             commands::acceleration_status,
             commands::enable_acceleration,
+            commands::optimize_acceleration,
             commands::disable_acceleration,
             guided_page::read_guided_public_page,
             speedtest::measure_direct_speed,

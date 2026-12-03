@@ -278,9 +278,7 @@ pub async fn account_logout(
     Ok(())
 }
 
-#[tauri::command]
-pub async fn acceleration_status(service: Service<'_>) -> Result<serde_json::Value, String> {
-    let owner = service.route_owner();
+fn build_acceleration_status(owner: &Arc<crate::managed_mihomo::RouteOwner>) -> serde_json::Value {
     let resource_status = owner.resource_status();
     let supported = matches!(
         resource_status,
@@ -290,8 +288,28 @@ pub async fn acceleration_status(service: Service<'_>) -> Result<serde_json::Val
     );
     let ready = owner.task_authority().is_ok() && owner.lease().is_ok();
     let counts = owner.subscription_counts();
+    let tier = owner.tier_snapshot();
     let mut message = if ready {
-        "加速已启用；仅新加速任务使用".to_owned()
+        if let Some(t) = &tier {
+            if t.optimizing {
+                format!(
+                    "加速已启用（全量 {} 个节点已秒开），后台正在异步测速优选（{}/{}）",
+                    t.total_count, t.tested_count, t.total_count
+                )
+            } else {
+                format!(
+                    "加速已启用 · 当前使用{}（{} / 共 {} 个节点：优选 {} · 次选 {} · 保底 {}）",
+                    t.tier_label,
+                    t.active_count,
+                    t.total_count,
+                    t.preferred_count,
+                    t.secondary_count,
+                    t.fallback_count
+                )
+            }
+        } else {
+            "加速已启用；仅新加速任务使用".to_owned()
+        }
     } else if supported {
         "加速未启用".to_owned()
     } else if let crate::managed_mihomo::ResourceStatus::Unavailable(reason) = resource_status {
@@ -300,20 +318,41 @@ pub async fn acceleration_status(service: Service<'_>) -> Result<serde_json::Val
         "此平台或加速资源尚未就绪；不会自动直连".to_owned()
     };
     if let Some((parsed, hardened)) = counts {
-        message.push_str(&format!("。已安全解析 {parsed} 个节点（不代表可连接）；其中 {hardened} 个已强制启用 TLS 证书验证，可能因证书无效而连接失败，不会降低验证或自动直连"));
+        if tier.is_none() {
+            message.push_str(&format!("。已安全解析 {parsed} 个节点（不代表可连接）；其中 {hardened} 个已强制启用 TLS 证书验证"));
+        }
     }
-    Ok(
-        serde_json::json!({"supported":supported,"ready":ready,"message":message,
-        "parsedNodeCount":counts.map(|c|c.0),"tlsHardenedNodeCount":counts.map(|c|c.1)}),
-    )
+    serde_json::json!({
+        "supported": supported,
+        "ready": ready,
+        "message": message,
+        "parsedNodeCount": counts.map(|c| c.0),
+        "tlsHardenedNodeCount": counts.map(|c| c.1),
+        "tier": tier.as_ref().map(|t| t.tier),
+        "tierLabel": tier.as_ref().map(|t| t.tier_label),
+        "activeNodeCount": tier.as_ref().map(|t| t.active_count).or_else(|| counts.map(|c| c.0)),
+        "totalNodeCount": tier.as_ref().map(|t| t.total_count).or_else(|| counts.map(|c| c.0)),
+        "preferredNodeCount": tier.as_ref().map(|t| t.preferred_count).unwrap_or(0),
+        "secondaryNodeCount": tier.as_ref().map(|t| t.secondary_count).unwrap_or(0),
+        "fallbackNodeCount": tier.as_ref().map(|t| t.fallback_count).unwrap_or(0),
+        "optimizing": tier.as_ref().map(|t| t.optimizing).unwrap_or(false),
+        "testedNodeCount": tier.as_ref().map(|t| t.tested_count).unwrap_or(0)
+    })
 }
+
+#[tauri::command]
+pub async fn acceleration_status(service: Service<'_>) -> Result<serde_json::Value, String> {
+    let owner = service.route_owner();
+    Ok(build_acceleration_status(&owner))
+}
+
 #[tauri::command]
 pub async fn enable_acceleration(
     account: State<'_, AccountState>,
     service: Service<'_>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
-    use tauri::Manager;
+    use tauri::{Emitter, Manager};
     let owner = service.route_owner();
     if owner.lease().is_ok() {
         return Ok(());
@@ -340,12 +379,52 @@ pub async fn enable_acceleration(
     )
     .await
     {
-        Ok(()) | Err("managed route already active") => Ok(()),
+        Ok(()) => {
+            // Instant start: all nodes are already active! Run tiered optimization asynchronously in background.
+            let owner_bg = owner.clone();
+            let app_bg = app.clone();
+            let cb = std::sync::Arc::new(move || {
+                let payload = build_acceleration_status(&owner_bg);
+                let _ = app_bg.emit("acceleration-status-changed", payload);
+            });
+            crate::managed_mihomo::spawn_background_tier_optimization(
+                owner.clone(),
+                generation,
+                Some(cb),
+            );
+            Ok(())
+        }
+        Err("managed route already active") => Ok(()),
         Err("unsupported subscription definition") => Err(
             "当前版本暂不支持此订阅的节点定义；加速未启动，请联系支持确认协议范围".into(),
         ),
         Err(other) => Err(format!("加速未启动（{other}）；未切换为直连")),
     }
+}
+
+#[tauri::command]
+pub async fn optimize_acceleration(
+    service: Service<'_>,
+    app: tauri::AppHandle,
+) -> Result<serde_json::Value, String> {
+    use tauri::Emitter;
+    let owner = service.route_owner();
+    if owner.lease().is_err() || owner.task_authority().is_err() {
+        return Err("请先开启加速器后再执行节点优选".into());
+    }
+    let generation = owner.current_generation();
+    let owner_bg = owner.clone();
+    let app_bg = app.clone();
+    let cb = std::sync::Arc::new(move || {
+        let payload = build_acceleration_status(&owner_bg);
+        let _ = app_bg.emit("acceleration-status-changed", payload);
+    });
+    crate::managed_mihomo::spawn_background_tier_optimization(
+        owner.clone(),
+        generation,
+        Some(cb),
+    );
+    Ok(build_acceleration_status(&owner))
 }
 #[tauri::command]
 pub async fn disable_acceleration(service: Service<'_>) -> Result<(), String> {
