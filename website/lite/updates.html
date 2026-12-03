@@ -137,8 +137,7 @@
       <p>Lite 客户端的版本、发布日期与安装包变更。</p>
     </header>
 
-    <p id="lite-latest-release"><a href="/downloads/lite/download.html">下载最新版 BioDownloader Lite（0.2.5 桌面版）</a> · 已安装 0.2.0–0.2.4 的桌面用户可在「设置 → 检查更新」直接升级。</p>
-    <p><a href="/downloads/lite/releases/0.2.5/SHA256SUMS.txt">0.2.5 校验表</a> · 历史版本请前往 <a href="https://github.com/sandy9707/bio-downloader/releases" target="_blank" rel="noopener">GitHub Releases</a> 获取。</p>
+    <p id="lite-latest-release"><a href="/downloads/lite/download.html">前往下载最新版 BioDownloader Lite</a> · 历史版本请前往 <a href="https://github.com/sandy9707/bio-downloader/releases" target="_blank" rel="noopener">GitHub Releases</a> 获取。</p>
     <div class="timeline" id="changelogTimeline">
       <p id="changelogLoading" style="color:var(--ink-2);">正在加载更新日志…</p>
     </div>
@@ -187,6 +186,16 @@
           }
           var latestStableIdx = list.findIndex(function (it) { return it && it.version && !/-/.test(it.version); });
           if (latestStableIdx < 0) latestStableIdx = 0;
+          var latestEntry = list[latestStableIdx];
+          var summaryEl = document.getElementById('lite-latest-release');
+          if (summaryEl && latestEntry && latestEntry.version) {
+            var v = esc(latestEntry.version);
+            summaryEl.innerHTML =
+              '<a href="/downloads/lite/download.html">下载最新版 BioDownloader Lite（v' + v + '）</a>' +
+              ' · 桌面用户可在「设置 → 检查更新」直接升级' +
+              ' · <a href="/downloads/lite/releases/' + encodeURIComponent(latestEntry.version) + '/SHA256SUMS.txt">v' + v + ' SHA-256 校验</a>' +
+              ' · <a href="https://github.com/sandy9707/bio-downloader/releases" target="_blank" rel="noopener">GitHub Releases</a>';
+          }
           box.innerHTML = list.map(function (entry, idx) {
             return renderCard(entry, idx === latestStableIdx);
           }).join('');

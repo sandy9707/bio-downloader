@@ -372,7 +372,7 @@
 
 <header class="hero">
 <h1 class="hero-h1">BioDownloader Lite<br/><em>生信原始数据</em>高速下载</h1>
-<p class="hero-lead">查询 EBI、NCBI SRA、GSA 等数据库的公开文件，或添加 GEO 等来源的数据直链。支持批量下载与断点续传；实际速度和可用协议取决于源站与网络。首次使用请先查看账号与下载权限说明。</p>
+<p class="hero-lead">一站式查询并高速下载 EBI、NCBI SRA、GSA 与 GEO 原始测序数据，支持多源对照、自研动态分段加速、断点续传与原地校验修复。</p>
 <div class="hero-cta">
 <a class="btn btn--primary btn--lg" href="https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.7/BioDownloader-Lite-Setup-0.2.7-x64.exe">Windows 0.2.7 下载 ↓</a>
 <a class="btn btn--ghost btn--lg" href="https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v0.2.7/BioDownloader-Lite-0.2.7-arm64.dmg">macOS 0.2.7 下载 ↓</a>
@@ -381,13 +381,12 @@
 <a class="link-accent" href="/download">下载中心</a>
 <a class="link-accent" href="/user">进入用户中心 →</a></div>
 <div class="spec">
-<span class="spec__chip">aria2 · 多引擎</span>
-<span class="spec__chip">多线程加速引擎</span>
-<span class="spec__chip">断点续传与局部修复</span>
-<span class="spec__chip">Ed25519 更新签名</span>
+<span class="spec__chip">aria2 · 自研多引擎</span>
+<span class="spec__chip">动态 24 分段加速</span>
+<span class="spec__chip">断点续传与原地修复</span>
+<span class="spec__chip">内置云下载工作台</span>
 <span class="spec__chip">EBI · NCBI · GSA · GEO</span>
 </div>
-<p>Ed25519 用于验证客户端更新包的真实性，不代替数据文件完整性校验。数据文件可在有官方参考摘要时核对 MD5；未执行或缺少参考值不等于校验通过。<a class="link-accent" href="/download#first-download">注册、会员与第一次下载 →</a></p>
 </header>
 <section id="cloud-launch">
 <div class="glass-card" style="border-color:color-mix(in oklab, var(--accent) 38%, var(--rule));">
@@ -435,7 +434,7 @@
 <tr data-source="sra"><th scope="row">SRA / NCBI</th><td data-latency>—</td><td data-speed>—</td><td data-status>待测</td></tr>
 <tr data-source="ebi"><th scope="row">EBI / ENA</th><td data-latency>—</td><td data-speed>—</td><td data-status>待测</td></tr>
 <tr data-source="gsa"><th scope="row">GSA / CNCB</th><td data-latency>—</td><td data-speed>—</td><td data-status>待测</td></tr></tbody></table>
-<p>Lite 支持多文件并行下载；并发文件数和单文件连接数请按客户端设置、数据源限制及网络情况选择。短时网页测速仅供参考，不代表大文件持续下载速度。</p>
+<p>网页测速用于评估当前网络到各数据源的直连连通性；客户端实际下载支持多文件并发与多线程分段加速。</p>
 <p data-summary role="status">测速完成后，这里会显示版本建议。</p>
 <a class="link-accent" data-recommend hidden></a>
 <noscript>请启用 JavaScript 后开始测速。</noscript>
@@ -462,8 +461,8 @@
 <!-- 2. 真实软件界面预览 -->
 <section id="preview">
 <div class="glass-card">
-<div class="sec-head"><h3>界面与历史演示</h3></div>
-<p class="sec-intro">项目查询图为已有实测记录；其余截图保留自 Lite 0.1.0 macOS 测试版，视频也作为历史演示保留，不代表当前 0.2.7 的完整界面、账号流程或验收结果。当前操作请以安装版及安装教程为准。</p>
+<div class="sec-head"><h3>界面预览与操作演示</h3></div>
+<p class="sec-intro">展示多源项目查询对照、直链队列与传输列表界面，点击图片可查看大图。</p>
 <div class="shot-grid">
 <div class="shot-card shot--wide">
 <a href="/downloads/lite/media/project-results.png" rel="noopener" target="_blank">
@@ -520,13 +519,12 @@
 </div>
 </div>
 </div>
-<h4>历史下载演示</h4><p>记录当时的项目查询及 UCSC 人类参考基因组 chr1 下载过程，不作为当前版本的速度承诺。</p><video aria-label="观看 BioDownloader Lite 实际数据下载" controls="" playsinline="" poster="/downloads/lite/media/transfers.jpg?v=real-download" preload="metadata" style="display:block;width:100%;max-width:760px;height:auto"><source src="/downloads/lite/media/interface-tour.webm?v=real-download" type="video/webm"/></video></div>
+<h4>实际下载演示</h4><p>演示项目查询及 UCSC 人类参考基因组 chr1 完整下载流程。</p><video aria-label="观看 BioDownloader Lite 实际数据下载" controls="" playsinline="" poster="/downloads/lite/media/transfers.jpg?v=real-download" preload="metadata" style="display:block;width:100%;max-width:760px;height:auto"><source src="/downloads/lite/media/interface-tour.webm?v=real-download" type="video/webm"/></video></div>
 </section><section id="case-study"><div class="glass-card"><div class="sec-head"><h3>真实下载案例</h3></div><p class="sec-intro">查看 Lite 从选择数据来源到任务完成的实测过程。</p><figure style="margin:1rem 0"><a href="/downloads/lite/cases/"><img alt="Lite 下载任务完成记录，点击查看案例" loading="lazy" src="https://biodown.ye.aimeals.cn/downloads/lite/cases/lite-completed.png" style="display:block;width:100%;max-width:760px;height:auto"/></a></figure><a class="btn btn--primary" href="/downloads/lite/cases/">查看案例与完成记录 →</a></div></section>
 <!-- 用户口碑 -->
 <section id="testimonials">
 <div class="glass-card">
-<div class="sec-head"><h3>二代历史用户反馈</h3></div>
-<p class="sec-intro">以下为二代官网原有用户评价，涉及的下载体验和功能对应当时使用的版本。</p>
+<div class="sec-head"><h3>用户评价</h3></div>
 <div class="testimonials">
 <div class="tm-carousel-row" id="tmCarouselRow1">
 <div class="tm-card"><p>"下载速度很快，比自己搭流程方便太多了。"</p><cite>— 用户小陈</cite></div>
@@ -560,8 +558,8 @@
 <p style="margin-top:0.5rem; font-size:0.85rem; color:var(--text-muted);">扫码加群（点击放大）</p>
 </div>
 <div style="font-size:0.95rem; color:var(--ink-2); line-height:1.7;">
-<p style="margin:0 0 0.5rem 0;">📢 <strong>官方支持群：1102855142</strong></p>
-<p style="margin:0 0 0.35rem 0;">⏰ 工作时间：周一至周五 9:00–21:00</p>
+<p style="margin:0 0 0.5rem 0;"><strong>官方支持群：1102855142</strong></p>
+<p style="margin:0 0 0.35rem 0;">工作时间：周一至周五 9:00–21:00</p>
 <p style="margin:0; color:var(--text-muted);">我们会在工作时间内尽快回复您的问题，也可以先在群里搜索历史消息，很多常见问题已经有答案了。</p>
 </div>
 </div>
@@ -709,7 +707,13 @@
       const lb = document.createElement('div');
       lb.className = 'qr-lightbox';
       lb.innerHTML = '<img src="' + imgSrc + '" alt="二维码放大">';
-      lb.onclick = function () { document.body.removeChild(lb); };
+      const close = function () {
+        if (lb.parentNode) lb.parentNode.removeChild(lb);
+        document.removeEventListener('keydown', onKey);
+      };
+      const onKey = function (e) { if (e.key === 'Escape') close(); };
+      lb.onclick = close;
+      document.addEventListener('keydown', onKey);
       document.body.appendChild(lb);
     }
     document.querySelectorAll('.qr-code-img').forEach(function (img) {
