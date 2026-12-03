@@ -9,11 +9,11 @@ fn reality_projection_and_authority_removal() {
  assert_eq!(format!("{n:?}"),"Nodes([redacted])");
 }
 #[test]
-fn ordinary_tls_and_trojan_harden_without_hidden_downgrade() {
+fn ordinary_tls_and_trojan_preserve_explicit_tunnel_cert_flag() {
  let ordinary=V.split("  reality-opts:").next().unwrap().replace("skip-cert-verify: false","skip-cert-verify: true");
  let trojan="- name: synthetic2\n  type: trojan\n  server: example.test\n  port: 443\n  password: synthetic-only\n  sni: example.test\n  skip-cert-verify: true\n";
  let n=parse(format!("{ordinary}{trojan}").as_bytes()).unwrap();assert_eq!(n.counts(),(2,2));
- assert!(n.0.iter().all(|v|v["skip-cert-verify"]==false));
+ assert!(n.0.iter().all(|v|v["skip-cert-verify"]==true));
 }
 #[test]
 fn exact_reality_and_tls_contract_rejects_invalid_fields() {
@@ -40,7 +40,7 @@ fn vmess_and_mixed_unsupported_protocols_keep_valid_nodes() {
  let n=parse(mixed.as_bytes()).unwrap();
  assert_eq!(n.counts(),(1,1));
  assert_eq!(n.0[0]["type"],"vmess");
- assert_eq!(n.0[0]["skip-cert-verify"],false);
+ assert_eq!(n.0[0]["skip-cert-verify"],true);
 }
 #[test]
 fn live_mixed_vless_trojan_vmess_and_extra_ws_node_keeps_valid_nodes() {

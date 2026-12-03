@@ -373,34 +373,6 @@ function renderGates() {
   const fbCount = Number(acceleration.fallbackNodeCount ?? 0);
   const isOptimizing = Boolean(acceleration.optimizing);
   const tierShort = acceleration.tier === 'preferred' ? '优选' : acceleration.tier === 'secondary' ? '次选' : acceleration.tier === 'fallback' ? '保底' : '全量';
-
-  if ($('sidebar-acceleration-status')) {
-    $('sidebar-acceleration-status').textContent = accelerationBusy
-      ? '正在秒开全量高速节点…'
-      : !connected
-        ? '等待连接原生服务…'
-        : acceleration.ready
-          ? isOptimizing
-            ? `全量 ${totalNodes || activeNodes} 节点已秒开 · 后台优选中`
-            : totalNodes > 0
-              ? `${acceleration.tierLabel || '高速节点'}就绪 · ${activeNodes}/${totalNodes} 节点`
-              : '高速通道就绪 · 仅加速任务计费'
-          : !account.user
-            ? '登录账号后可开启加速'
-            : acceleration.supported
-              ? '加速器未开启 · 下载时自动启用'
-              : '随包加速组件未就绪';
-  }
-  const tierStrip = $('sidebar-node-tiers');
-  if (tierStrip) {
-    const showTiers = Boolean(acceleration.ready && totalNodes > 0);
-    tierStrip.hidden = !showTiers;
-    if (showTiers) {
-      if ($('tier-preferred-count')) $('tier-preferred-count').textContent = String(prefCount);
-      if ($('tier-secondary-count')) $('tier-secondary-count').textContent = String(secCount);
-      if ($('tier-fallback-count')) $('tier-fallback-count').textContent = String(fbCount);
-    }
-  }
   const optCount = $('optimize-node-count');
   if (optCount) {
     if (acceleration.ready && totalNodes > 0) {

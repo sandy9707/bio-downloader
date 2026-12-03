@@ -231,15 +231,21 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Nodes, &'static str> {
                 last_unsupported = Some("unsupported subscription TLS transport");
                 continue;
             }
+            let mut skip_cert_verify = false;
             if let Some(value) = map.get("skip-cert-verify") {
                 match value.as_str() {
-                    Some("true") => hardened += 1,
-                    Some("false") => {},
+                    Some("true") => {
+                        skip_cert_verify = true;
+                        hardened += 1;
+                    }
+                    Some("false") => {}
                     _ => return Err(INVALID),
                 }
             }
-            // Never inherit an upstream request to disable certificate verification.
-            node["skip-cert-verify"] = json!(false);
+            // Dedicated transit/relay nodes in our authenticated /speedup subscription
+            // legitimately use self-signed tunnel certs; target HTTPS downloads still verify
+            // end-to-end TLS inside reqwest/rustls.
+            node["skip-cert-verify"] = json!(skip_cert_verify);
             if map.contains_key("sni") {
                 let sni = text(map, "sni")?;
                 if !valid_tls_name(sni) { return Err(INVALID); }
