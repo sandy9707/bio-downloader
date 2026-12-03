@@ -1,7 +1,7 @@
 'use strict';
 
 const ALLOWED_TYPES = new Set([
-  'sra_raw', 'ebi_raw', 'ena_raw', 'geo_suppl', 'links',
+  'bioproject', 'sra_raw', 'ebi_raw', 'ena_raw', 'geo_suppl', 'links',
   'zenodo', 'huggingface', 'ftp', 'sftp',
   'bioproject_runs', 'bioproject_ebi_runs'
 ]);

@@ -1,6 +1,13 @@
 /* Lite 桌面端内置云下载工作台样式（亮/暗主题自适应 · 紧凑高密度布局） */
-#cloud-tab {
+#cloud-tab:not([hidden]) {
+  display: flex;
+  flex-direction: column;
   gap: 0.65rem !important;
+}
+#cloud-tab textarea,
+#cloud-tab input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
 }
 #cloud-tab .card {
   padding: 0.9rem 1.05rem;
@@ -153,7 +160,25 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
   margin-bottom: 0.35rem;
+}
+#cloud-tab .cd-toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+#cloud-tab .example-picker-wrap:not(.has-menu) .example-picker-menu {
+  display: none !important;
+}
+#cloud-tab .cd-project-result {
+  margin-top: 0.7rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-color);
 }
 #cloud-tab .cd-table-wrap {
   max-height: 320px;
@@ -314,7 +339,8 @@
   gap: 0.45rem;
   padding: 0 0.85rem 0.85rem;
 }
-#cloud-tab .cd-shop-actions .btn { flex: 1; padding: 0.42rem 0.5rem; font-size: 0.82rem; }
+#cloud-tab .cd-shop-actions .btn,
+#cloud-tab .cd-shop-actions button { flex: 1; padding: 0.42rem 0.5rem; font-size: 0.82rem; }
 #cloud-tab .cd-guide-step {
   display: flex;
   align-items: flex-start;

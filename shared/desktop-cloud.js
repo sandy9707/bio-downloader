@@ -33,6 +33,7 @@ window.addEventListener('DOMContentLoaded', () => {
   let activeSub = 'center';
   let resolvedFiles = [];
   let resolvedType = '';
+  let activeProject = '';
   let tasks = [];
   let transferFilter = 'active';
   let pollTimer = null;
@@ -174,7 +175,45 @@ window.addEventListener('DOMContentLoaded', () => {
     if (typeSelect) {
       typeSelect.innerHTML = src.all.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}</option>`).join('');
     }
+    initExampleMenu();
     selectSourceType('bioproject');
+  }
+
+  function initExampleMenu() {
+    const src = sourcesApi();
+    const menu = $('cdExampleMenu');
+    if (!menu || !src) return;
+    const list = src.cloudUnifiedExamples || src.unifiedExamples || [];
+    const head = menu.querySelector('.example-picker-head');
+    menu.replaceChildren();
+    if (head) menu.appendChild(head);
+    for (const item of list) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'example-picker-item';
+      btn.setAttribute('role', 'menuitem');
+      btn.innerHTML = `<span class="example-picker-left"><span class="example-picker-tag">${escapeHtml(item.tag)}</span><span class="example-picker-code">${escapeHtml(item.id)}</span></span><span class="example-picker-desc">${escapeHtml(item.desc)}</span>`;
+      btn.addEventListener('click', () => {
+        if ($('cdIds')) {
+          $('cdIds').value = item.id;
+          activeProject = '';
+          hideProjectResult();
+          updateInputCount();
+          clearResolved();
+          $('cdIds').focus();
+          notify(`已填入示例：${item.id}`);
+        }
+      });
+      menu.appendChild(btn);
+    }
+  }
+
+  function hideProjectResult() {
+    const resEl = $('cdProjectResult');
+    if (resEl) {
+      resEl.hidden = true;
+      resEl.innerHTML = '';
+    }
   }
 
   function selectSourceType(type) {
@@ -197,29 +236,62 @@ window.addEventListener('DOMContentLoaded', () => {
   function onTypeChanged() {
     const src = sourcesApi();
     const type = $('cdType')?.value || 'bioproject';
-    const isBioProject = type === 'bioproject';
-    if ($('cdProjectBox')) $('cdProjectBox').hidden = !isBioProject;
-    if ($('cdResolveBtn')) $('cdResolveBtn').hidden = isBioProject;
+    const isUnified = type === 'bioproject';
+    activeProject = '';
+    hideProjectResult();
+    if ($('cdResolveBtn')) $('cdResolveBtn').hidden = false;
     const item = src?.byId?.[type];
-    if ($('cdIdsLabel')) $('cdIdsLabel').textContent = item ? `${item.label} 编号 / 链接` : '编号 / 链接';
-    if ($('cdIds')) $('cdIds').placeholder = item?.placeholder || '每行一个编号或链接';
-    if ($('cdExampleText')) {
-      const text = item?.exampleText ? item.exampleText.replace(/^真实(?:编号|数据集|直链| DOI| Run)：?\s*/i, '') : '';
-      $('cdExampleText').innerHTML = text ? `真实示例：<code>${escapeHtml(text)}</code>` : '';
+    if ($('cdIdsLabel')) {
+      $('cdIdsLabel').textContent = isUnified
+        ? '综合查询（支持 BioProject / SRP / SRR / ERR / GSE）'
+        : (item ? `${item.label} 编号 / 链接` : '编号 / 链接');
     }
+    if ($('cdIds')) $('cdIds').placeholder = item?.placeholder || '每行一个编号或链接';
+    const ex = item?.example || '';
+    if ($('cdUseExampleBtn')) {
+      $('cdUseExampleBtn').textContent = isUnified
+        ? `填入示例：${ex || 'PRJNA727404'} ▾`
+        : `填入示例：${ex.length > 26 ? ex.slice(0, 24) + '…' : ex}`;
+      $('cdUseExampleBtn').title = isUnified
+        ? '点击填入默认示例；悬停可选更多代表性编号'
+        : '点击填入该数据源默认示例';
+    }
+    if ($('cdExampleWrap')) $('cdExampleWrap').classList.toggle('has-menu', isUnified);
+    if ($('cdExampleMenu')) $('cdExampleMenu').hidden = !isUnified;
     if ($('cdNormalizeHint')) {
-      $('cdNormalizeHint').textContent = ['bioproject', 'sra_raw', 'ebi_raw', 'geo_suppl'].includes(type)
-        ? '支持空格、逗号或换行分隔；会自动转大写、去除空项并合并重复编号。'
-        : '会自动去除空项并合并重复内容；网址会转换为后端可识别的标准形式。';
+      $('cdNormalizeHint').textContent = isUnified
+        ? '支持空格、逗号或换行分隔；自动识别 BioProject、SRA/EBI Run、GEO 或直链。'
+        : (['sra_raw', 'ebi_raw', 'geo_suppl'].includes(type)
+          ? '支持空格、逗号或换行分隔；会自动转大写、去除空项并合并重复编号。'
+          : '会自动去除空项并合并重复内容；网址会转换为后端可识别的标准形式。');
     }
   }
 
   function getInputIds() {
-    return ($('cdIds')?.value || '').split('\n').map(s => s.trim()).filter(Boolean);
+    return ($('cdIds')?.value || '').split(/[\r\n]+/).map(s => s.trim()).filter(Boolean);
   }
 
   function updateInputCount() {
     if ($('cdIdsCount')) $('cdIdsCount').textContent = `${getInputIds().length} 项`;
+  }
+
+  function normalizeUnifiedList(raw) {
+    const tokens = String(raw || '')
+      .split(/[\s,，;；]+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    const out = [];
+    const seen = new Set();
+    for (const token of tokens) {
+      const normalized = /^(https?:\/\/|ftp:\/\/|sftp:\/\/)/i.test(token) || token.includes('/')
+        ? token
+        : token.toUpperCase();
+      if (!seen.has(normalized)) {
+        seen.add(normalized);
+        out.push(normalized);
+      }
+    }
+    return out;
   }
 
   function normalizeInputs(showMsg) {
@@ -227,13 +299,42 @@ window.addEventListener('DOMContentLoaded', () => {
     const type = $('cdType')?.value || 'bioproject';
     const textarea = $('cdIds');
     const oldVal = textarea ? textarea.value : '';
-    const normalized = src ? src.normalizeList(type, oldVal) : getInputIds();
+    const normalized = type === 'bioproject'
+      ? normalizeUnifiedList(oldVal)
+      : (src ? src.normalizeList(type, oldVal) : getInputIds());
     if (textarea) textarea.value = normalized.join('\n');
-    const projEl = $('cdProjectId');
-    if (projEl) projEl.value = projEl.value.trim().toUpperCase().replace(/\s+/g, '');
     updateInputCount();
     if (showMsg && textarea && textarea.value !== oldVal) notify('已自动规范编号格式');
     return normalized;
+  }
+
+  function inferUnifiedDispatch(ids) {
+    const upper = ids.map(s => s.toUpperCase());
+    if (upper.every(s => /^(PRJNA|PRJEB|PRJDB)\d+$/.test(s))) {
+      return { kind: upper.length === 1 ? 'project_expand' : 'bioproject', ids: upper };
+    }
+    if (upper.every(s => /^GSE\d+$/.test(s))) {
+      return { kind: 'geo_suppl', ids: upper };
+    }
+    if (upper.every(s => /^ERR\d+$/.test(s))) {
+      return { kind: activeProject ? 'bioproject_ebi_runs' : 'ebi_raw', ids: upper, project: activeProject };
+    }
+    if (upper.every(s => /^(SRR|ERR|DRR)\d+$/.test(s))) {
+      return { kind: activeProject ? 'bioproject_runs' : 'sra_raw', ids: upper, project: activeProject };
+    }
+    if (upper.every(s => /^(SRR|ERR|DRR|SRX|ERX|DRX|SRP|ERP|DRP)\d+$/.test(s))) {
+      return { kind: 'sra_raw', ids: upper };
+    }
+    if (ids.every(s => /^https?:\/\//i.test(s))) {
+      return { kind: 'links', ids };
+    }
+    if (ids.every(s => /(?:zenodo\.|records\/)\d{4,}/i.test(s))) {
+      return { kind: 'zenodo', ids };
+    }
+    if (ids.every(s => /^(?:https?:\/\/huggingface\.co\/datasets\/)?[\w.-]+\/[\w.-]+\/?$/i.test(s))) {
+      return { kind: 'huggingface', ids };
+    }
+    return null;
   }
 
   function clearResolved() {
@@ -283,32 +384,32 @@ window.addEventListener('DOMContentLoaded', () => {
     updateStartButton();
   }
 
-  async function queryProject() {
+  async function queryProject(projectId) {
     if (!cloudAvailable()) return notify('云下载接口不可用', true);
-    normalizeInputs(false);
-    const project = ($('cdProjectId')?.value || '').trim().toUpperCase();
+    const project = String(projectId || '').trim().toUpperCase();
     if (!/^(PRJNA|PRJEB|PRJDB)\d+$/.test(project)) {
       return notify('请输入正确的 BioProject 编号（PRJNA / PRJEB / PRJDB）', true);
     }
-    const btn = $('cdProjectQueryBtn');
+    const btn = $('cdResolveBtn');
     const result = $('cdProjectResult');
-    if (btn) { btn.disabled = true; btn.textContent = '正在查询…'; }
+    if (btn) { btn.disabled = true; btn.textContent = '正在查询项目…'; }
     if (result) { result.hidden = false; result.innerHTML = '<span style="color:var(--text-muted)">正在展开项目中的 Run 编号…</span>'; }
     try {
       const res = await api.liteCloud({ action: 'projectRuns', project });
       const runs = res.runs || [];
+      activeProject = project;
       const src = sourcesApi();
       if (src) src.applyRuns($('cdIds'), runs);
       else if ($('cdIds')) $('cdIds').value = runs.join('\n');
       updateInputCount();
       clearResolved();
       const preview = runs.slice(0, 100);
-      const more = runs.length > preview.length ? `\n…其余 ${runs.length - preview.length} 个已写入下方输入框` : '';
+      const more = runs.length > preview.length ? `\n…其余 ${runs.length - preview.length} 个已写入上方输入框` : '';
       const cacheNote = res.cached ? ' · 已从服务端缓存读取' : ' · 已缓存';
       if (result) {
         result.innerHTML = `
-          <div style="margin-top:0.5rem;">
-            <strong style="color:var(--status-success);">${escapeHtml(project)} 已解析 ${runs.length} 个 Run，已全部填入下方列表</strong>
+          <div>
+            <strong style="color:var(--status-success);">${escapeHtml(project)} 已解析 ${runs.length} 个 Run，已写入上方列表</strong>
             <span style="color:var(--text-muted);font-size:0.78rem;">${cacheNote}</span>
           </div>
           <div class="cd-run-preview">${escapeHtml(preview.join('\n') + more)}</div>
@@ -317,20 +418,20 @@ window.addEventListener('DOMContentLoaded', () => {
             <button type="button" class="btn btn-secondary lite-compact" data-cd-resolve-project="ebi">校验 EBI FASTQ 文件与大小</button>
           </div>`;
       }
-      notify(`已查询并采纳 ${runs.length} 个 Run`);
+      notify(`已查询并展开 ${runs.length} 个 Run，请选择校验 SRA 或 EBI FASTQ`);
     } catch (error) {
       if (result) result.innerHTML = `<span style="color:var(--status-error);">${escapeHtml(errText(error))}</span>`;
       notify('项目查询失败：' + errText(error), true);
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '查询 Run 编号'; }
+      if (btn) { btn.disabled = false; btn.textContent = '核验文件与大小'; }
     }
   }
 
   async function resolveProject(source) {
     if (!cloudAvailable()) return notify('云下载接口不可用', true);
     const ids = normalizeInputs(true);
-    const project = ($('cdProjectId')?.value || '').trim().toUpperCase();
-    if (!ids.length || !project) return notify('请先查询 BioProject', true);
+    const project = activeProject;
+    if (!ids.length || !project) return notify('请先查询 BioProject 编号', true);
     const type = source === 'ebi' ? 'bioproject_ebi_runs' : 'bioproject_runs';
     notify(`正在核验 ${source === 'ebi' ? 'EBI FASTQ' : 'SRA'} 文件与大小，请稍候…`);
     try {
@@ -344,16 +445,32 @@ window.addEventListener('DOMContentLoaded', () => {
 
   async function resolveStandard() {
     if (!cloudAvailable()) return notify('云下载接口不可用', true);
-    const type = $('cdType')?.value || 'sra_raw';
+    const type = $('cdType')?.value || 'bioproject';
     const ids = normalizeInputs(true);
     if (!ids.length) return notify('请先输入编号或链接', true);
-    if (type === 'bioproject') return notify('请在项目查询结果下选择「校验 SRA」或「校验 EBI」', true);
-    const project = ($('cdProjectId')?.value || '').trim().toUpperCase();
+
+    let resolveType = type;
+    let resolveIds = ids;
+    let project = '';
+    if (type === 'bioproject') {
+      const dispatch = inferUnifiedDispatch(ids);
+      if (!dispatch) {
+        return notify('综合查询支持同类编号或链接：PRJNA/PRJEB/PRJDB、SRP/SRX/SRR/ERR/DRR、GSE 或直链（混填多类请分批查询）', true);
+      }
+      if (dispatch.kind === 'project_expand') {
+        return queryProject(dispatch.ids[0]);
+      }
+      resolveType = dispatch.kind;
+      resolveIds = dispatch.ids;
+      project = dispatch.project || '';
+      if (!project) hideProjectResult();
+    }
+
     const btn = $('cdResolveBtn');
     if (btn) { btn.disabled = true; btn.textContent = '正在核验…'; }
     try {
-      const res = await api.liteCloud({ action: 'resolve', type, ids, project });
-      applyResolved({ ...res, resolvedType: type });
+      const res = await api.liteCloud({ action: 'resolve', type: resolveType, ids: resolveIds, project });
+      applyResolved({ ...res, resolvedType: resolveType });
       notify(`核验完成，共 ${resolvedFiles.length} 个文件`);
     } catch (error) {
       notify('核验失败：' + errText(error), true);
@@ -745,26 +862,32 @@ window.addEventListener('DOMContentLoaded', () => {
   $('cdOpenWebUserBtn')?.addEventListener('click', () => api?.openExternalUrl?.('https://biodown.ye.aimeals.cn/downloads/lite/user.html?tab=cloud'));
   $('cdOpenWalletBtn')?.addEventListener('click', () => api?.openExternalUrl?.('https://biodown.ye.aimeals.cn/downloads/lite/user.html?tab=wallet'));
   $('cdOpenGuideExternalBtn')?.addEventListener('click', () => api?.openExternalUrl?.('https://biodown.ye.aimeals.cn/shared/cloud-guide.html'));
-  $('cdProjectExampleBtn')?.addEventListener('click', () => {
-    if ($('cdProjectId')) { $('cdProjectId').value = 'PRJNA727404'; $('cdProjectId').focus(); }
-  });
-  $('cdProjectQueryBtn')?.addEventListener('click', () => void queryProject());
   $('cdProjectResult')?.addEventListener('click', e => {
     const btn = e.target.closest('[data-cd-resolve-project]');
     if (btn) void resolveProject(btn.dataset.cdResolveProject);
   });
   $('cdUseExampleBtn')?.addEventListener('click', () => {
     const src = sourcesApi();
-    const item = src?.byId?.[$('cdType')?.value || 'sra_raw'];
+    const item = src?.byId?.[$('cdType')?.value || 'bioproject'];
     if (item && $('cdIds')) {
       $('cdIds').value = item.example;
+      activeProject = '';
+      hideProjectResult();
       updateInputCount();
       clearResolved();
-      notify('已填入真实示例');
+      $('cdIds').focus();
+      notify(`已填入示例：${item.example}`);
     }
   });
   $('cdIds')?.addEventListener('input', () => {
     updateInputCount();
+    if (activeProject) {
+      const ids = getInputIds().map(s => s.toUpperCase());
+      if (!ids.length || !ids.every(s => /^(SRR|ERR|DRR)\d+$/.test(s))) {
+        activeProject = '';
+        hideProjectResult();
+      }
+    }
     if (resolvedFiles.length) clearResolved();
   });
   $('cdResolveBtn')?.addEventListener('click', () => void resolveStandard());

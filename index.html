@@ -1753,38 +1753,30 @@
             </div>
           </div>
 
-          <div class="cd-project-box" id="cdProjectBox">
-            <label for="cdProjectId" style="font-weight:600;">BioProject 编号查询</label>
-            <div class="cd-project-row">
-              <input type="text" id="cdProjectId" placeholder="例如 PRJNA727404 / PRJEB12345 / PRJDB12345" autocomplete="off">
-              <button type="button" class="btn btn-primary" id="cdProjectQueryBtn">查询 Run 编号</button>
-            </div>
-            <p class="settings-hint" style="margin:0.4rem 0 0;">查询后展开项目内全部 SRR/ERR/DRR，再选择校验 SRA 或 EBI FASTQ 文件。</p>
-            <div class="cd-example-row">
-              <span>真实小型示例：<code>PRJNA727404</code>（8 个 Run）</span>
-              <button type="button" class="btn btn-secondary lite-compact" id="cdProjectExampleBtn">填入示例</button>
-            </div>
-            <div id="cdProjectResult" hidden></div>
-          </div>
-
           <div class="form-group">
             <div class="cd-input-toolbar">
-              <label for="cdIds" id="cdIdsLabel" style="margin:0;font-weight:600;">待下载编号 / 链接</label>
-              <small style="color:var(--text-muted);" id="cdIdsCount">0 项</small>
+              <label for="cdIds" id="cdIdsLabel" style="margin:0;font-weight:600;">综合查询（支持 BioProject / SRP / SRR / ERR / GSE）</label>
+              <div class="cd-toolbar-right">
+                <small style="color:var(--text-muted);" id="cdIdsCount">0 项</small>
+                <div class="example-picker-wrap has-menu" id="cdExampleWrap">
+                  <button type="button" class="btn btn-secondary example-picker-btn" id="cdUseExampleBtn" title="点击填入默认示例；悬停可选更多代表性编号">填入示例：PRJNA727404 ▾</button>
+                  <div class="example-picker-menu" id="cdExampleMenu" role="menu" aria-label="云下载综合查询示例编号">
+                    <div class="example-picker-head">点击填入 · 悬停选择代表性编号</div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <textarea id="cdIds" rows="4" placeholder="每行一个编号，例如：&#10;SRR390728&#10;ERR164407"></textarea>
-            <div class="cd-example-row">
-              <span id="cdExampleText"></span>
-              <button type="button" class="btn btn-secondary lite-compact" id="cdUseExampleBtn">填入示例</button>
-            </div>
-            <p class="settings-hint" id="cdNormalizeHint" style="margin:0.35rem 0 0;">会自动去除空项、合并重复编号并统一大小写。</p>
+            <textarea id="cdIds" rows="4" placeholder="支持 PRJNA / PRJEB / PRJDB / SRP / SRR / ERR / GSE 编号或直链，多个用空格或换行分隔"></textarea>
+            <p class="settings-hint" id="cdNormalizeHint" style="margin:0.35rem 0 0;">支持空格、逗号或换行分隔；自动识别 BioProject、SRA/EBI Run、GEO 或直链。</p>
           </div>
 
           <div style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:center;">
-            <button type="button" class="btn btn-primary" id="cdResolveBtn" hidden>核验文件与大小</button>
+            <button type="button" class="btn btn-primary" id="cdResolveBtn">核验文件与大小</button>
             <button type="button" class="btn btn-success" id="cdStartBtn" disabled>开始云下载</button>
             <span id="cdSelectedSummary" style="font-size:0.82rem;color:var(--text-muted);"></span>
           </div>
+
+          <div id="cdProjectResult" class="cd-project-result" hidden></div>
         </div>
 
         <div class="card" id="cdResolveCard" hidden style="margin-top:0.9rem;">

@@ -4,7 +4,7 @@
   root.BioDownloadSources = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const sources = [
-    { id:'bioproject', label:'综合查询', project:true, example:'PRJNA727404', exampleText:'PRJNA727404（8 个 Run）', placeholder:'支持 PRJNA / SRP / SRR / HRA / CRA / GSE / GPL / GSM 编号' },
+    { id:'bioproject', label:'综合查询', project:true, example:'PRJNA727404', exampleText:'PRJNA727404（8 个 Run）', placeholder:'支持 PRJNA / PRJEB / PRJDB / SRP / SRR / ERR / GSE 编号或直链，多个用空格或换行分隔' },
     { id:'sra_raw', label:'SRA', example:'SRR390728', exampleText:'SRR390728', placeholder:'每行一个，例如 SRR390728 / CRR' },
     { id:'ebi_raw', label:'EBI', example:'ERR164407', exampleText:'ERR164407', placeholder:'每行一个，例如 ERR164407' },
     { id:'geo_suppl', label:'GEO', example:'GSE13575', exampleText:'GSE13575', placeholder:'每行一个，例如 GSE13575、GPL570 或 GSM461177' },
@@ -20,6 +20,13 @@
     { id:'GSE13575', tag:'GSE', desc:'GEO 系列（Matrix + 补充文件）' },
     { id:'GPL570', tag:'GPL', desc:'GEO 平台（Annot + Table）' },
     { id:'GSM461177', tag:'GSM', desc:'GEO 样本（补充文件 + 关联 SRA）' }
+  ]);
+  const cloudUnifiedExamples = Object.freeze([
+    { id:'PRJNA727404', tag:'BioProject', desc:'NCBI 项目（8 个 Run）' },
+    { id:'SRP318499', tag:'SRP', desc:'SRA Study 编号' },
+    { id:'SRR390728', tag:'SRR', desc:'单个 SRA Run' },
+    { id:'ERR164407', tag:'ERR', desc:'EBI FASTQ Run' },
+    { id:'GSE13575', tag:'GSE', desc:'GEO 系列补充文件' }
   ]);
   const extras = [
     { id:'zenodo', label:'Zenodo', example:'10.5281/zenodo.22080384', exampleText:'10.5281/zenodo.22080384（约 12 KB）', placeholder:'每行一个 Record ID、DOI 或链接' },
@@ -81,5 +88,5 @@
     if (within('singlecell.broadinstitute.org')) return 'broad';
     return 'unknown';
   }
-  return { sources, extras, all, byId, unifiedExamples, accessionTypes, aliases, canonicalType, normalizeValue, normalizeList, applyRuns, renderPrimaryButtons, actualProvider, providerLabels };
+  return { sources, extras, all, byId, unifiedExamples, cloudUnifiedExamples, accessionTypes, aliases, canonicalType, normalizeValue, normalizeList, applyRuns, renderPrimaryButtons, actualProvider, providerLabels };
 });
