@@ -3,7 +3,7 @@ import { officialFtpDrafts } from './official-ftp.mjs';
 import { chooseMeasuredSource } from './measured-source.mjs';
 import { modes, queryIds, selectable, adopt } from './download-hub.mjs';
 import {
-  PAGE_SIZE, COMMANDS, STATES, sourceReason, manifestDrafts, directDrafts,
+  PAGE_SIZE, COMMANDS, STATES, sourceReason, probeErrorLabel, manifestDrafts, directDrafts,
   submitRequest, newQuery, queryReducer, removeSubmitted, newTransfers,
   transferReducer, controlReason, formatBytes, progress, accountAction,
   accountSucceeded, newAccount, accountReducer, httpUrl, createAccountQueue,
@@ -183,6 +183,7 @@ const preferences = createPreferences({
         value => { if ($('directory')) $('directory').value = value || osDefaultDownloadDirectory || ''; },
         value => { if ($('verify-md5')) $('verify-md5').checked = value; }
       );
+      if ($('hub-advanced-options')) $('hub-advanced-options').hidden = !p.showAdvancedDownloadOptions;
       renderGates();
     }
   }
@@ -210,7 +211,9 @@ function renderPreferences() {
   }
   if ($('settings-concurrency')) $('settings-concurrency').value = String(s.draft.maxConcurrentFiles ?? 3);
   if ($('settings-md5')) $('settings-md5').checked = s.draft.verifyMd5Default;
-  for (const id of ['settings-theme', 'settings-concurrency', 'settings-md5', 'settings-clear-directory', 'preferences-reload']) {
+  if ($('settings-advanced-options')) $('settings-advanced-options').checked = Boolean(s.draft.showAdvancedDownloadOptions);
+  if ($('hub-advanced-options')) $('hub-advanced-options').hidden = !s.draft.showAdvancedDownloadOptions;
+  for (const id of ['settings-theme', 'settings-concurrency', 'settings-md5', 'settings-advanced-options', 'settings-clear-directory', 'preferences-reload']) {
     if ($(id)) $(id).disabled = !connected || s.busy;
   }
   if ($('settings-choose-directory')) $('settings-choose-directory').disabled = !connected || s.busy || settingsPicker.busy;
@@ -509,10 +512,11 @@ function itemFormat(d) {
 function sourceColumnId(source) {
   try {
     const u = new URL(source.url);
-    if (['download.cncb.ac.cn', 'download2.cncb.ac.cn', 'download.big.ac.cn'].includes(u.hostname)) return 'cncb';
-    if (u.hostname === 'sra-pub-run-odp.s3.amazonaws.com') return 'aws';
-    if (u.hostname === 'ftp.sra.ebi.ac.uk') return 'ena';
-    if (u.protocol === 'https:' || u.protocol === 'http:') return 'https';
+    const isHttp = u.protocol === 'https:' || u.protocol === 'http:';
+    if (isHttp && ['download.cncb.ac.cn', 'download2.cncb.ac.cn', 'download.big.ac.cn'].includes(u.hostname)) return 'cncb';
+    if (isHttp && u.hostname === 'sra-pub-run-odp.s3.amazonaws.com') return 'aws';
+    if (isHttp && u.hostname === 'ftp.sra.ebi.ac.uk') return 'ena';
+    if (isHttp) return 'https';
     if (u.protocol === 'ftp:' || u.protocol === 'sftp:') return 'ftp';
   } catch { /* ignore */ }
   return 'other';
@@ -520,7 +524,8 @@ function sourceColumnId(source) {
 
 function syncFormatButtons() {
   const bar = $('query-format-bar');
-  if (bar) bar.hidden = !['accession', 'raw', 'ebi'].includes(query.source);
+  // SRA tab queries only .sra; EBI FASTQ tab queries only EBI FASTQ; only Unified Query shows format filter.
+  if (bar) bar.hidden = query.source !== 'accession';
   for (const btn of document.querySelectorAll('[data-query-format]')) {
     const active = btn.dataset.queryFormat === queryFormat;
     btn.classList.toggle('selected', active);
@@ -551,13 +556,21 @@ function resetResults() {
 
 function addManifestFiles(manifest) {
   const batchId = `q${query.generation}-${++candidateBatch}`;
-  const rows = manifestDrafts(manifest, batchId);
+  let rows = manifestDrafts(manifest, batchId);
   for (const row of rows) {
+    // Keep only HTTP(S) or explicit systemProtocol sources so legacy ftp:// duplicates never clutter Pro UI.
+    const httpOnly = (row.sources || []).filter(s => httpUrl(s.url) || s.systemProtocol);
+    if (httpOnly.length) row.sources = httpOnly;
     const idx = row.sources.findIndex(s => httpUrl(s.url));
     if (idx >= 0) row.sourceIndex = idx;
   }
+  if (query.source === 'raw') {
+    rows = rows.filter(r => itemFormat(r) === 'sra');
+  } else if (query.source === 'ebi') {
+    rows = rows.filter(r => itemFormat(r) === 'fastq');
+  }
   const hasSraRuns = new Set(rows.filter(r => itemFormat(r) === 'sra').map(r => r.run));
-  if (manifest.access === 'public') {
+  if (manifest.access === 'public' && query.source !== 'ebi') {
     for (const run of manifest.runs || []) {
       if (/^[SED]RR\d+$/.test(run) && !hasSraRuns.has(run)) {
         const sraUrl = `https://sra-pub-run-odp.s3.amazonaws.com/sra/${run}/${run}`;
@@ -581,7 +594,7 @@ function addManifestFiles(manifest) {
   candidates.push(...rows);
   for (const run of manifest.remainingRuns || []) if (!remainingRuns.includes(run)) remainingRuns.push(run);
   const files = new Set(rows.map(row => row.run));
-  if (manifest.access === 'public' || manifest.access === 'unavailable') {
+  if (query.source !== 'ebi' && (manifest.access === 'public' || manifest.access === 'unavailable')) {
     for (const run of manifest.runs || []) {
       if (/^[SED]RR\d+$/.test(run) && !files.has(run) && !archiveChoices.includes(run)) archiveChoices.push(run);
     }
@@ -650,7 +663,11 @@ function columnAdoptItems(colId, rows = groupedCandidateRows()) {
     const fmtMatch = queryFormat === 'all' ? colItems : colItems.filter(d => itemFormat(d) === queryFormat);
     const chosen = fmtMatch.length ? fmtMatch : colItems;
     for (const d of chosen) {
-      const idx = d.sources.findIndex(s => sourceColumnId(s) === colId && (httpUrl(s.url) || s.systemProtocol));
+      const idx = d.sources.findIndex(s =>
+        sourceColumnId(s) === colId
+        && (httpUrl(s.url) || s.systemProtocol)
+        && !(s.pending === false && s.available === false)
+      );
       if (idx >= 0) picked.push({ item: d, sourceIndex: idx });
     }
   }
@@ -727,7 +744,7 @@ function renderCandidates() {
         const stateText = s.latencyMs != null
           ? `${s.latencyMs} ms`
           : s.pending === false
-            ? (s.available ? '可用' : '不可用')
+            ? (s.available ? '可用' : `不可用 · ${probeErrorLabel(s.probeError, s.httpStatus)}`)
             : '待核验';
         return `<button type="button" class="cell-source-btn ${active ? 'is-active' : ''} ${failed ? 'is-failed' : ''}" data-pick-item="${escape(d.id)}" data-pick-source="${idx}" title="${escape(s.url)}">
           <span class="cell-title"><span class="fmt-badge fmt-${fmt}">${fmt.toUpperCase()}</span>${escape(d.filename)}</span>
@@ -773,8 +790,29 @@ function renderDrafts() {
   $('draft-count').textContent = `共 ${drafts.length} 项 · 已勾选 ${selected.length} 项 · 预计 ${formatBytes(known)}${unknown ? `（另 ${unknown} 项待检验大小）` : ''}`;
   $('draft-empty').hidden = drafts.length > 0;
   $('draft-rows').innerHTML = visibleDrafts().map(d => {
-    const reason = sourceReason(d.access, d.sources[d.sourceIndex]);
-    return `<tr data-draft="${escape(d.id)}"><td><input type="checkbox" data-field="selected" aria-label="选择 ${escape(d.name)}" ${d.selected ? 'checked' : ''} ${selectable(d) ? '' : 'disabled'}></td><td><strong>${escape(d.filename)}</strong><span class="file-meta">${escape(d.accession)}${d.run ? ` · ${escape(d.run)}` : ''}</span><label class="sr-only" for="name-${escape(d.id)}">保存文件名</label><input id="name-${escape(d.id)}" type="text" data-field="name" value="${escape(d.name)}" aria-label="${escape(d.filename)} 的保存文件名" spellcheck="false"></td><td><select data-field="sourceIndex" aria-label="${escape(d.filename)} 的来源">${d.sources.length ? d.sources.map((s, i) => `<option value="${i}" ${i === d.sourceIndex ? 'selected' : ''}>${escape(s.sourceName || '官方源')} · ${escape(s.protocol || 'https')}</option>`).join('') : '<option>无可用源</option>'}</select><span class="source-reason">${escape(reason || (d.sources[d.sourceIndex]?.headerVerified ? '已核实响应头大小' : d.sources[d.sourceIndex]?.systemProtocol ? 'FTP/SFTP 直连协议' : d.accession === '直接链接' ? '直链就绪 · 可直接下载或检验大小' : '元数据已就绪'))}</span><button type="button" class="btn-sm" data-probe="${escape(d.id)}" ${!connected || probeReason(probe, d) ? 'disabled' : ''}>${probe.busy?.draftId === d.id ? '检验中…' : '检验大小'}</button></td><td><strong>${formatBytes(d.size)}</strong><span class="file-meta">MD5: <span class="reference selectable">${escape(d.md5 || '未提供')}</span></span></td></tr>`;
+    const curSrc = d.sources[d.sourceIndex];
+    const reason = sourceReason(d.access, curSrc);
+    let badgeClass = 'status-ready';
+    let badgeText = curSrc?.headerVerified
+      ? '已核验可用'
+      : curSrc?.systemProtocol
+        ? 'FTP/SFTP 直连协议'
+        : d.accession === '直接链接'
+          ? '直链就绪 · 可直接下载'
+          : '已就绪 · 可直接下载';
+    if (reason) {
+      if (curSrc && curSrc.pending === false && curSrc.available === false) {
+        badgeClass = 'status-error';
+        badgeText = `不可用 · ${probeErrorLabel(curSrc.probeError, curSrc.httpStatus)}`;
+      } else if (curSrc && curSrc.pending !== false) {
+        badgeClass = 'status-pending';
+        badgeText = '待核验（下载时自动核验）';
+      } else {
+        badgeClass = 'status-error';
+        badgeText = reason;
+      }
+    }
+    return `<tr data-draft="${escape(d.id)}" class="${d.selected ? 'is-selected' : ''}"><td><input type="checkbox" data-field="selected" aria-label="选择 ${escape(d.name)}" ${d.selected ? 'checked' : ''} ${selectable(d) ? '' : 'disabled'}></td><td><strong class="queue-filename">${escape(d.filename)}</strong><span class="file-meta">${escape(d.accession)}${d.run ? ` · ${escape(d.run)}` : ''}</span><label class="sr-only" for="name-${escape(d.id)}">保存文件名</label><input id="name-${escape(d.id)}" type="text" data-field="name" value="${escape(d.name)}" aria-label="${escape(d.filename)} 的保存文件名" spellcheck="false"></td><td><select data-field="sourceIndex" aria-label="${escape(d.filename)} 的来源">${d.sources.length ? d.sources.map((s, i) => `<option value="${i}" ${i === d.sourceIndex ? 'selected' : ''}>${escape(s.sourceName || '官方源')} · ${escape(s.protocol || 'http')}</option>`).join('') : '<option>无可用源</option>'}</select><span class="source-reason ${badgeClass}">${escape(badgeText)}</span><button type="button" class="btn-sm" data-probe="${escape(d.id)}" ${!connected || probeReason(probe, d) ? 'disabled' : ''}>${probe.busy?.draftId === d.id ? '检验中…' : '检验大小'}</button></td><td><strong class="queue-size">${formatBytes(d.size)}</strong><span class="file-meta">MD5: <span class="reference selectable">${escape(d.md5 || '未提供')}</span></span></td></tr>`;
   }).join('');
   $('draft-page').textContent = `第 ${draftPage} / ${pages} 页`;
   $('draft-prev').disabled = draftPage <= 1;
@@ -820,7 +858,7 @@ async function runQuery(event) {
       drafts.push(...fresh);
       query = queryReducer(query, { type: 'success', generation, message: `已将 ${fresh.length} 条下载链接加入队列，选择保存目录后即可开始下载。` });
     } else {
-      const ids = queryIds(input, source).map(id => source === 'raw' ? id.replace(/^RAW/, '') : id);
+      const ids = queryIds(input, source);
       let last = null;
       for (const accession of ids) {
         const manifest = await invoke('resolve_accession', { accession });
@@ -828,7 +866,7 @@ async function runQuery(event) {
         addManifestFiles(manifest);
         renderCandidates();
         if (!manifest.files?.length && manifest.access !== 'controlled' && manifest.access !== 'withdrawn') {
-          throw Error(`${accession} 没有返回公开可下载文件，请核对编号或尝试切换 SRA / EBI 来源。`);
+          throw Error(`${accession.replace(/^RAW/, '')} 没有返回公开可下载文件，请核对编号或尝试切换 SRA / EBI 来源。`);
         }
         last = manifest;
         if (manifest.access !== 'public') break;
@@ -839,7 +877,12 @@ async function runQuery(event) {
         candidates = [];
         query = queryReducer(query, { type: 'success', generation, manifest: last, message: `查询成功，已将 ${fresh.length} 个文件加入待下载队列，选择目录后即可开始下载。` });
       } else {
-        query = queryReducer(query, { type: 'success', generation, manifest: last, message: `已生成多来源对照表（共 ${groupedCandidateRows().length} 个 Run / ${candidates.length} 个文件），可点各列上方「校验全部」或底部「加入清单」。` });
+        const modeHint = source === 'raw'
+          ? `已查到 ${candidates.length} 个 SRA 原始归档文件，可点击「加入清单」或下方「加速下载」。`
+          : source === 'ebi'
+            ? `已查到 ${candidates.length} 个 EBI FASTQ 文件，可点击「校验全部」「加入清单」或下方「加速下载」。`
+            : `已生成多来源对照表（共 ${groupedCandidateRows().length} 个 Run / ${candidates.length} 个文件），可点各列上方「校验全部」或底部「加入清单」。`;
+        query = queryReducer(query, { type: 'success', generation, manifest: last, message: modeHint });
       }
     }
     renderDrafts();
@@ -1028,6 +1071,18 @@ async function submit(mode = 'accelerated') {
     renderCandidates();
     renderDrafts();
   }
+  // If acceleration is now ready, retry items that previously failed only because direct probing timed out.
+  if (mode === 'accelerated' && acceleration.ready) {
+    for (const d of drafts) {
+      if (!d.selected) continue;
+      const cur = d.sources[d.sourceIndex];
+      if (cur && cur.pending === false && cur.available === false && ['timeout', 'transport'].includes(cur.probeError)) {
+        cur.pending = true;
+        cur.probeError = null;
+        cur.httpStatus = null;
+      }
+    }
+  }
   const pendingSelected = drafts.filter(d => d.selected && d.sources[d.sourceIndex]?.pending !== false && !probeReason(probe, d));
   if (pendingSelected.length) {
     message('submit-status', `正在核验 ${pendingSelected.length} 个文件来源可用性…`);
@@ -1035,14 +1090,33 @@ async function submit(mode = 'accelerated') {
       await verifyDraft(d);
     }
   }
-  let batch;
+  let batch = [];
+  const skippedUnavailable = [];
   try {
-    batch = drafts.filter(d => d.selected).map(d => ({
-      id: d.id,
-      repairMd5: d.md5 || null,
-      request: submitRequest(d, $('directory').value.trim(), $('folder').value.trim(), $('verify-md5').checked, mode)
-    }));
-    if (!batch.length) throw new Error('请至少勾选 1 个可下载文件');
+    const selectedDrafts = drafts.filter(d => d.selected);
+    for (const d of selectedDrafts) {
+      const cur = d.sources[d.sourceIndex];
+      const badReason = sourceReason(d.access, cur);
+      if (badReason) {
+        const detail = cur && cur.pending === false && cur.available === false
+          ? probeErrorLabel(cur.probeError, cur.httpStatus)
+          : badReason;
+        skippedUnavailable.push(`${d.filename}（${detail}）`);
+        d.selected = false;
+        continue;
+      }
+      batch.push({
+        id: d.id,
+        repairMd5: d.md5 || null,
+        request: submitRequest(d, $('directory').value.trim(), $('folder').value.trim(), $('verify-md5').checked, mode)
+      });
+    }
+    if (skippedUnavailable.length) renderDrafts();
+    if (!batch.length) {
+      throw new Error(skippedUnavailable.length
+        ? `所选文件均无法下载：${skippedUnavailable.slice(0, 3).join('；')}${skippedUnavailable.length > 3 ? ` 等 ${skippedUnavailable.length} 项` : ''}`
+        : '请至少勾选 1 个可下载文件');
+    }
     if (batch.length > 1000) throw new Error('单批最多提交 1000 个文件');
   } catch (error) {
     message('submit-status', String(error), true);
@@ -1084,8 +1158,11 @@ async function submit(mode = 'accelerated') {
       });
     }
     drafts = removeSubmitted(drafts, batch.map(b => b.id));
-    message('submit-status', `已开始下载 ${batch.length} 个文件，正在传输列表显示实时进度。`);
-    showToast(`已开始下载 ${batch.length} 个文件`);
+    const skipNote = skippedUnavailable.length
+      ? `（已跳过 ${skippedUnavailable.length} 个不可用项：${skippedUnavailable.slice(0, 2).join('、')}${skippedUnavailable.length > 2 ? ' 等' : ''}）`
+      : '';
+    message('submit-status', `已开始下载 ${batch.length} 个文件，正在传输列表显示实时进度。${skipNote}`);
+    showToast(`已开始下载 ${batch.length} 个文件${skippedUnavailable.length ? `（跳过 ${skippedUnavailable.length} 个不可用）` : ''}`);
     renderDrafts();
     filter = 'active';
     for (const tab of document.querySelectorAll('[data-filter]')) {
@@ -1958,15 +2035,24 @@ async function probeColumn(colId) {
       const ms = Math.max(1, Math.round(performance.now() - t0));
       s.pending = false;
       s.available = Boolean(res?.available);
-      if (res?.size != null) {
-        s.observedSize = res.size;
-        if (d.size == null) d.size = res.size;
+      s.probeError = res?.error || null;
+      s.httpStatus = res?.httpStatus ?? null;
+      s.headerVerified = s.available;
+      const observed = res?.observedSize ?? res?.size;
+      if (observed != null) {
+        s.observedSize = observed;
+        if (d.size == null) d.size = observed;
       }
       if (s.available) {
         s.latencyMs = ms;
         okCount++;
       } else {
         s.latencyMs = null;
+        if (d.sources[d.sourceIndex] === s) {
+          const altIdx = d.sources.findIndex(other => other !== s && httpUrl(other.url) && !(other.pending === false && other.available === false));
+          if (altIdx >= 0) d.sourceIndex = altIdx;
+          else d.selected = false;
+        }
       }
       renderCandidates();
     }
@@ -2420,6 +2506,11 @@ $('verify-md5')?.addEventListener('change', () => downloadDefaults.touchMd5());
 $('settings-theme')?.addEventListener('change', () => preferences.edit({ theme: $('settings-theme').value }));
 $('settings-concurrency')?.addEventListener('change', () => preferences.edit({ maxConcurrentFiles: Number($('settings-concurrency').value) }));
 $('settings-md5')?.addEventListener('change', () => preferences.edit({ verifyMd5Default: $('settings-md5').checked }));
+$('settings-advanced-options')?.addEventListener('change', () => {
+  const show = $('settings-advanced-options').checked;
+  if ($('hub-advanced-options')) $('hub-advanced-options').hidden = !show;
+  preferences.edit({ showAdvancedDownloadOptions: show });
+});
 $('settings-choose-directory')?.addEventListener('click', () => void settingsPicker.choose());
 $('settings-clear-directory')?.addEventListener('click', () => { settingsPicker.invalidate(); preferences.edit({ defaultDownloadDirectory: null }); });
 $('preferences-form')?.addEventListener('submit', async event => {

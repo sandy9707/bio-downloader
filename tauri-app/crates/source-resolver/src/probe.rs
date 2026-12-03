@@ -65,13 +65,46 @@ impl ProbeResult {
     }
 }
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
-/// At most two requests, each bounded to five seconds. No proxy, redirects,
-/// cookies, credentials, retries, protocol conversion, or response body reads.
+/// At most two requests (HEAD then 1-byte Range fallback), bounded to 15s.
+/// Uses explicit accelerator proxy when supplied; never inherits ambient proxy.
 /// Identity is a correlation token, NOT proof of authorization.
 pub async fn probe_source(request: ProbeRequest) -> ProbeResult {
-    probe_with_timeout(request, Duration::from_secs(5)).await
+    probe_with_options(request, Duration::from_secs(15), None).await
 }
+
+pub async fn probe_source_with_proxy(
+    request: ProbeRequest,
+    proxy_url: Option<&str>,
+) -> ProbeResult {
+    probe_with_options(request, Duration::from_secs(15), proxy_url).await
+}
+
+#[cfg(test)]
 async fn probe_with_timeout(request: ProbeRequest, timeout: Duration) -> ProbeResult {
+    probe_with_options(request, timeout, None).await
+}
+
+fn normalize_probe_url(mut url: Url) -> Url {
+    // ENA's ftp.sra.ebi.ac.uk only serves HTTP (port 80); HTTPS port 443 drops packets.
+    if url.scheme() == "https"
+        && url.host_str().is_some_and(|h| h.eq_ignore_ascii_case("ftp.sra.ebi.ac.uk"))
+        && url.port().is_none()
+    {
+        let _ = url.set_scheme("http");
+    }
+    url
+}
+
+fn url_expects_json(url: &Url) -> bool {
+    url.path().to_ascii_lowercase().ends_with(".json")
+        || url.path().to_ascii_lowercase().ends_with(".jsonl")
+}
+
+async fn probe_with_options(
+    request: ProbeRequest,
+    timeout: Duration,
+    proxy_url: Option<&str>,
+) -> ProbeResult {
     let mut result = ProbeResult {
         query_generation: request.query_generation,
         source_identity: request.source_identity.clone(),
@@ -99,7 +132,7 @@ async fn probe_with_timeout(request: ProbeRequest, timeout: Duration) -> ProbeRe
         return result.fail(ProbeError::AccessNotPublic, false);
     }
     let url = match Url::parse(&request.url) {
-        Ok(url) => url,
+        Ok(url) => normalize_probe_url(url),
         Err(_) => return result.fail(ProbeError::InvalidRequest, false),
     };
     if !matches!(url.scheme(), "http" | "https") {
@@ -112,25 +145,30 @@ async fn probe_with_timeout(request: ProbeRequest, timeout: Duration) -> ProbeRe
     {
         return result.fail(ProbeError::InvalidRequest, false);
     }
-    let client = match Client::builder()
+    let mut builder = Client::builder()
         .no_proxy()
         .redirect(hf_redirect::policy())
         .timeout(timeout)
         .connect_timeout(timeout)
         .pool_max_idle_per_host(0)
-        .user_agent("BioDownloader-source-probe/0.1")
-        .build()
-    {
+        .user_agent("BioDownloader-source-probe/0.1");
+    if let Some(proxy) = proxy_url.filter(|s| !s.trim().is_empty()) {
+        match reqwest::Proxy::all(proxy) {
+            Ok(p) => builder = builder.proxy(p),
+            Err(_) => return result.fail(ProbeError::Transport, false),
+        }
+    }
+    let client = match builder.build() {
         Ok(c) => c,
         Err(_) => return result.fail(ProbeError::Transport, false),
     };
     for range in [false, true] {
-        let builder = if range {
+        let req_builder = if range {
             client.get(url.clone()).header("Range", "bytes=0-0")
         } else {
             client.head(url.clone())
         };
-        let response = match builder.header("Accept-Encoding", "identity").send().await {
+        let response = match req_builder.header("Accept-Encoding", "identity").send().await {
             Ok(r) => r,
             Err(e) => {
                 return result.fail(
@@ -147,29 +185,34 @@ async fn probe_with_timeout(request: ProbeRequest, timeout: Duration) -> ProbeRe
         result.http_status = Some(status);
         let headers = response.headers();
         if matches!(status, 401 | 403 | 429) {
-            return result.fail(ProbeError::Refused, true);
+            return result.fail(ProbeError::Refused, status == 429);
         }
         if headers.contains_key("www-authenticate") {
-            return result.fail(ProbeError::AuthorizationRequired, true);
+            return result.fail(ProbeError::AuthorizationRequired, false);
         }
         if text(headers, "cf-mitigated").is_some_and(|v| v.eq_ignore_ascii_case("challenge")) {
             return result.fail(ProbeError::Challenge, true);
         }
         if (300..400).contains(&status) {
-            return result.fail(ProbeError::RedirectDenied, true);
+            return result.fail(ProbeError::RedirectDenied, false);
         }
-        if !hf_redirect::pinned_file(&url) && text(headers, "content-type").is_some_and(|v| {
-            matches!(
-                v.split(';')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_ascii_lowercase()
-                    .as_str(),
-                "text/html" | "application/xhtml+xml" | "application/json" | "text/json"
-            )
-        }) {
-            return result.fail(ProbeError::UnsupportedContent, true);
+        let content_type = text(headers, "content-type").map(|s| {
+            s.split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase()
+        });
+        let has_attachment = text(headers, "content-disposition")
+            .is_some_and(|v| v.to_ascii_lowercase().contains("attachment"));
+        if !hf_redirect::pinned_file(&url)
+            && !has_attachment
+            && content_type.as_deref().is_some_and(|t| {
+                matches!(t, "text/html" | "application/xhtml+xml")
+                    || (!url_expects_json(&url) && matches!(t, "application/json" | "text/json"))
+            })
+        {
+            return result.fail(ProbeError::UnsupportedContent, false);
         }
         // Drop the HEAD response before the only permitted fallback.
         if !range && matches!(status, 405 | 501) {
@@ -182,33 +225,48 @@ async fn probe_with_timeout(request: ProbeRequest, timeout: Duration) -> ProbeRe
         if status != if range { 206 } else { 200 } {
             return result.fail(ProbeError::HttpStatus, false);
         }
-        let content_type = text(headers, "content-type").map(|s| {
-            s.split(';')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_ascii_lowercase()
-        });
         match content_type.as_deref() {
-            Some(t) if hf_redirect::pinned_file(&url) && request.expected_size.is_some() && !matches!(t,"text/html"|"application/xhtml+xml") => (),
+            // NCBI GEO (ftp.ncbi.nlm.nih.gov) and some official FTP-over-HTTPS servers omit Content-Type.
+            None => (),
+            Some(t)
+                if hf_redirect::pinned_file(&url)
+                    && request.expected_size.is_some()
+                    && !matches!(t, "text/html" | "application/xhtml+xml") => {}
+            Some(t)
+                if has_attachment && !matches!(t, "text/html" | "application/xhtml+xml") => {}
             Some(
                 "application/octet-stream"
                 | "binary/octet-stream"
                 | "application/gzip"
                 | "application/x-gzip"
                 | "application/x-bzip2"
-                | "application/zip",
+                | "application/x-xz"
+                | "application/zstd"
+                | "application/zip"
+                | "application/x-tar"
+                | "application/tar"
+                | "application/x-gtar"
+                | "application/x-compressed"
+                | "application/pdf"
+                | "application/xml"
+                | "text/xml"
+                | "text/plain"
+                | "text/csv"
+                | "text/tab-separated-values"
+                | "text/tsv",
             ) => (),
+            Some(t) if t.starts_with("application/vnd.") => (),
+            Some("application/json" | "text/json") if url_expects_json(&url) => (),
             Some("text/html" | "application/xhtml+xml" | "application/json" | "text/json") => {
-                return result.fail(ProbeError::UnsupportedContent, true)
+                return result.fail(ProbeError::UnsupportedContent, false)
             }
             _ => return result.fail(ProbeError::UnverifiedResponse, false),
         }
         if text(headers, "content-encoding").is_some_and(|v| !v.eq_ignore_ascii_case("identity")) {
             return result.fail(ProbeError::UnverifiedResponse, false);
         }
-        if headers.contains_key("transfer-encoding")
-            || headers.get_all("content-length").iter().count() != 1
+        let cl_count = headers.get_all("content-length").iter().count();
+        if cl_count > 1
             || (range && headers.get_all("content-range").iter().count() != 1)
             || (!range && headers.contains_key("content-range"))
         {
@@ -226,21 +284,31 @@ async fn probe_with_timeout(request: ProbeRequest, timeout: Duration) -> ProbeRe
             length
         };
         result.observed_size = size;
-        let Some(size) = size.filter(|n| *n > 0 && *n <= MAX_SAFE_INTEGER) else {
-            return result.fail(
-                if range {
-                    ProbeError::InvalidRange
-                } else {
-                    ProbeError::UnverifiedResponse
-                },
-                false,
-            );
-        };
-        if request
-            .expected_size
-            .is_some_and(|expected| expected != size)
-        {
-            return result.fail(ProbeError::SizeMismatch, false);
+        // Dynamic official exports (e.g. NCBI GEO GPL table acc.cgi) stream without Content-Length.
+        let allow_unknown_size = !range
+            && size.is_none()
+            && request.expected_size.is_none()
+            && (has_attachment || matches!(content_type.as_deref(), Some("text/plain" | "text/tab-separated-values" | "text/csv")));
+        if !allow_unknown_size {
+            if headers.contains_key("transfer-encoding") {
+                return result.fail(ProbeError::UnverifiedResponse, false);
+            }
+            let Some(size) = size.filter(|n| *n > 0 && *n <= MAX_SAFE_INTEGER) else {
+                return result.fail(
+                    if range {
+                        ProbeError::InvalidRange
+                    } else {
+                        ProbeError::UnverifiedResponse
+                    },
+                    false,
+                );
+            };
+            if request
+                .expected_size
+                .is_some_and(|expected| expected != size)
+            {
+                return result.fail(ProbeError::SizeMismatch, false);
+            }
         }
         result.validator = Some(ProbeValidator {
             etag: safe_validator(headers, "etag"),
@@ -334,17 +402,23 @@ mod tests {
     }
     #[tokio::test]
     async fn refusal_challenge_and_html_stop_without_followup() {
-        for (response, error) in [
-            ("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n", ProbeError::Refused),
-            ("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n", ProbeError::Refused),
-            ("HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\n\r\n", ProbeError::Refused),
-            ("HTTP/1.1 200 OK\r\nCF-Mitigated: challenge\r\nContent-Length: 42\r\n\r\n", ProbeError::Challenge),
-            ("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 42\r\n\r\n", ProbeError::UnsupportedContent),
-            ("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1/secret\r\nContent-Length: 0\r\n\r\n", ProbeError::RedirectDenied),
+        for (response, error, should_stop) in [
+            ("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n", ProbeError::Refused, false),
+            ("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n", ProbeError::Refused, false),
+            ("HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\n\r\n", ProbeError::Refused, true),
+            ("HTTP/1.1 200 OK\r\nCF-Mitigated: challenge\r\nContent-Length: 42\r\n\r\n", ProbeError::Challenge, true),
+            ("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 42\r\n\r\n", ProbeError::UnsupportedContent, false),
+            ("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1/secret\r\nContent-Length: 0\r\n\r\n", ProbeError::RedirectDenied, false),
         ] {
             let (url, task) = server(vec![response]).await;
             let r = probe_source(request(url)).await;
-            assert!(!r.available); assert!(r.stop_query); assert_eq!(r.error, Some(error)); assert_eq!(r.access, Access::Unknown); assert_eq!(task.await.unwrap().len(), 1);
+            assert!(!r.available);
+            assert_eq!(r.stop_query, should_stop);
+            assert_eq!(r.error, Some(error));
+            if should_stop {
+                assert_eq!(r.access, Access::Unknown);
+            }
+            assert_eq!(task.await.unwrap().len(), 1);
             assert!(!serde_json::to_string(&r).unwrap().contains("secret"));
         }
     }
@@ -352,12 +426,18 @@ mod tests {
     async fn size_mismatch_and_unknown_type_fail_closed() {
         for (response, error) in [
             ("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 43\r\n\r\n", ProbeError::SizeMismatch),
-            ("HTTP/1.1 200 OK\r\nContent-Length: 42\r\n\r\n", ProbeError::UnverifiedResponse),
+            ("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 42\r\n\r\n", ProbeError::UnverifiedResponse),
             ("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", ProbeError::HttpStatus),
         ] {
             let (url, task) = server(vec![response]).await;
             let r = probe_source(request(url)).await; assert!(!r.available); assert!(!r.stop_query); assert_eq!(r.error, Some(error)); task.await.unwrap();
         }
+        // NCBI GEO servers omit Content-Type on valid 200 responses with exact Content-Length.
+        let (url, task) = server(vec!["HTTP/1.1 200 OK\r\nContent-Length: 42\r\n\r\n"]).await;
+        let r = probe_source(request(url)).await;
+        assert!(r.available);
+        assert_eq!(r.observed_size, Some(42));
+        task.await.unwrap();
     }
     #[tokio::test]
     async fn ignored_or_invalid_range_is_never_available() {

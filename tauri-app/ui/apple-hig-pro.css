@@ -519,6 +519,161 @@ table tbody tr:nth-child(even),
   background: var(--hig-row-alt);
 }
 
+/* ---------- High-Visibility Download Queue Zone (Distinct from Query Card) ---------- */
+#download-hub .queue-container {
+  margin-top: 0.45rem;
+  border: 1.5px solid rgba(67, 56, 202, 0.30);
+  border-top: 3px solid var(--primary);
+  background: #fbfcff;
+  box-shadow: 0 8px 24px rgba(67, 56, 202, 0.08), 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+body.dark-mode #download-hub .queue-container {
+  border-color: rgba(129, 140, 248, 0.36);
+  border-top-color: #818cf8;
+  background: #171926;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+}
+#download-hub .queue-header {
+  background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%);
+  border-bottom: 1px solid rgba(67, 56, 202, 0.18);
+  padding: 0.9rem 1.25rem;
+}
+body.dark-mode #download-hub .queue-header {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.24) 0%, rgba(99, 102, 241, 0.12) 100%);
+  border-bottom-color: rgba(129, 140, 248, 0.24);
+}
+#download-hub .queue-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+#download-hub .queue-step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.22rem 0.62rem;
+  border-radius: 6px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+#download-hub .queue-header h2 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #1e1b4b;
+}
+body.dark-mode #download-hub .queue-header h2 {
+  color: #eef2ff;
+}
+#download-hub .queue-subtitle {
+  margin: 0.12rem 0 0;
+  font-size: 0.76rem;
+  color: #4338ca;
+  opacity: 0.85;
+}
+body.dark-mode #download-hub .queue-subtitle {
+  color: #c7d2fe;
+}
+#download-hub .queue-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.75rem;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid rgba(67, 56, 202, 0.24);
+  color: #312e81;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+body.dark-mode #download-hub .queue-count-pill {
+  background: rgba(15, 23, 42, 0.75);
+  border-color: rgba(165, 180, 252, 0.32);
+  color: #e0e7ff;
+}
+#download-hub .queue-container > .toolbar {
+  background: #f4f6ff;
+  border-bottom: 1px solid rgba(67, 56, 202, 0.14);
+}
+body.dark-mode #download-hub .queue-container > .toolbar {
+  background: rgba(30, 34, 54, 0.85);
+  border-bottom-color: rgba(129, 140, 248, 0.18);
+}
+#download-hub .queue-container table th {
+  background: #eceffe;
+  color: #312e81;
+  font-weight: 700;
+  border-bottom: 1px solid rgba(67, 56, 202, 0.18);
+}
+body.dark-mode #download-hub .queue-container table th {
+  background: rgba(79, 70, 229, 0.16);
+  color: #c7d2fe;
+  border-bottom-color: rgba(129, 140, 248, 0.22);
+}
+#download-hub .queue-container tbody tr.is-selected {
+  background: rgba(67, 56, 202, 0.065);
+}
+#download-hub .queue-container tbody tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+body.dark-mode #download-hub .queue-container tbody tr.is-selected {
+  background: rgba(129, 140, 248, 0.12);
+}
+#download-hub .queue-filename {
+  color: var(--text-primary);
+  font-size: 0.87rem;
+}
+#download-hub .queue-size {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+#download-hub .queue-container td .source-reason {
+  display: inline-block;
+  margin-top: 0.35rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 5px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+#download-hub .queue-container td .source-reason.status-ready {
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+}
+body.dark-mode #download-hub .queue-container td .source-reason.status-ready {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+#download-hub .queue-container td .source-reason.status-pending {
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+}
+body.dark-mode #download-hub .queue-container td .source-reason.status-pending {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+#download-hub .queue-container td .source-reason.status-error {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+body.dark-mode #download-hub .queue-container td .source-reason.status-error {
+  background: rgba(248, 113, 113, 0.18);
+  color: #fca5a5;
+}
+#download-hub .queue-footer {
+  background: #f4f6ff;
+  border-top: 1px solid rgba(67, 56, 202, 0.18);
+  padding: 0.85rem 1.25rem;
+}
+body.dark-mode #download-hub .queue-footer {
+  background: rgba(30, 34, 54, 0.85);
+  border-top-color: rgba(129, 140, 248, 0.22);
+}
+
 .empty-icon {
   display: inline-flex;
   align-items: center;

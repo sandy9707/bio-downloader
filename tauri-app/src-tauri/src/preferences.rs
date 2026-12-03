@@ -24,11 +24,19 @@ pub struct Preferences {
     pub verify_md5_default: bool,
     #[serde(default = "default_concurrency")]
     pub max_concurrent_files: usize,
+    #[serde(default)]
+    pub show_advanced_download_options: bool,
 }
 fn default_concurrency() -> usize { 3 }
 impl Default for Preferences {
     fn default() -> Self {
-        Self { theme: Theme::System, default_download_directory: None, verify_md5_default: false, max_concurrent_files: default_concurrency() }
+        Self {
+            theme: Theme::System,
+            default_download_directory: None,
+            verify_md5_default: false,
+            max_concurrent_files: default_concurrency(),
+            show_advanced_download_options: false,
+        }
     }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]

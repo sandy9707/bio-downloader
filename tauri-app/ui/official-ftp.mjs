@@ -11,7 +11,8 @@ function mirrorUrl(line, index) {
     fail('仅支持无凭据、标准端口的 NCBI 或 EBI 公开 FTP。');
   }
   if (/[?#\\\s]/.test(line) || url.pathname.endsWith('/') || /;type=/i.test(url.pathname)) fail('请输入文件路径，不含目录、参数或 FTP 传输选项。');
-  return `https://${url.hostname}${url.pathname}`;
+  const scheme = url.hostname.toLowerCase() === 'ftp.sra.ebi.ac.uk' ? 'http' : 'https';
+  return `${scheme}://${url.hostname}${url.pathname}`;
 }
 
 export async function officialFtpDrafts(text, generation, probe, current) {

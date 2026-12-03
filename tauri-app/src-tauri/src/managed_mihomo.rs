@@ -487,6 +487,17 @@ impl RouteOwner {
             .map_err(|_| "acceleration authorization revoked")?;
         Ok((id.clone(), authority.clone()))
     }
+    pub(crate) fn active_proxy_url(&self) -> Option<String> {
+        let mut guard = self.process.lock().ok()?;
+        let process = guard.as_mut()?;
+        if process.validate_session(process.session).is_err() {
+            return None;
+        }
+        Some(format!(
+            "http://fixture:{}@127.0.0.1:{}",
+            process.proxy_secret, process.proxy_port
+        ))
+    }
     pub(crate) fn task_grant(
         self: &Arc<Self>,
     ) -> Result<

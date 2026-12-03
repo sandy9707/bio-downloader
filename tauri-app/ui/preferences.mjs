@@ -1,8 +1,8 @@
 // No browser storage or account data. Legacy picker returns a narrow native projection only.
-export const defaultPreferences = () => ({ theme:'system', defaultDownloadDirectory:null, verifyMd5Default:false, maxConcurrentFiles:3 });
+export const defaultPreferences = () => ({ theme:'system', defaultDownloadDirectory:null, verifyMd5Default:false, maxConcurrentFiles:3, showAdvancedDownloadOptions:false });
 export function validPreferencesSnapshot(value) {
   const p = value?.preferences;
-  return Number.isSafeInteger(value?.revision) && value.revision >= 0 && p && ['system','light','dark'].includes(p.theme) && (p.defaultDownloadDirectory === null || typeof p.defaultDownloadDirectory === 'string') && typeof p.verifyMd5Default === 'boolean' && (p.maxConcurrentFiles === undefined || [1,2,3,4,5].includes(p.maxConcurrentFiles));
+  return Number.isSafeInteger(value?.revision) && value.revision >= 0 && p && ['system','light','dark'].includes(p.theme) && (p.defaultDownloadDirectory === null || typeof p.defaultDownloadDirectory === 'string') && typeof p.verifyMd5Default === 'boolean' && (p.maxConcurrentFiles === undefined || [1,2,3,4,5].includes(p.maxConcurrentFiles)) && (p.showAdvancedDownloadOptions === undefined || typeof p.showAdvancedDownloadOptions === 'boolean');
 }
 export function validLegacyPreferences(p) {
   if (!p || typeof p !== 'object' || Object.keys(p).sort().join(',') !== 'defaultDirectory,engines,verifyMd5') return false;

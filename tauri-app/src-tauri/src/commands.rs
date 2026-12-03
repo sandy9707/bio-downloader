@@ -434,17 +434,59 @@ pub async fn disable_acceleration(service: Service<'_>) -> Result<(), String> {
     Ok(())
 }
 
+fn is_domestic_accession(accession: &str) -> bool {
+    ["HRA", "CRA", "CRR", "PRJCA"]
+        .iter()
+        .any(|prefix| accession.starts_with(prefix))
+}
+
+fn is_domestic_probe_url(raw: &str) -> bool {
+    reqwest::Url::parse(raw)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase()))
+        .is_some_and(|host| {
+            matches!(
+                host.as_str(),
+                "download.cncb.ac.cn"
+                    | "download2.cncb.ac.cn"
+                    | "download.big.ac.cn"
+                    | "ngdc.cncb.ac.cn"
+            )
+        })
+}
+
 /// Query cancellation is UI generation invalidation; it never controls transfers.
 #[tauri::command]
-pub async fn resolve_accession(accession: String) -> Result<source_resolver::Manifest, String> {
+pub async fn resolve_accession(
+    route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
+    accession: String,
+) -> Result<source_resolver::Manifest, String> {
+    let proxy_url = if is_domestic_accession(&accession) {
+        None
+    } else {
+        route_owner.active_proxy_url()
+    };
+    resolve_accession_with_proxy(accession, proxy_url).await
+}
+
+async fn resolve_accession_with_proxy(
+    accession: String,
+    proxy_url: Option<String>,
+) -> Result<source_resolver::Manifest, String> {
     let hf = accession.starts_with("HF:") && accession.len() <= 220;
     if !hf && (accession.len() > 32 || !accession.bytes().all(|b| b.is_ascii_alphanumeric())) {
         return Err("请输入有效的项目、样本、实验、Run 或数据记录编号".into());
     }
-    let timeout=std::time::Duration::from_secs(20);
-    let network=if hf {source_resolver::NetworkConfig::system(timeout)}else{source_resolver::NetworkConfig::direct(timeout)};
+    let timeout = std::time::Duration::from_secs(20);
+    let network = if let Some(proxy) = proxy_url {
+        source_resolver::NetworkConfig::proxy(proxy, timeout)
+    } else if hf {
+        source_resolver::NetworkConfig::system(timeout)
+    } else {
+        source_resolver::NetworkConfig::direct(timeout)
+    };
     let resolver = source_resolver::Resolver::new(network)
-    .map_err(|e| safe_resolve_error(&e))?;
+        .map_err(|e| safe_resolve_error(&e))?;
     resolver
         .resolve(&accession)
         .await
@@ -647,7 +689,7 @@ mod safe_resolve_error_tests {
 
     #[tokio::test]
     async fn safe_resolve_error_invalid_accession_is_fixed() {
-        let result = resolve_accession(format!("{URL} {REASON}")).await;
+        let result = resolve_accession_with_proxy(format!("{URL} {REASON}"), None).await;
         assert!(matches!(result, Err(message) if message == "请输入有效的项目、样本、实验、Run 或数据记录编号"));
     }
 }
@@ -655,8 +697,16 @@ mod safe_resolve_error_tests {
 /// One explicit candidate only; caller isolates stale results by query generation
 /// and must stop the query on stopQuery. This never changes transfer state.
 #[tauri::command]
-pub async fn probe_source(request: source_resolver::ProbeRequest) -> source_resolver::ProbeResult {
-    source_resolver::probe_source(request).await
+pub async fn probe_source(
+    route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
+    request: source_resolver::ProbeRequest,
+) -> Result<source_resolver::ProbeResult, String> {
+    let proxy_url = if is_domestic_probe_url(&request.url) {
+        None
+    } else {
+        route_owner.active_proxy_url()
+    };
+    Ok(source_resolver::probe_source_with_proxy(request, proxy_url.as_deref()).await)
 }
 
 #[tauri::command]

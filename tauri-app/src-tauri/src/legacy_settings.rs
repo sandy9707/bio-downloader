@@ -91,6 +91,9 @@ mod tests {
                     verify_md5_default: p
                         .verify_md5
                         .unwrap_or(baseline.preferences.verify_md5_default),
+                    show_advanced_download_options: baseline
+                        .preferences
+                        .show_advanced_download_options,
                 },
             })
             .unwrap();

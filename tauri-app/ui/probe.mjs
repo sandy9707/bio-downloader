@@ -31,5 +31,5 @@ export function finishProbe(state,drafts,capture,result,queryGeneration,error=''
   const draft=drafts.find(d=>d.id===capture.draftId),source=draft?.sources[capture.index];
   if(!draft || draft.sourceIndex!==capture.index || (draft.selectionRevision||0)!==capture.selectionRevision || source?.url!==capture.url || source?.protocol!==capture.protocol) return {state:{...next,message:'来源已切换，旧核验结果已丢弃'},drafts};
   const available=result.available && result.access==='public' && !result.error;
-  return {state:{...next,message:available?'✅ 所选来源响应头核验通过，可直接点击下方按钮开始下载。':`来源不可提交：${result.error||result.access}${result.httpStatus?`（HTTP ${result.httpStatus}）`:''}`},drafts:drafts.map(d=>d.id!==capture.draftId?d:{...d,selected:available?d.selected:false,sources:d.sources.map((s,i)=>i===capture.index?{...s,available,pending:false,headerVerified:available,probeError:result.error}:s)})};
+  return {state:{...next,message:available?'✅ 所选来源响应头核验通过，可直接点击下方按钮开始下载。':`来源不可提交：${result.error||result.access}${result.httpStatus?`（HTTP ${result.httpStatus}）`:''}`},drafts:drafts.map(d=>d.id!==capture.draftId?d:{...d,selected:available?d.selected:false,sources:d.sources.map((s,i)=>i===capture.index?{...s,available,pending:false,headerVerified:available,probeError:result.error||null,httpStatus:result.httpStatus??null,observedSize:result.observedSize??s.observedSize}:s)})};
 }

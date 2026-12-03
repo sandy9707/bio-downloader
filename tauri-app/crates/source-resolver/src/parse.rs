@@ -144,10 +144,9 @@ pub fn ena_report(run: &str, body: &str) -> Result<Vec<FileMetadata>> {
             }
             f.md5 = Some(hashes[i].to_lowercase());
         }
-        f.sources = vec![
-            source(&format!("https://{p}"), "ENA"),
-            source(&format!("ftp://{p}"), "ENA"),
-        ];
+        // ENA's ftp.sra.ebi.ac.uk does not serve HTTPS (port 443 drops/times out);
+        // official HTTP (port 80) is the working resumable FASTQ endpoint.
+        f.sources = vec![source(&format!("http://{p}"), "ENA")];
         out.push(f);
     }
     Ok(out)

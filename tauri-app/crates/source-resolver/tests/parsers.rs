@@ -130,7 +130,8 @@ fn ena_exact_metadata_pending_sources() {
     assert_eq!(files.len(), 2);
     assert_eq!(files[0].size, Some(101304405));
     assert_eq!(files[1].mate, Some(2));
-    assert_eq!(files[0].sources.len(), 2);
+    assert_eq!(files[0].sources.len(), 1);
+    assert!(files[0].sources[0].url.starts_with("http://ftp.sra.ebi.ac.uk/"));
     assert!(files
         .iter()
         .flat_map(|f| &f.sources)

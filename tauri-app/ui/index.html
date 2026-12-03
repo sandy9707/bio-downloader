@@ -226,7 +226,7 @@
           <p id="directory-status" class="status-line" role="status"></p>
         </div>
 
-        <details class="hub-options">
+        <details id="hub-advanced-options" class="hub-options" hidden>
           <summary>高级下载选项（子文件夹 · MD5 校验 · 加速通道说明）</summary>
           <div class="options-row">
             <div style="min-width:220px; flex:1;">
@@ -254,8 +254,14 @@
 
       <section class="queue-container" aria-labelledby="queue-title">
         <div class="queue-header">
-          <h2 id="queue-title">待下载文件队列</h2>
-          <span id="draft-count" class="muted">共 0 项</span>
+          <div class="queue-title-wrap">
+            <span class="queue-step-badge" aria-hidden="true">队列</span>
+            <div>
+              <h2 id="queue-title">待下载文件队列</h2>
+              <p class="queue-subtitle">核对已选文件与保存名，点击右下角按钮立即开始高速下载</p>
+            </div>
+          </div>
+          <span id="draft-count" class="queue-count-pill">共 0 项</span>
         </div>
         <div class="toolbar">
           <button type="button" id="select-all" class="btn-sm">全选可用项</button>
@@ -761,6 +767,17 @@
               </div>
               <label class="switch" for="settings-md5">
                 <input id="settings-md5" type="checkbox">
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="capability-row">
+              <div>
+                <strong>在下载中心显示「高级下载选项」</strong>
+                <p class="help">默认隐藏以保持界面简洁；开启后可在下载中心展开子文件夹、单次 MD5 校验与加速器控制。</p>
+              </div>
+              <label class="switch" for="settings-advanced-options">
+                <input id="settings-advanced-options" type="checkbox">
                 <span class="slider"></span>
               </label>
             </div>

@@ -5,6 +5,41 @@ export const STATES = Object.freeze({ preparing: '准备中', queued: '排队中
 export function httpUrl(value) {
   try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password ? u : null; } catch { return null; }
 }
+export function normalizeDirectUrl(value) {
+  try {
+    const u = new URL(value);
+    if (u.username || u.password) return value;
+    const host = u.hostname.toLowerCase();
+    // ENA ftp.sra.ebi.ac.uk only serves HTTP (port 80); port 443 drops packets.
+    if (host === 'ftp.sra.ebi.ac.uk' && !u.port && ['https:', 'ftp:'].includes(u.protocol)) {
+      return `http://${u.hostname}${u.pathname}${u.search}`;
+    }
+    if (host === 'ftp.ncbi.nlm.nih.gov' && !u.port && u.protocol === 'ftp:') {
+      return `https://${u.hostname}${u.pathname}${u.search}`;
+    }
+  } catch { /* fall through */ }
+  return value;
+}
+export function probeErrorLabel(code, httpStatus = null) {
+  const map = {
+    timeout: '连接超时',
+    transport: '网络连接失败',
+    refused: httpStatus ? `源站拒绝 (HTTP ${httpStatus})` : '源站拒绝访问',
+    challenge: '触发源站安全验证',
+    authorizationRequired: '需要身份授权',
+    unsupportedContent: '源站返回网页而非文件',
+    unverifiedResponse: '响应头异常',
+    redirectDenied: '跳转地址被拒绝',
+    httpStatus: httpStatus === 404 ? '文件不存在 (HTTP 404)' : httpStatus ? `源站错误 (HTTP ${httpStatus})` : '源站返回错误',
+    rangeIgnored: '源站不支持分段探测',
+    invalidRange: '分段响应异常',
+    sizeMismatch: '文件大小与元数据不一致',
+    unsupportedProtocol: '协议不支持',
+    accessNotPublic: '非公开访问数据',
+    invalidRequest: '链接格式无效'
+  };
+  return map[code] || (httpStatus ? `HTTP ${httpStatus}` : code || '不可用');
+}
 export function sourceReason(access, source) {
   if (source?.systemProtocol && /^(ftp|sftp):\/\//.test(source.url)) return '';
   if (access !== 'public') return ({ controlled: '受控访问，请向数据提供方申请', withdrawn: '数据已撤回', unavailable: '数据不可用', unknown: '访问权限尚未确认' })[access] || '访问权限尚未确认';
@@ -45,7 +80,8 @@ export function manifestDrafts(manifest, batch) {
 export function directDrafts(text, batch) {
   const lines = text.trim().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   if (!lines.length || lines.length > 1000) throw new Error('请输入 1–1000 条 HTTP(S) 链接，每行一条');
-  return lines.map((url, index) => {
+  return lines.map((raw, index) => {
+    const url = normalizeDirectUrl(raw);
     const parsed = httpUrl(url);
     if (!parsed) throw new Error(`第 ${index + 1} 行不是有效的无凭据 HTTP(S) 链接`);
     let name; try { name = decodeURIComponent(parsed.pathname.split('/').pop()); } catch { name = ''; }
