@@ -308,7 +308,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if (result) {
         result.innerHTML = `
           <div style="margin-top:0.5rem;">
-            <strong style="color:var(--status-success);">✅ ${escapeHtml(project)} 已解析 ${runs.length} 个 Run，已全部填入下方列表</strong>
+            <strong style="color:var(--status-success);">${escapeHtml(project)} 已解析 ${runs.length} 个 Run，已全部填入下方列表</strong>
             <span style="color:var(--text-muted);font-size:0.78rem;">${cacheNote}</span>
           </div>
           <div class="cd-run-preview">${escapeHtml(preview.join('\n') + more)}</div>
@@ -322,7 +322,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if (result) result.innerHTML = `<span style="color:var(--status-error);">${escapeHtml(errText(error))}</span>`;
       notify('项目查询失败：' + errText(error), true);
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '🔍 查询 Run 编号'; }
+      if (btn) { btn.disabled = false; btn.textContent = '查询 Run 编号'; }
     }
   }
 
@@ -358,7 +358,7 @@ window.addEventListener('DOMContentLoaded', () => {
     } catch (error) {
       notify('核验失败：' + errText(error), true);
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '🔍 核验文件与大小'; }
+      if (btn) { btn.disabled = false; btn.textContent = '核验文件与大小'; }
     }
   }
 
@@ -388,7 +388,7 @@ window.addEventListener('DOMContentLoaded', () => {
     } catch (error) {
       notify('启动云下载失败：' + errText(error), true);
     } finally {
-      if (btn) btn.textContent = '🚀 开始云下载';
+      if (btn) btn.textContent = '开始云下载';
       updateStartButton();
     }
   }
@@ -688,7 +688,7 @@ window.addEventListener('DOMContentLoaded', () => {
             await refreshIdentityAndQuota(true);
             if (prevBytes >= 0 && lastQuota && lastQuota.remainingTraffic > prevBytes) {
               stopPayPoll();
-              $('cdPayStatus').textContent = '✅ 流量已到账！当前额度已更新。';
+              $('cdPayStatus').textContent = '流量已到账，当前额度已更新。';
               notify('流量包支付成功，已入账！');
             }
           }, 5000);
@@ -804,7 +804,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const val = $('cdShareUrl')?.value || '';
     try {
       await navigator.clipboard.writeText(val);
-      $('cdShareFeedback').textContent = '✅ 分享链接已复制到剪贴板';
+      $('cdShareFeedback').textContent = '分享链接已复制到剪贴板';
       notify('分享链接已复制');
     } catch (_) {
       $('cdShareUrl')?.select();

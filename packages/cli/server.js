@@ -10,7 +10,7 @@ const WEB_CHANNELS = new Set([
   'get-transfers-history', 'save-transfers-history', 'check-download-size',
   'query-bioproject', 'check-hra-source', 'check-project-source', 'cancel-project-check', 'query-biosample', 'start-download', 'pause-download',
   'resume-download', 'cancel-download', 'cancel-all-downloads-signal',
-  'verify-transfer-md5', 'cancel-transfer-md5', 'delete-transfer-file',
+  'verify-transfer-md5', 'cancel-transfer-md5', 'repair-transfer-gzip', 'repair-transfer-file', 'delete-transfer-file',
   'parse-curl', 'download-curl', 'get-logs-list', 'read-log-content', 'delete-log',
   'plugin-get-status', 'plugin-get-versions', 'plugin-install', 'plugin-set-path', 'speedtest-network',
   'speedtest-stop', 'ssh-tunnel-status', 'ssh-tunnel-start', 'ssh-tunnel-stop',
@@ -33,6 +33,8 @@ class BiodlServer {
     const forwardEvents = [
       'download-status',
       'md5-verification-progress',
+      'gzip-copy-progress',
+      'file-repair-progress',
       'download-progress',
       'curl-download-progress',
       'toast-message',

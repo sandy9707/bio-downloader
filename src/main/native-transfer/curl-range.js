@@ -6,8 +6,23 @@ const { TransferError } = require('./journal');
 const { setTimeout: delay } = require('timers/promises');
 const PARTIAL_CODES = new Set([18, 28, 56]);
 const PREHEADER_NETWORK_CODES = new Set([6, 7, 18, 28, 52, 56]);
+function parseRetryAfterMs(header) {
+  if (!header) return 0;
+  const trimmed = String(header).trim();
+  const seconds = Number(trimmed);
+  if (Number.isFinite(seconds) && seconds > 0) return Math.min(30000, Math.round(seconds * 1000));
+  const at = Date.parse(trimmed);
+  if (Number.isFinite(at) && at > Date.now()) return Math.min(30000, at - Date.now());
+  return 0;
+}
 function validateHeaders(status, h, start, end, meta) {
   if (status === 412) throw new TransferError('SOURCE_CHANGED', '源文件版本已变化');
+  if (status === 429 || status >= 500) {
+    const retryAfter = h['retry-after'] || null;
+    throw new TransferError('HTTP_' + status, `源站暂时限流或过载（HTTP ${status}），正在自动降并发重试`, {
+      retryable: true, status, retryAfter, retryAfterMs: parseRetryAfterMs(retryAfter)
+    });
+  }
   if (status >= 400) throw new TransferError('HTTP_' + status, `源站拒绝下载（HTTP ${status}）`, { status, retryAfter: h['retry-after'] || null });
   const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(h['content-range'] || '');
   if (status !== 206 || !m || +m[1] !== start || +m[2] !== end || !Number.isSafeInteger(+m[3]) || +m[3] <= end || (meta && +m[3] !== meta.size)) throw new TransferError('RANGE_INVALID', '源站未返回请求的精确分段');

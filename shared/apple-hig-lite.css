@@ -1,0 +1,706 @@
+/* ==========================================================================
+   BioDownloader Lite — Apple HIG Precision Scientific Instrument Layer
+   Grounded in Apple Human Interface Guidelines (Desktop / Tauri translation):
+   - Two-layer material discipline: translucent functional layer (sidebar &
+     header toolbar ONLY), solid opaque content layer (cards & tables).
+   - Product accent: Science Blue (#0058CC Light / #2563EB Dark, >= 5.1:1).
+   - Accessibility floor: >= 4.5:1 text contrast, >= 28px controls, visible
+     focus rings, prefers-reduced-motion, prefers-reduced-transparency,
+     prefers-contrast: more.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+  --hig-sidebar-glass: rgba(242, 243, 247, 0.80);
+  --hig-toolbar-glass: rgba(245, 245, 247, 0.82);
+  --hig-hairline: rgba(29, 29, 31, 0.09);
+  --hig-row-alt: rgba(29, 29, 31, 0.024);
+  --hig-hover-tint: rgba(29, 29, 31, 0.05);
+  --hig-active-pill: rgba(0, 88, 204, 0.11);
+  --hig-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px var(--hig-hairline);
+  --hig-radius-card: 12px;
+  --hig-radius-ctrl: 8px;
+}
+
+body.dark-mode {
+  color-scheme: dark;
+  --hig-sidebar-glass: rgba(28, 28, 32, 0.82);
+  --hig-toolbar-glass: rgba(22, 22, 24, 0.84);
+  --hig-hairline: rgba(245, 245, 247, 0.11);
+  --hig-row-alt: rgba(255, 255, 255, 0.028);
+  --hig-hover-tint: rgba(255, 255, 255, 0.07);
+  --hig-active-pill: rgba(96, 165, 250, 0.18);
+  --hig-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.32), 0 0 0 1px var(--hig-hairline);
+}
+
+/* Precision inline SVG icon primitive (matches adjacent text weight) */
+.ui-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -2px;
+}
+
+.ui-icon-sm {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+
+.ui-icon-lg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 1.4;
+}
+
+/* Typography & readability floor */
+body {
+  font-size: 13.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary-color) !important;
+  outline-offset: 2px;
+}
+
+/* ---------- Functional Layer: macOS-style Frosted Sidebar ---------- */
+.sidebar {
+  width: 226px;
+  background: var(--hig-sidebar-glass);
+  -webkit-backdrop-filter: saturate(180%) blur(22px);
+  backdrop-filter: saturate(180%) blur(22px);
+  border-right: 1px solid var(--hig-hairline);
+  padding: 1.1rem 0.75rem 0.9rem;
+  transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1), padding 0.2s ease, opacity 0.18s ease;
+}
+
+body.sidebar-collapsed .sidebar {
+  width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-right-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sidebar .brand {
+  margin-bottom: 1rem !important;
+  padding: 0.2rem 0.45rem 0.65rem !important;
+  border-bottom: 1px solid var(--hig-hairline);
+}
+
+.sidebar-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  padding: 0.55rem 0.6rem 0.25rem;
+  user-select: none;
+}
+
+.nav-menu {
+  gap: 2px;
+}
+
+.nav-item {
+  min-height: 32px;
+  padding: 0.42rem 0.68rem;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-color);
+  gap: 0.55rem;
+}
+
+.nav-item:hover {
+  background: var(--hig-hover-tint);
+  color: var(--text-primary);
+}
+
+/* Apple HIG Sidebar active row: tinted pill + accent label, not loud solid slab */
+.nav-item.active {
+  background: var(--hig-active-pill);
+  color: var(--primary-color);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.nav-item .ui-icon {
+  opacity: 0.78;
+}
+
+.nav-item.active .ui-icon {
+  opacity: 1;
+  color: var(--primary-color);
+}
+
+.nav-item .badge {
+  margin-left: auto;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--hig-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.theme-toggle-btn {
+  min-height: 32px;
+  padding: 0.4rem 0.7rem;
+  border-radius: 7px;
+  border: 1px solid var(--hig-hairline);
+  background: var(--bg-card);
+  color: var(--text-color);
+  font-size: 12.5px;
+  font-weight: 500;
+  margin: 0 !important;
+  justify-content: flex-start;
+  gap: 0.5rem;
+}
+
+.theme-toggle-btn:hover {
+  background: var(--hig-hover-tint);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+/* ---------- Functional Layer: Frosted Top Toolbar ---------- */
+.main-container {
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.header-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin-bottom: 0 !important;
+  padding: 0.72rem 1.5rem !important;
+  min-height: 52px;
+  background: var(--hig-toolbar-glass);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--hig-hairline);
+  gap: 0.75rem;
+}
+
+.header-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.header-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.sidebar-toggle-btn {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0 0.45rem;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.sidebar-toggle-btn:hover {
+  background: var(--hig-hover-tint);
+  color: var(--text-primary);
+}
+
+.page-title {
+  font-size: 1.08rem !important;
+  font-weight: 680 !important;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+/* Signature scientific-instrument telemetry chip in toolbar */
+.toolbar-telemetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 30px;
+  padding: 0.2rem 0.68rem;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--hig-hairline);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.toolbar-telemetry__value {
+  font-family: var(--font-mono);
+  font-weight: 650;
+  color: var(--primary-color);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrollable workspace pane below frosted toolbar */
+.tab-view {
+  padding: 1.35rem 1.5rem 2rem;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  gap: 1.15rem !important;
+  animation: higFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes higFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- Content Layer: Solid Cards, Inputs, Buttons, Tables ---------- */
+.card,
+.queue-container,
+.transfers-container {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--hig-radius-card);
+  box-shadow: var(--hig-shadow-card);
+}
+
+.card {
+  padding: 1.25rem 1.35rem;
+}
+
+.queue-header {
+  padding: 0.85rem 1.35rem !important;
+  border-bottom: 1px solid var(--hig-hairline) !important;
+  margin-bottom: 0 !important;
+}
+
+.queue-list {
+  padding: 0.85rem 1.35rem 1.25rem !important;
+}
+
+/* Segmented controls (Apple macOS style) */
+.btn-group {
+  background: var(--surface-subtle);
+  border: 1px solid var(--hig-hairline);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.pill-btn {
+  min-height: 28px;
+  padding: 0.32rem 0.78rem;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.pill-btn:hover {
+  color: var(--text-primary);
+  background: transparent;
+}
+
+.pill-btn.active {
+  background: var(--bg-card) !important;
+  color: var(--text-primary) !important;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--hig-hairline);
+}
+
+/* Unified Push Buttons (min 30px desktop hit area, restrained color budget) */
+.btn {
+  min-height: 32px;
+  padding: 0.42rem 0.9rem;
+  border-radius: var(--hig-radius-ctrl);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.08s ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.btn-primary {
+  background: var(--primary-grad);
+  border: 1px solid var(--primary-grad);
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(0.93);
+}
+
+.btn-secondary {
+  background: var(--btn-secondary-bg);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--btn-secondary-bg-hover);
+  border-color: var(--text-muted);
+}
+
+.btn-success {
+  background: var(--success-grad);
+  border: 1px solid var(--success-grad);
+  color: #ffffff;
+}
+
+.btn-danger {
+  background: var(--danger-grad);
+  border: 1px solid var(--danger-grad);
+  color: #ffffff;
+}
+
+.btn-sm {
+  min-height: 28px;
+  padding: 0.28rem 0.65rem;
+  font-size: 12px;
+}
+
+/* Inputs & Selects */
+input[type="text"],
+input[type="password"],
+input[type="email"],
+input[type="number"],
+textarea,
+select {
+  border-radius: var(--hig-radius-ctrl);
+  border-color: var(--border-color);
+  font-size: 13px;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--primary-color) !important;
+  box-shadow: 0 0 0 3px rgba(0, 88, 204, 0.16);
+}
+
+body.dark-mode input:focus,
+body.dark-mode textarea:focus,
+body.dark-mode select:focus {
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.22);
+}
+
+input:checked + .switch-slider {
+  background-color: var(--primary-grad);
+}
+
+.engine-row select:focus-visible,
+.switch input:focus-visible + .switch-slider,
+#ssh-tunnel-tab input:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+/* macOS Alternating Row Tables */
+.project-table,
+#cloud-tab .cd-table {
+  border-radius: 9px;
+}
+
+.project-table tbody tr:nth-child(even),
+#cloud-tab .cd-table tbody tr:nth-child(even) {
+  background: var(--hig-row-alt);
+}
+
+.project-table input[type="checkbox"] {
+  accent-color: var(--primary-grad);
+}
+
+.project-table .project-first-choice:enabled {
+  background: var(--primary-grad);
+  border-color: var(--primary-grad);
+  color: #ffffff;
+}
+
+.empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  margin: 0 auto 0.75rem;
+}
+
+/* Cloud Download subtabs & shop cards harmonized to Apple HIG */
+#cloud-tab .cd-page-tabs {
+  display: inline-flex;
+  background: var(--surface-subtle);
+  border: 1px solid var(--hig-hairline);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+  border-bottom: none;
+  margin-bottom: 1rem;
+}
+
+#cloud-tab .cd-page-tab {
+  min-height: 30px;
+  padding: 0.34rem 0.85rem;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+#cloud-tab .cd-page-tab:hover {
+  color: var(--text-primary);
+}
+
+#cloud-tab .cd-page-tab.active {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--hig-hairline);
+}
+
+#cloud-tab .cd-banner {
+  background: var(--card-bg-selected);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--primary-color);
+  border-radius: 10px;
+}
+
+#cloud-tab .cd-shop-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 11px;
+  box-shadow: var(--hig-shadow-card);
+}
+
+#cloud-tab .cd-shop-head {
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--hig-hairline);
+  border-top: 3px solid var(--primary-grad);
+  font-size: 13.5px;
+}
+
+#cloud-tab .cd-shop-card.perm .cd-shop-head {
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  border-top-color: var(--success-grad);
+}
+
+/* Modals (macOS Sheet Aesthetic) */
+.modal-overlay {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.modal {
+  border-radius: 14px;
+  border: 1px solid var(--border-color);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+}
+
+/* Compact window adaptation */
+@media (max-width: 840px) {
+  .sidebar {
+    width: 192px;
+  }
+  .header-bar {
+    padding: 0.65rem 1rem !important;
+  }
+  .tab-view {
+    padding: 1rem 1rem 1.5rem;
+  }
+}
+
+/* Apple HIG Accessibility Media Queries */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar {
+    background: var(--bg-sidebar) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .header-bar {
+    background: var(--bg-card) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .modal-overlay {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+#transfers-tab .transfers-header {
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+#transfers-tab .transfer-toolbar-right {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.example-picker-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+.example-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.example-picker-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 90;
+  min-width: 280px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+}
+body.dark-mode .example-picker-menu {
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+}
+.example-picker-wrap:hover .example-picker-menu,
+.example-picker-wrap:focus-within .example-picker-menu,
+.example-picker-wrap.open .example-picker-menu {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+.example-picker-head {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 4px;
+}
+.example-picker-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.12s ease;
+}
+.example-picker-item:hover {
+  background: var(--card-bg-selected);
+}
+.example-picker-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.example-picker-tag {
+  display: inline-block;
+  min-width: 62px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: center;
+  background: var(--card-bg-selected);
+  color: var(--primary-color);
+}
+.example-picker-code {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.example-picker-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.geo-cat-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--card-bg-selected);
+  color: var(--primary-color);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .example-picker-menu { transition: none; transform: none; }
+}
+@media (prefers-contrast: more) {
+  :root {
+    --border-color: #8e8e93;
+    --hig-hairline: rgba(0, 0, 0, 0.35);
+    --text-muted: #3a3a3f;
+  }
+  body.dark-mode {
+    --border-color: #7c7c85;
+    --hig-hairline: rgba(255, 255, 255, 0.35);
+    --text-muted: #d1d1d6;
+  }
+  .sidebar,
+  .header-bar {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: var(--bg-card) !important;
+  }
+}

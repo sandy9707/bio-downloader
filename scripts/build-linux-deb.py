@@ -132,7 +132,10 @@ def build(args):
                 else:
                     path.chmod(0o755 if path.stat().st_mode & 0o111 else 0o644)
             os.utime(path, (epoch, epoch), follow_symlinks=False)
-        subprocess.run(['dpkg-deb', '--root-owner-group', '--threads-max=2', '-Zxz', '-z6', '--build', package, work / filename],
+        deb_cmd = ['dpkg-deb', '--root-owner-group', '-Zxz', '-z6']
+        if '--threads-max' in subprocess.run(['dpkg-deb', '--help'], capture_output=True, text=True).stdout:
+            deb_cmd.append('--threads-max=2')
+        subprocess.run([*deb_cmd, '--build', package, work / filename],
                        check=True, env={**os.environ, 'SOURCE_DATE_EPOCH': str(epoch)})
         os.link(work / filename, destination)  # Atomic and cannot replace an existing release.
     print(json.dumps({'version': manifest['version'], 'file': filename, 'bytes': destination.stat().st_size,

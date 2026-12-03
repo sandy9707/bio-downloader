@@ -1135,44 +1135,11 @@ ipcMain.handle('check-download-size', async (event, { type, inputVal, source }) 
       files.push({ name: `${acc}.sra`, url, size, source, format: 'sra', networkMode: 'direct', sourceDiscovery: domestic });
     }
   } else if (type === 'geo_suppl') {
+    const { resolveGeoAccession } = require('./src/main/geo-resolver');
     for (const acc of ids) {
       try {
-        const match = acc.match(/(\d+)/);
-        if (!match) continue;
-        const numPart = match[1];
-        const stubNum = numPart.length <= 3 ? 'nnn' : numPart.slice(0, -3) + 'nnn';
-        const stub = acc.replace(numPart, stubNum);
-        const geoUrl = `https://ftp.ncbi.nlm.nih.gov/geo/series/${stub}/${acc}/suppl/`;
-
-        // 直连请求页面并解析链接
-        const res = await axios.get(geoUrl, { timeout: 15000, proxy: false });
-        const $ = cheerio.load(res.data);
-        const links = $('a');
-        const candidateLinks = [];
-
-        for (let i = 0; i < links.length; i++) {
-          const href = $(links[i]).attr('href');
-          if (href && !href.startsWith('/') && !href.startsWith('?') && href.toLowerCase() !== 'filelist.txt') {
-            // 过滤外链与协议前缀，只解析该目录下的相对路径文件
-            if (href.includes('://') || href.startsWith('http') || href.startsWith('ftp') || href.startsWith('mailto')) {
-              continue;
-            }
-            const fileUrl = new URL(href, geoUrl).href;
-            candidateLinks.push({ name: href, url: fileUrl });
-          }
-        }
-
-        if (candidateLinks.length === 0) {
-          throw new Error(`[${acc}] 页面上未发现可下载的补充文件`);
-        }
-
-        // 并行校验该系列号下的全部补充文件体积
-        const sizePromises = candidateLinks.map(async (link) => {
-          const size = await headRequestSize(link.url);
-          return { name: link.name, url: link.url, size, folder: acc };
-        });
-        const resolvedFiles = await Promise.all(sizePromises);
-        files.push(...resolvedFiles);
+        const resolved = await resolveGeoAccession(acc, { axios, cheerioLoad: cheerio.load, headRequestSize });
+        files.push(...resolved.files);
       } catch (err) {
         throw new Error(`获取 GEO ${acc} 页面失败: ` + err.message);
       }
@@ -1332,6 +1299,21 @@ ipcMain.handle('query-bioproject', async (event, { project, checkId }) => {
   if (key) projectMetadataJobs.set(key, controller);
   try {
     const accession = String(project || '').trim().toUpperCase();
+    if (/^(?:GSE|GPL|GSM)\d+$/.test(accession)) {
+      const { resolveGeoAccession } = require('./src/main/geo-resolver');
+      const result = await resolveGeoAccession(accession, {
+        axios,
+        cheerioLoad: cheerio.load,
+        headRequestSize,
+        signal: controller.signal,
+        mapRunsFromAccessions: async (linkedAcc, sig) => {
+          const resolved = await resolveAccessionRuns(linkedAcc, sig);
+          return Array.isArray(resolved?.runs) ? resolved.runs : [];
+        }
+      });
+      controller.signal.throwIfAborted();
+      return result;
+    }
     if (/^HRA\d+$/.test(accession)) {
       const recordEvidence = hraEvidence.begin(accession);
       if (typeof hraNativeObservers !== 'undefined') for (const notify of hraNativeObservers) notify();
@@ -1592,7 +1574,11 @@ ipcMain.handle('start-download', async (event, { files, targetDir, maxConcurrent
     const hasRecoveryJournal = recovery.hasEntry(journalPath);
     const knownMismatch = await downloadFiles.priorMismatch(savePath, file.url);
     const repairEligible = Boolean(require('./src/main/fastq-repair-source').repairSource(file, { expectedSize: file.size, expectedMd5: file.md5 }, { deep: deepForFile, allowUnresolved: true }));
-    if (!hasRecoveryJournal && !downloadFiles.hasResume(savePath) && (file.redownloadMismatch || (knownMismatch && !repairEligible))) {
+    if (!hasRecoveryJournal && !downloadFiles.hasResume(savePath) && file.repairOverwriteInPlace) {
+      // One-click repair fallback: overwrite original file directly without creating duplicate backups.
+      try { if (fs.existsSync(savePath) && fs.lstatSync(savePath).isFile()) fs.unlinkSync(savePath); } catch (_) {}
+      deepForFile = true;
+    } else if (!hasRecoveryJournal && !downloadFiles.hasResume(savePath) && (file.redownloadMismatch || (knownMismatch && !repairEligible))) {
       backupPath = await downloadFiles.preserveForRedownload(savePath);
       deepForFile = true;
     }
@@ -2108,8 +2094,9 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       if (cncbRecoveryOptions) threads = cncbRecoveryOptions.connections;
       threads = require('./src/main/direct-source-policy').connectionLimit(file.url, threads, { ...(cncbRecoveryOptions || {}), downloadPlan });
 
+      const nativeMax = curlRange ? 24 : 16;
       connectionPlan = { engine: engineForFile, rangeTransport: engineForFile === 'native' ? downloadPlan.rangeTransport || 'axios' : null, requestedConnections: threads,
-        connectionLimit: ['native', 'aria2'].includes(engineForFile) ? Math.min(16, threads) : engineForFile === 'curl' ? 1 : threads };
+        connectionLimit: ['native', 'aria2'].includes(engineForFile) ? Math.min(nativeMax, threads) : engineForFile === 'curl' ? 1 : threads };
       sendStatus({
         index: fileIndex,
         fileName: file.name,
@@ -2160,14 +2147,16 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
         if (engineForFile === 'native') {
           const curlBinary = curlRange ? require('./src/main/curl-host-policy').requireCurlBinary(
             resolveToolBinary('curl'), binary => probeToolVersion(binary, directEnvironment())) : undefined;
-          const task = startNativeDownload({ url: file.url, filename: savePath, connections: Math.min(16, threads),
+          const nativeConn = Math.min(curlRange ? 24 : 16, threads);
+          const task = startNativeDownload({ url: file.url, filename: savePath, connections: nativeConn,
             rangeTransport: downloadPlan.rangeTransport || 'axios', ...(curlBinary ? { curlBinary } : {}),
+            ...(curlRange ? { adaptiveSegments: downloadPlan.adaptiveSegments !== false } : {}),
             expectedSize: file.size || undefined,
             ...(cncbRecoveryOptions || {}), proxy: false }, data => {
-            if (data.type === 'progress') sendProgress({ index: fileIndex, engine: 'native', ...data, connectionLimit: Math.min(16, threads), speed: (data.speedBps / 1024).toFixed(1) + ' KB/s' });
+            if (data.type === 'progress') sendProgress({ index: fileIndex, engine: 'native', ...data, connectionLimit: nativeConn, speed: (data.speedBps / 1024).toFixed(1) + ' KB/s' });
             if (data.type === 'state' && data.phase !== 'paused') sendStatus({ index: fileIndex, status: 'downloading', phase: data.phase === 'checking-local' ? 'verifying' : 'connecting', savePath,
               speed: data.phase === 'checking-local' ? '正在核对本地断点分块…' : data.phase === 'waiting-lock' ? '正在等待上次下载释放文件锁…' : '正在连接下载源…' });
-            if (data.type === 'retry' && [429,503].includes(data.status)) require('./src/main/direct-source-policy').acquireTransfer.recordThrottle?.(file.url, {status:data.status,retryAfter:data.retryAfter});
+            if (data.type === 'retry' && [429,502,503].includes(data.status)) require('./src/main/direct-source-policy').acquireTransfer.recordThrottle?.(file.url, {status:data.status,retryAfter:data.retryAfter});
             if (data.type === 'retry') sendStatus({ index: fileIndex, status: 'downloading', phase: 'connecting', savePath, speed: `连接中断，保留已完成分块，${Math.ceil(data.waitMs / 1000)} 秒后重试…` });
             if (data.type !== 'progress') recordDiagnostic({ source: 'native', engine: 'native', ...data });
           });
@@ -2841,6 +2830,59 @@ ipcMain.handle('repair-transfer-gzip', async (event, id) => {
       storedEtag:row.etag || file.etag, check, checkTask:controls,
       progress:data => event.sender?.send('gzip-copy-progress',{id,...data})});
   } finally { activeCopyRepair = false; }
+});
+let activeInPlaceRepair = false;
+ipcMain.handle('repair-transfer-file', async (event, payload) => {
+  const id = typeof payload === 'object' && payload !== null ? payload.id : payload;
+  if (!Number.isSafeInteger(id)) throw Error('无效任务编号');
+  if (activeInPlaceRepair || activeCopyRepair) throw Error('已有文件正在校验修复');
+  activeInPlaceRepair = true;
+  try {
+    const authority = await captureDownloadAuthorization(event);
+    const readTask = () => {
+      const rows = transfersStore.read().completed.filter(row => row.originalIndex === id);
+      if (rows.length === 1 && rows[0].savePath) return rows[0];
+      if (payload && typeof payload === 'object' && payload.savePath && payload.url) {
+        return {
+          originalIndex: id,
+          savePath: payload.savePath,
+          url: payload.url,
+          size: payload.size,
+          md5: payload.md5,
+          etag: payload.etag,
+          verification: payload.verification || {},
+          fileObj: payload.fileObj || {}
+        };
+      }
+      throw Error('任务记录已变化或缺少保存路径，请刷新后重试');
+    };
+    const row = readTask();
+    const file = row.fileObj || {};
+    assertDownloadAuthorization(authority);
+    const owner = await captureControlAuthorization(event);
+    const check = () => {
+      assertControlAuthorization(owner);
+      if (event.sender?.isDestroyed?.()) throw Error('校验窗口已关闭');
+    };
+    check();
+    let curlBinary = null;
+    try {
+      curlBinary = require('./src/main/curl-host-policy').requireCurlBinary(
+        resolveToolBinary('curl'), binary => probeToolVersion(binary, directEnvironment()));
+    } catch (_) {}
+    const ref = row.verification || {};
+    return await require('./src/main/inplace-file-repair').repairFileInPlace({
+      filename: row.savePath,
+      sourceUrl: row.url || file.url,
+      expectedSize: ref.expectedSize || row.size || file.size,
+      md5: ref.expectedMd5 || row.md5 || file.md5,
+      sha256: ref.expectedSha256 || file.sha256,
+      storedEtag: row.etag || file.etag,
+      curlBinary,
+      check,
+      progress: data => event.sender?.send('file-repair-progress', { id, ...data })
+    });
+  } finally { activeInPlaceRepair = false; }
 });
 const manualMd5 = require('./src/main/manual-md5').createManualMd5(enaIntegrity.reference);
 ipcMain.handle('verify-transfer-md5', (event, payload) => require('./src/main/manual-md5-history').verifyWithHistory({ manualMd5, store: transfersStore, liveView: transferLiveView }, payload, data => {

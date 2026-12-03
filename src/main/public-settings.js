@@ -13,7 +13,7 @@ function validatePublicSettings(value){
  if(Object.keys(value).some(key=>reserved.has(canonical(key))||['__proto__','constructor','prototype'].includes(key)))throw Object.assign(Error('账号凭据与会员权限不能通过通用设置写入'),{code:'PRIVATE_SETTINGS_FIELD'});
  // Validate only supplied download fields, without filling defaults into a
  // partial save (which would overwrite unrelated existing settings).
- const policyKeys=['downloadEngineSchema','downloadEngines','nativeDownloadEngines','downloadEngineModes','sourceDownloadPolicies'];
+ const policyKeys=['downloadEngineSchema','downloadEngines','nativeDownloadEngines','downloadEngineModes','sourceDownloadPolicies','curlRangeSegments'];
  if(policyKeys.some(key=>Object.prototype.hasOwnProperty.call(value,key))) {
   const fields=Object.fromEntries(policyKeys.filter(key=>Object.prototype.hasOwnProperty.call(value,key)).map(key=>[key,value[key]]));
   require('../../shared/download-engine-policy').normalizeEngineSettings(fields);

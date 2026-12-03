@@ -2,10 +2,19 @@
 const {validateLiteEntitlement}=require('./lite-entitlement');
 // Private main-process session, not a renderer-controlled settings object.
 // Adapters must authenticate with the existing authority; no production URL here.
-function createLiteIdentitySession({login,fetchEntitlement,fetchPioneer,fetchStore,fetchCloud,redeemVoucher,clock=()=>performance.now(),queryTimeoutMs=10000}){
+function createLiteIdentitySession({login,fetchEntitlement,fetchPioneer,fetchStore,fetchCloud,redeemVoucher,sessionStore=null,clock=()=>performance.now(),queryTimeoutMs=10000}){
  if(typeof login!=='function'||typeof fetchEntitlement!=='function')throw Error('身份适配器未配置');
  if(!Number.isSafeInteger(queryTimeoutMs)||queryTimeoutMs<1||queryTimeoutMs>60000)throw Error('权益查询超时配置无效');
  let username="",generation=0,identity=null,cached=null,inflight=null,loginController=null;
+ if(sessionStore&&typeof sessionStore.load==='function'){
+  try{
+   const saved=sessionStore.load();
+   if(saved&&saved.accountId&&saved.token){
+    identity=require('./shared-identity').normalizeSharedIdentity({accountId:saved.accountId,token:saved.token});
+    username=typeof saved.username==='string'?saved.username.trim():'';
+   }
+  }catch(_){identity=null;username="";}
+ }
  const stale=()=>Object.assign(Error('身份会话已变化，请重新操作'),{code:'IDENTITY_SESSION_CHANGED'});
  function snapshot(){return identity?{authenticated:true,accountId:identity.accountId}:{authenticated:false};}
  function invalidate(){
@@ -16,7 +25,11 @@ function createLiteIdentitySession({login,fetchEntitlement,fetchPioneer,fetchSto
   previous?.controller.abort(stale());previousLogin?.abort(stale());
   return expected;
  }
- function logout(){invalidate();return snapshot();}
+ function logout(options){
+  invalidate();
+  if(options?.persistClear!==false&&sessionStore&&typeof sessionStore.clear==='function'){try{sessionStore.clear();}catch(_){}}
+  return snapshot();
+ }
  async function signIn(credentials){
   const loginName=credentials?.username;
   const expected=invalidate();if(expected!==generation)throw stale();
@@ -33,7 +46,9 @@ function createLiteIdentitySession({login,fetchEntitlement,fetchPioneer,fetchSto
   }
   finally{clearTimeout(timer);controller.signal.removeEventListener('abort',abortListener);if(loginController===controller)loginController=null;}
   if(expected!==generation)throw stale();
-  identity=require('./shared-identity').normalizeSharedIdentity(response);username=typeof loginName==='string'?loginName.trim():'';return snapshot();
+  identity=require('./shared-identity').normalizeSharedIdentity(response);username=typeof loginName==='string'?loginName.trim():'';
+  if(sessionStore&&typeof sessionStore.save==='function'){try{sessionStore.save({accountId:identity.accountId,token:identity.token,username});}catch(_){}}
+  return snapshot();
  }
  async function authorize(force=false){
   if(force===true){if(inflight)await inflight.promise;cached=null;}

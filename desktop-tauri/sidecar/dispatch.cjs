@@ -6,14 +6,14 @@ const allowed = new Set([
   'lite-identity-login', 'lite-identity-logout', 'lite-identity-state', 'lite-membership-status', 'lite-pioneer-status', 'lite-store', 'lite-cloud', 'lite-voucher-redeem', 'lite-account-profile',
   'get-settings', 'save-settings', 'get-app-version', 'check-download-size', 'query-bioproject',
   'check-hra-source', 'check-project-source', 'cancel-project-check', 'query-biosample', 'start-download',
-  'repair-transfer-gzip', 'verify-transfer-md5', 'cancel-transfer-md5', 'cancel-download', 'pause-download', 'resume-download',
+  'repair-transfer-gzip', 'repair-transfer-file', 'verify-transfer-md5', 'cancel-transfer-md5', 'cancel-download', 'pause-download', 'resume-download',
   'delete-transfer-file', 'parse-curl', 'download-curl', 'speedtest-network', 'speedtest-downloader', 'speedtest-stop', 'speedtest-dispose',
   'get-logs-list', 'read-log-content', 'delete-log', 'plugin-get-status', 'plugin-get-versions', 'plugin-install',
   'plugin-set-path', 'get-transfers-history', 'save-transfers-history', 'flush-transfers-history',
   'cancel-all-downloads-signal', 'ssh-tunnel-status', 'ssh-tunnel-start', 'ssh-tunnel-stop', 'ssh-tunnel-open'
 ]);
 const events = ['download-status', 'download-progress', 'curl-download-progress',
-  'gzip-copy-progress', 'md5-verification-progress', 'speedtest-progress', 'menu-add-link'];
+  'gzip-copy-progress', 'file-repair-progress', 'md5-verification-progress', 'speedtest-progress', 'menu-add-link'];
 
 function createDispatcher({ emit, appRoot }) {
   if (typeof emit !== 'function' || !path.isAbsolute(appRoot)) throw new TypeError('Invalid sidecar host');
@@ -76,8 +76,10 @@ function createDispatcher({ emit, appRoot }) {
     await Promise.all(closing);
   }
   const base = 'https://biodown.ye.aimeals.cn';
+  const sessionStore = load('./src/main/lite-session-store').createLiteSessionStore({ directory: profile });
   const identity = main.installLiteIdentityRuntime({ identityBaseUrl: base,
     entitlementEndpoint: base + '/api/lite/entitlement', request: createProductionRequest(),
+    sessionStore,
     authorizeSender: candidate => !closed && candidate?.sender === sender &&
       (candidate === event || speedEvents.get(candidate.speedtestOwner) === candidate) });
   const listeners = events.map(channel => {

@@ -37,7 +37,7 @@ const main = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8');
 const policyAt = main.indexOf("connectionLimit(file.url, threads, { ...(cncbRecoveryOptions || {}), downloadPlan })");
 assert(main.includes('if (cncbRecoveryOptions) threads = cncbRecoveryOptions.connections;'), 'only validated recovery overrides requested connections');
 assert(policyAt > 0 && policyAt < main.indexOf("const args = ['-n', threads.toString()"));
-assert(main.includes('connections: Math.min(16, threads)'));
+assert(main.includes('const nativeConn = Math.min(curlRange ? 24 : 16, threads);') && main.includes('connections: nativeConn'));
 assert(main.includes('acquireTransfer.recordThrottle?.(file.url, bioGuard?.error || err)'), 'transfer failure reports structured guard throttle');
 assert(main.includes('acquireTransfer.recordThrottle?.(file.url, error)'), 'preparation failure reports throttle before lease release');
 (async () => {

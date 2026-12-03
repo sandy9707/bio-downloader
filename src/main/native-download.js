@@ -19,7 +19,9 @@ function acquireWorker(start) {
 // Keep the logical task alive while paused: resume never creates a second
 // scheduler/billing task. Each run closes its files before another worker starts.
 function startNativeDownload(options, onEvent = () => {}) {
-  options = { ...options, connections: Math.max(1, Math.min(16, options.connections || (options.rangeTransport === 'curl-range' ? 4 : 8))) };
+  const maxConn = options.rangeTransport === 'curl-range' ? 24 : 16;
+  const defaultConn = options.rangeTransport === 'curl-range' ? 24 : 8;
+  options = { ...options, connections: Math.max(1, Math.min(maxConn, options.connections || defaultConn)) };
   let worker, timer, cancelWaiting, settled = false, state = 'running', cancelRequested = false;
   let resolveRun, rejectRun, resolvePause;
   const started = Date.now(), promise = new Promise((resolve, reject) => { resolveRun = resolve; rejectRun = reject; });
@@ -50,7 +52,7 @@ function startNativeDownload(options, onEvent = () => {}) {
       if (message?.result?.status === 'paused') return paused();
       const error = Object.assign(new Error(message?.error?.message || `下载内核异常退出 (${code})；断点保留`), { code: message?.error?.code || 'WORKER_EXIT' });
       error.diagnostic = message?.error?.diagnostic;
-      if ([429, 503].includes(message?.error?.status)) {
+      if ([429, 502, 503, 504].includes(message?.error?.status)) {
         error.status = message.error.status;
         error.retryAfter = message.error.retryAfter;
       }

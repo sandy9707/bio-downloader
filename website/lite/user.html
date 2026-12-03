@@ -31,14 +31,14 @@
     }
     .login-brand { text-align: center; margin-bottom: 22px; }
     .login-brand img { width: 60px; height: 60px; border-radius: 15px; box-shadow: 0 4px 16px rgba(38,173,95,.32); }
-    .login-brand h4 { margin-top: 12px; color: #34395e; font-weight: 700; }
-    .login-brand p { color: #98a6ad; font-size: 13px; margin-bottom: 0; }
+    .login-brand h4 { margin-top: 12px; color: var(--color-ink); font-weight: 700; }
+    .login-brand p { color: var(--color-ink-muted); font-size: 13px; margin-bottom: 0; }
     .card-statistic-2 .card-icon { line-height: 50px !important; }
     .cursor-pointer { cursor: pointer; }
     .lite-badge {
       display: inline-block; padding: 2px 7px; border-radius: 6px;
       background: linear-gradient(135deg, #26ad5f, #10b981); color: #fff;
-      font-size: 11px; font-weight: 800; letter-spacing: .04em; vertical-align: middle;
+      font-size: 12px; font-weight: 800; letter-spacing: .04em; vertical-align: middle;
     }
     .shop-card {
       border: 1px solid #e6e8f1; border-radius: 12px; overflow: hidden;
@@ -52,8 +52,8 @@
     }
     .shop-card.perm .shop-header { background: linear-gradient(135deg, #47c363, #26ad5f) !important; }
     .shop-card .shop-body { padding: 18px; flex: 1; }
-    .shop-card .shop-price { font-size: 28px; font-weight: 700; color: #34395e; text-align: center; }
-    .shop-card .shop-price small { font-size: 14px; color: #98a6ad; font-weight: 500; }
+    .shop-card .shop-price { font-size: 28px; font-weight: 700; color: var(--color-ink); text-align: center; }
+    .shop-card .shop-price small { font-size: 14px; color: var(--color-ink-muted); font-weight: 500; }
     .shop-card .shop-desc { color: #67748e; font-size: 13px; text-align: center; margin-top: 6px; }
     .shop-card .shop-qty {
       display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -67,14 +67,14 @@
     }
     .recharge-opt:hover { border-color: #26ad5f; background: #eefcf4; }
     .recharge-opt.selected { border-color: #26ad5f; background: #eefcf4; box-shadow: 0 0 0 1px #26ad5f; }
-    .recharge-opt .amt { font-size: 20px; font-weight: 700; color: #34395e; }
+    .recharge-opt .amt { font-size: 20px; font-weight: 700; color: var(--color-ink); }
     .info-line {
       display: flex; justify-content: space-between; align-items: center;
       padding: 12px 0; border-bottom: 1px solid #f2f2f2; font-size: 14px; gap: 16px; flex-wrap: wrap;
     }
     .info-line:last-child { border-bottom: none; }
     .info-key { color: #67748e; white-space: nowrap; }
-    .info-val { font-weight: 600; color: #34395e; text-align: right; }
+    .info-val { font-weight: 600; color: var(--color-ink); text-align: right; }
     .sub-link-row {
       display: flex; align-items: center; gap: 10px;
       padding: 10px 12px; background: #f8f9fa;
@@ -136,12 +136,12 @@
     }
   </style>
 
-  <link rel="stylesheet" href="/theme/site/site.css?v=20261025">
-  <script src="/downloads/lite/lite-page-shell.js" defer></script>
+  <link rel="stylesheet" href="/theme/site/site.css?v=20261202">
+  <script src="/downloads/lite/lite-page-shell.js?v=20261202" defer></script>
   <style>[data-pioneer-badge]:not([hidden]){display:inline-block;padding:.22em .7em;border:1px solid #bd9140;border-radius:5px;background:#fff1c2;color:#674300;font-weight:700;font-size:12px}[data-pioneer-badge][hidden]{display:none!important}</style>
 </head>
 
-<body class="bd-site bd-user" data-site-page="user">
+<body class="bd-site bd-user" data-product="lite" data-site-page="user">
   <div data-site-header><noscript><nav aria-label="官网导航"><a href="/">首页</a> · <a href="/downloads/lite/download.html">下载与教程</a> · <a href="/downloads/lite/updates.html">更新日志</a> · <a href="/downloads/lite/user.html">用户中心</a></nav></noscript></div>
   <div id="site-main" tabindex="-1"></div>
 
@@ -230,7 +230,7 @@
               <a href="/downloads/lite/index.html">BioDownloader <span class="lite-badge ml-1">LITE</span></a>
             </div>
             <div class="sidebar-brand sidebar-brand-sm">
-              <a href="/downloads/lite/index.html">BD<sup style="font-size:9px;color:#26ad5f;font-weight:800;">LITE</sup></a>
+              <a href="/downloads/lite/index.html">BD<sup style="font-size:12px;color:#26ad5f;font-weight:800;">LITE</sup></a>
             </div>
             <ul class="sidebar-menu">
               <li><a class="nav-link active" href="?tab=home" data-lite-nav="home" onclick="event.preventDefault();liteSwitchView('home')"><i class="fab fa-fort-awesome"></i> <span>首页概览</span></a></li>
@@ -336,7 +336,7 @@
               <!-- ===== 2. 云下载工作台（与 Pro 100% 一致 + 并列流量商店） ===== -->
               <div id="lite-view-cloud" class="lite-view cd-workspace hidden">
                 <div class="alert alert-success" role="status" id="cloudRetiredNotice">
-                  <strong>☁️ 云下载服务已重新上线（50G 仅需 10 元）</strong>
+                  <strong>云下载服务已重新上线（50G 仅需 10 元）</strong>
                   <p class="mb-0">按 <strong>2 倍</strong>流量计费（100G 套餐 10 元 = 50G 实际云下载）。实测拉取速度：单文件约 <strong>6–7 GB/小时</strong>，多文件并发约 <strong>15–20 GB/小时</strong>（全天不限速；上传百度网盘实测约 <strong>10.8 MiB/s</strong>）。当前可用云下载额度：<strong id="cloudQuotaText">—</strong></p>
                 </div>
 
@@ -354,7 +354,7 @@
                       <h4>云下载 <small class="text-muted">提交编号，由云端服务器核验并下载</small></h4>
                     </div>
                     <div class="card-body">
-                      <div class="alert alert-warning py-2 px-3 mb-3" style="font-size:13px; border-radius:8px; background:rgba(255,193,7,.12); border:1px solid rgba(255,193,7,.3); color:#b8860b;">
+                      <div class="alert alert-warning py-2 px-3 mb-3" style="font-size:13px; border-radius:8px; background:var(--color-warning-soft); border:1px solid var(--color-rule); color:var(--color-warning);">
                         <i class="fas fa-info-circle"></i> <strong>注意：</strong>云下载流量已下调为按实际下载量的 <strong>2 倍</strong>计费（即 <strong>50G 实际云下载 = 10 元</strong>）。提交时按预计大小冻结，取消后按实际下载量结算并返还剩余；重新上传不重复收费。实测速度：单文件拉取约 6–7 GB/小时，多文件并发约 15–20 GB/小时，上传网盘约 10.8 MiB/s。
                       </div>
                       <div class="form-group">
@@ -1043,14 +1043,14 @@
       document.getElementById('cdTaskList').innerHTML = (task.files || []).map(f => {
         const statusText = CD_FILE_STATUS_MAP[f.status] || f.status;
         const pct = f.percentage || 0;
-        const barColor = f.status === 'failed' ? '#fc544b' : (['uploaded','completed'].includes(f.status) ? '#47c363' : (f.status === 'uploading' ? '#f59e0b' : '#6777ef'));
+        const barColor = f.status === 'failed' ? '#fc544b' : (['uploaded','completed'].includes(f.status) ? '#47c363' : (f.status === 'uploading' ? '#f59e0b' : 'var(--color-accent)'));
         const remoteInfo = f.status === 'uploaded' && f.remotePath ? `<span style="color:#10b981;"> · ${escapeHtml(f.remotePath)}</span>` : '';
         return `<div class="mb-3">
           <div style="display:flex;justify-content:space-between;font-size:13px;">
             <span style="word-break:break-all;flex:1;margin-right:8px;">${escapeHtml(f.name)}</span>
-            <span style="flex-shrink:0;color:#98a6ad;">${fmtBytes(f.receivedBytes||0)} / ${fmtBytes(f.totalBytes||f.size||0)}${f.status==='failed' ? ` <button type="button" class="btn btn-sm btn-outline-warning ml-2 py-0 px-2" onclick="cdRetryFile('${escapeHtml(task.id)}',${Number(f.index)},'${escapeHtml(task.accessKey||'')}')">重试</button>` : ''}</span>
+            <span style="flex-shrink:0;color:var(--color-ink-muted);">${fmtBytes(f.receivedBytes||0)} / ${fmtBytes(f.totalBytes||f.size||0)}${f.status==='failed' ? ` <button type="button" class="btn btn-sm btn-outline-warning ml-2 py-0 px-2" onclick="cdRetryFile('${escapeHtml(task.id)}',${Number(f.index)},'${escapeHtml(task.accessKey||'')}')">重试</button>` : ''}</span>
           </div>
-          <div style="font-size:12px;color:#98a6ad;margin:2px 0 4px;">${statusText}${f.bytesPerSecond > 0 ? ' · ' + fmtBytes(f.bytesPerSecond) + '/s' : (f.speed ? ' · ' + escapeHtml(f.speed) : '')}${remoteInfo}${f.error ? ' · <span style="color:#fc544b;">' + escapeHtml(f.error) + '</span>' : ''}</div>
+          <div style="font-size:12px;color:var(--color-ink-muted);margin:2px 0 4px;">${statusText}${f.bytesPerSecond > 0 ? ' · ' + fmtBytes(f.bytesPerSecond) + '/s' : (f.speed ? ' · ' + escapeHtml(f.speed) : '')}${remoteInfo}${f.error ? ' · <span style="color:#fc544b;">' + escapeHtml(f.error) + '</span>' : ''}</div>
           <div class="progress" style="height:6px;"><div class="progress-bar" style="width:${pct}%;background:${barColor};"></div></div>
         </div>`;
       }).join('');
@@ -1160,13 +1160,13 @@
         const renderCard = (p, isPerm) => `
           <div class="col-lg-4 col-md-6 col-sm-12">
             <div class="shop-card ${isPerm ? 'perm' : ''}">
-              <div class="shop-header" ${isPerm ? '' : 'style="background:linear-gradient(135deg,#6777ef,#3b82f6);"'}>${escapeHtml(p.name)}</div>
+              <div class="shop-header" ${isPerm ? '' : 'style="background:var(--color-surface-soft);"'}>${escapeHtml(p.name)}</div>
               <div class="shop-body">
                 <div class="shop-price">¥${Number(p.price).toFixed(2)}<small>${isPerm ? ' 一次性' : ' / ' + p.days + '天'}</small></div>
                 <div class="shop-desc">${fmtBytes(p.trafficBytes)} · ${isPerm ? '永不过期 · 全端账号通用' : '设备上限 ' + (p.maxDevices || 2) + ' 台 · 云下载通用'}</div>
                 <div class="shop-qty">
                   <span>购买数量</span>
-                  <input type="number" id="cd-qty-${escapeHtml(p.id)}" value="1" min="1" max="99" style="width:64px;border:1px solid #dee2e6;border-radius:6px;padding:4px 6px;text-align:center;font-weight:600;color:#34395e;">
+                  <input type="number" id="cd-qty-${escapeHtml(p.id)}" value="1" min="1" max="99" style="width:64px;border:1px solid #dee2e6;border-radius:6px;padding:4px 6px;text-align:center;font-weight:600;color:var(--color-ink);">
                 </div>
               </div>
               <div class="shop-actions">

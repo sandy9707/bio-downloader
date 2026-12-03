@@ -34,6 +34,11 @@ contextBridge.exposeInMainWorld('api', {
   startDownload: (files, targetDir, token, maxConcurrent) => ipcRenderer.invoke('start-download', { files, targetDir, token, maxConcurrent }),
   repairTransferGzip: id => ipcRenderer.invoke('repair-transfer-gzip', id),
   onGzipCopyProgress: callback => ipcRenderer.on('gzip-copy-progress', (_event, data) => callback(data)),
+  repairTransferFile: payload => ipcRenderer.invoke('repair-transfer-file', payload),
+  onFileRepairProgress: callback => {
+    ipcRenderer.removeAllListeners('file-repair-progress');
+    ipcRenderer.on('file-repair-progress', (_event, data) => callback(data));
+  },
   verifyTransferMd5: (request) => ipcRenderer.invoke('verify-transfer-md5', request),
   cancelTransferMd5: (id) => ipcRenderer.invoke('cancel-transfer-md5', id),
   onMd5VerificationProgress: (callback) => {

@@ -33,21 +33,30 @@ class NativeTransfer {
     if (!['axios', 'curl-range'].includes(this.rangeTransport)) throw new TransferError('INVALID_OPTION', '未知 Range transport');
     if (this.rangeTransport === 'curl-range') {
       require('./curl-range').validateCurlOptions(this.options);
-      if (options.connections === undefined) this.options.connections = 4;
+      if (options.connections === undefined) this.options.connections = 24;
       if (options.cncbRecovery) throw new TransferError('INVALID_OPTION', 'curl Range 不能混用旧恢复策略');
     }
+    this.adaptiveSegments = this.rangeTransport === 'curl-range' ? options.adaptiveSegments !== false : false;
     this.recovery = options.cncbRecovery ? validateRecovery(u.href, options.cncbRecovery) : null;
     if (this.recovery) {
       if (!path.isAbsolute(options.journalDirectory || '')) throw new TransferError('RECOVERY_STATE_DIRECTORY', '恢复日志需要本机 profile 目录');
       this.options.connections = this.recovery.connections; this.options.blockSize = PIECE_SIZE; this.options.expectedSize = this.recovery.manifest.size;
     }
     this.attempts = new Map(); this.retryAt = new Map(); this.cooldownUntil = 0;
-    integer(this.options.connections, 1, 16, '连接数'); integer(this.options.blockSize, 65536, 16 * 1024 * 1024, '分块大小');
+    const maxConnections = this.rangeTransport === 'curl-range' ? 24 : 16;
+    integer(this.options.connections, 1, maxConnections, '连接数'); integer(this.options.blockSize, 65536, 16 * 1024 * 1024, '分块大小');
     for (const key of ['timeoutMs', 'retryBudgetMs', 'retryBaseMs', 'retryMaxMs', 'progressIntervalMs']) integer(this.options[key], 1, 86400000, key);
     integer(this.options.lockStaleMs, 2000, 60000, '锁超时');
     this.url = u.href; this.destination = path.resolve(options.filename);
     this.sourceKey = digest(this.url); this.completed = new Map(); this.anchors = new Map(); this.active = new Map(); this.controllers = new Set();
-    this.stop = new AbortController(); this.running = false; this.limit = this.recovery ? this.options.connections : Math.min(4, this.options.connections);
+    this.stop = new AbortController(); this.running = false;
+    this.adaptiveCeiling = this.options.connections;
+    this.stableCeilingBlocks = 0;
+    this.limit = this.recovery
+      ? this.options.connections
+      : this.adaptiveSegments
+        ? Math.min(6, this.options.connections)
+        : Math.min(this.rangeTransport === 'curl-range' ? this.options.connections : 4, this.options.connections);
     this.confirmedBytes = 0; this.networkBytes = 0; this.lastNetworkBytes = 0; this.lastTick = Date.now(); this.goodBlocks = 0;
     this.lastBackoffAt = 0; this.activeResponses = 0;
     this.httpAgent = new http.Agent({ keepAlive: true, maxSockets: this.options.connections });
@@ -81,8 +90,13 @@ class NativeTransfer {
         // outage. Explicit throttling is stronger evidence than a single reset.
         const now = Date.now();
         if (!this.lastBackoffAt || now - this.lastBackoffAt >= 3000) {
-          this.limit = Math.max(1, error.code === 'HTTP_429' || error.code === 'HTTP_503'
-            ? Math.floor(this.limit / 2) : this.limit - 1);
+          const prevLimit = this.limit;
+          const overload = ['HTTP_429', 'HTTP_502', 'HTTP_503', 'HTTP_504'].includes(error.code);
+          this.limit = Math.max(1, overload ? Math.floor(prevLimit / 2) : prevLimit - 1);
+          if (overload && this.adaptiveSegments) {
+            this.adaptiveCeiling = Math.max(2, Math.min(this.adaptiveCeiling, Math.max(this.limit, Math.floor(prevLimit * 0.75))));
+            this.stableCeilingBlocks = 0;
+          }
           this.lastBackoffAt = now;
           this.goodBlocks = 0;
         }
@@ -229,7 +243,20 @@ class NativeTransfer {
         this.check(); await writeAll(this.data, bytes, start); await this.data.sync();
         await this.journal.append({ type: 'piece', index, hash, ...anchors });
         this.completed.set(index, hash); this.confirmedBytes += bytes.length;
-        if (!this.recovery && ++this.goodBlocks >= 2 && this.limit < this.options.connections) { this.limit = Math.min(this.options.connections, this.limit + 4); this.goodBlocks = 0; }
+        if (!this.recovery) {
+          const targetCap = this.adaptiveSegments ? this.adaptiveCeiling : this.options.connections;
+          if (++this.goodBlocks >= 2 && this.limit < targetCap) {
+            const step = this.adaptiveSegments ? 2 : 4;
+            this.limit = Math.min(targetCap, this.limit + step);
+            this.goodBlocks = 0;
+          } else if (this.adaptiveSegments && this.limit >= this.adaptiveCeiling && this.adaptiveCeiling < this.options.connections) {
+            if (++this.stableCeilingBlocks >= 24) {
+              this.adaptiveCeiling = Math.min(this.options.connections, this.adaptiveCeiling + 1);
+              this.limit = this.adaptiveCeiling;
+              this.stableCeilingBlocks = 0;
+            }
+          }
+        }
         this.event('piece', { index, committedBytes: this.confirmedBytes });
       } finally { this.active.delete(index); }
     };

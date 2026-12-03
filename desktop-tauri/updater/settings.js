@@ -3,13 +3,31 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!versionField || !window.__TAURI_INTERNALS__) return;
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const controls = document.createElement('div');
-  controls.style.cssText = 'display:grid;gap:.5rem;margin-top:.65rem;justify-items:start';
+  controls.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;margin-top:.55rem';
   versionField.parentElement.after(controls);
-  const label = document.createElement('label');
   const advanced = document.createElement('input');
   Object.assign(advanced, {type:'checkbox', id:'advancedUpdateMode', checked:false, disabled:true});
-  label.append(advanced, ' 高级模式（接收预览版更新）');
-  controls.append(label);
+  const advancedSlot = document.getElementById('settingsAdvancedUpdateSlot');
+  if (advancedSlot) {
+    advancedSlot.hidden = false;
+    const title = document.createElement('label');
+    title.style.fontWeight = '600';
+    title.textContent = '高级更新通道';
+    const box = document.createElement('div');
+    box.style.cssText = 'display:flex;flex-direction:column;gap:.35rem;margin-top:.45rem;padding:.75rem;background:var(--bg-input);border-radius:8px;border:1px solid var(--border-color)';
+    const label = document.createElement('label');
+    label.style.cssText = 'display:inline-flex;align-items:center;gap:.5rem;font-size:.9rem;color:var(--text-main);cursor:pointer';
+    label.append(advanced, ' 高级模式（接收预览版更新）');
+    const hint = document.createElement('div');
+    hint.style.cssText = 'font-size:.8rem;color:var(--text-muted);line-height:1.5';
+    hint.textContent = '开启后将检查并接收测试阶段的预览版更新；日常科研使用建议保持关闭，仅接收正式稳定版。';
+    box.append(label, hint);
+    advancedSlot.replaceChildren(title, box);
+  } else {
+    const label = document.createElement('label');
+    label.append(advanced, ' 高级模式（接收预览版更新）');
+    controls.append(label);
+  }
   const button = (parent, id, textContent) => {
     const el = document.createElement('button');
     Object.assign(el, {id, type:'button', className:'btn btn-secondary', textContent});
@@ -17,13 +35,15 @@ document.addEventListener('DOMContentLoaded', () => {
     return el;
   };
   const check = button(controls, 'checkStableUpdate', '检查更新');
+  const install = button(controls, 'installStableUpdate', '下载更新并重启');
   const status = document.createElement('div');
   status.setAttribute('role','status');
+  status.style.cssText = 'flex-basis:100%;font-size:.84rem;color:var(--text-muted)';
   const progress = document.createElement('progress');
   progress.max = 100;
+  progress.style.width = '100%';
   progress.setAttribute('aria-label','更新下载进度');
   controls.append(status, progress);
-  const install = button(controls, 'installStableUpdate', '下载更新并重启');
   const nav = document.querySelector('.nav-item[onclick*="settings-tab"]');
   const notice = button(nav?.parentElement || document.body, 'stableUpdateNotice', '发现新版');
   notice.onclick = () => { switchTab('settings-tab'); controls.scrollIntoView({block:'center'}); install.focus(); };

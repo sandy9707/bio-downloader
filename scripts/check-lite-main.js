@@ -30,7 +30,7 @@ for (const contract of ["ipcMain.on('flush-transfers-history'", 'liteProfile.con
   "role: 'copy'", "role: 'paste'", "send('menu-add-link')", 'startNativeDownload',
   'downloadFiles.claimFile', 'downloadFiles.preserveForRedownload', 'downloadFiles.persistVerification',
   'createBioTransferGuard', 'await checkIntegrity()', 'if (releaseFile) releaseFile()',
-  'activeIntegrityChecks', 'cancel-all-downloads-signal', 'const engineSettings = getSettings()', 'selectEngine(file, engineSettings, savePath)',
+  'activeIntegrityChecks', 'cancel-all-downloads-signal', 'const engineSettings = getSettings()', 'resolveDownloadPlan(file, engineSettings, savePath',
   "require('axios').create({ proxy: false })", "file.networkMode = 'direct'"])
   assert(source.includes(contract), 'Retained architecture contract missing: ' + contract);
 const environmentFunction = source.slice(source.indexOf('function directEnvironment'), source.indexOf("const cheerio"));

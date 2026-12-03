@@ -13,6 +13,7 @@ function createLiteIdentityRuntime(options = {}) {
     // Copy primitives and bind host capabilities once. Later settings/IPC mutations
     // must not retarget credentials or replace the owner policy of this runtime.
     const { identityBaseUrl, entitlementEndpoint, request, authorizeSender, ipc,
+      sessionStore = null,
       queryTimeoutMs = 10000, entitlementTimeoutMs = 10000,
       maxResponseBytes = 65536 } = options;
     if (typeof identityBaseUrl !== 'string' || identityBaseUrl.trim() !== identityBaseUrl ||
@@ -20,6 +21,7 @@ function createLiteIdentityRuntime(options = {}) {
         typeof request !== 'function' || typeof authorizeSender !== 'function' ||
         !ipc || typeof ipc.handle !== 'function' || typeof ipc.removeHandler !== 'function') throw invalid();
     config = Object.freeze({ identityBaseUrl, entitlementEndpoint, request, authorizeSender,
+      sessionStore,
       handle: ipc.handle.bind(ipc), removeHandler: ipc.removeHandler.bind(ipc),
       queryTimeoutMs, entitlementTimeoutMs, maxResponseBytes });
   } catch (_) { throw invalid(); }
@@ -34,7 +36,7 @@ function createLiteIdentityRuntime(options = {}) {
     const pioneer = createLiteEntitlementAdapter({ endpoint: new URL('/api/lite/pioneer',config.entitlementEndpoint).href, request: config.request, pioneer: true, timeoutMs: config.entitlementTimeoutMs, maxResponseBytes:config.maxResponseBytes });
     const redeem = createLiteEntitlementAdapter({ endpoint:new URL('/api/lite/redeem',config.entitlementEndpoint).href,request:config.request,redeem:true,timeoutMs:config.entitlementTimeoutMs,maxResponseBytes:config.maxResponseBytes });
     session = createLiteIdentitySession({ redeemVoucher:redeem.fetchEntitlement, fetchPioneer:pioneer.fetchEntitlement, fetchStore:require('./lite-store').createLiteStore(config.identityBaseUrl, config.request), fetchCloud:require('./lite-cloud').createLiteCloud(config.identityBaseUrl, config.request), login: identity.login,
-      fetchEntitlement: entitlement.fetchEntitlement, queryTimeoutMs: config.queryTimeoutMs });
+      fetchEntitlement: entitlement.fetchEntitlement, sessionStore: config.sessionStore, queryTimeoutMs: config.queryTimeoutMs });
   } catch (_) { throw invalid(); }
 
   let disposed = false, ready = false, generation = 0, unregister;
@@ -64,8 +66,9 @@ function createLiteIdentityRuntime(options = {}) {
     if (disposed) return;
     // Invalidate before abort/remove callbacks: reentrancy and saved closures fail
     // closed, even when a host policy or transport ignores AbortSignal.
+    // Preserve on-disk session across clean app restart/update; explicit logout clears it.
     disposed = true; ready = false; generation++;
-    session.logout();
+    session.logout({ persistClear: false });
     let failed = false;
     try { unregister?.(); } catch (_) { failed = true; }
     // Registrar rollback/disposer may already have removed entries. Never remove

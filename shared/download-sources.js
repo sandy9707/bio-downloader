@@ -4,13 +4,23 @@
   root.BioDownloadSources = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const sources = [
-    { id:'bioproject', label:'BioProject', project:true, example:'PRJNA727404', exampleText:'PRJNA727404（8 个 Run）', placeholder:'例如 HRA006275、SRP318499 或 PRJNA727404' },
+    { id:'bioproject', label:'综合查询', project:true, example:'PRJNA727404', exampleText:'PRJNA727404（8 个 Run）', placeholder:'支持 PRJNA / SRP / SRR / HRA / CRA / GSE / GPL / GSM 编号' },
     { id:'sra_raw', label:'SRA', example:'SRR390728', exampleText:'SRR390728', placeholder:'每行一个，例如 SRR390728 / CRR' },
     { id:'ebi_raw', label:'EBI', example:'ERR164407', exampleText:'ERR164407', placeholder:'每行一个，例如 ERR164407' },
-    { id:'geo_suppl', label:'GEO', example:'GSE13575', exampleText:'GSE13575', placeholder:'每行一个，例如 GSE13575' },
+    { id:'geo_suppl', label:'GEO', example:'GSE13575', exampleText:'GSE13575', placeholder:'每行一个，例如 GSE13575、GPL570 或 GSM461177' },
     { id:'links', label:'直链下载', example:'https://raw.githubusercontent.com/sandy9707/bio-downloader/main/README.md', exampleText:'项目 README.md', placeholder:'每行一个完整 HTTP(S) 下载链接' },
     { id:'other', label:'其他数据源', children:['zenodo','huggingface','ftp','sftp'] }
   ];
+  const unifiedExamples = Object.freeze([
+    { id:'PRJNA727404', tag:'BioProject', desc:'NCBI 项目（8 个 Run）' },
+    { id:'SRP318499', tag:'SRP', desc:'SRA Study 编号' },
+    { id:'SRR390728', tag:'SRR', desc:'单个 SRA Run' },
+    { id:'HRA006275', tag:'HRA', desc:'CNCB GSA-Human 人类组学' },
+    { id:'CRA002390', tag:'CRA', desc:'CNCB GSA 国内项目' },
+    { id:'GSE13575', tag:'GSE', desc:'GEO 系列（Matrix + 补充文件）' },
+    { id:'GPL570', tag:'GPL', desc:'GEO 平台（Annot + Table）' },
+    { id:'GSM461177', tag:'GSM', desc:'GEO 样本（补充文件 + 关联 SRA）' }
+  ]);
   const extras = [
     { id:'zenodo', label:'Zenodo', example:'10.5281/zenodo.22080384', exampleText:'10.5281/zenodo.22080384（约 12 KB）', placeholder:'每行一个 Record ID、DOI 或链接' },
     { id:'huggingface', label:'Hugging Face', example:'lhoestq/demo1', exampleText:'lhoestq/demo1（小型示例）', placeholder:'每行一个，例如 lhoestq/demo1' },
@@ -71,5 +81,5 @@
     if (within('singlecell.broadinstitute.org')) return 'broad';
     return 'unknown';
   }
-  return { sources, extras, all, byId, accessionTypes, aliases, canonicalType, normalizeValue, normalizeList, applyRuns, renderPrimaryButtons, actualProvider, providerLabels };
+  return { sources, extras, all, byId, unifiedExamples, accessionTypes, aliases, canonicalType, normalizeValue, normalizeList, applyRuns, renderPrimaryButtons, actualProvider, providerLabels };
 });

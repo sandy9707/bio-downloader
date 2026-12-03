@@ -13,7 +13,7 @@ function connectionLimit(url, requested, capability) {
       const plan = capability?.downloadPlan;
       if (plan?.engine === 'native' && plan.rangeTransport === 'curl-range' &&
           require('../../shared/download-engine-policy').supportsCurlRange(url)) {
-        return Math.min(count, Math.max(1, Math.min(16, Number(plan.connections) || 4)));
+        return Math.min(count, Math.max(1, Math.min(24, Number(plan.connections) || 24)));
       }
       // A data capability, not an authorization boundary: main must obtain this
       // only after validating its own official manifest and recovery settings.

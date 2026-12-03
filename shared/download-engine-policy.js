@@ -34,9 +34,22 @@
   // Source labels are informational. Only this exact URL capability enables curl Range.
   function supportsCurlRange(value) {
     const u = parse(value);
-    return !!u && typeof value === 'string' && !/[\\%\s]/.test(value) && !/\/(?:\.|\.\.)(?:\/|$)/.test(value) && u.protocol === 'https:' && !u.username && !u.password && !u.port && !u.search && !u.hash &&
-      ['download.cncb.ac.cn', 'download2.cncb.ac.cn'].includes(u.hostname) && ['gsa', 'gsahuman'].includes(classifySource(value)) &&
-      /^\/(?:gsa\d*\/CRA\d+\/CRR\d+|gsa-human\/HRA\d+\/HRR\d+)\/[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/.test(u.pathname);
+    if (!u || typeof value !== 'string' || /[\\%\s]/.test(value) || /\/(?:\.|\.\.)(?:\/|$)/.test(value) || u.protocol !== 'https:' || u.username || u.password || u.port || u.search || u.hash) return false;
+    if (!['download.cncb.ac.cn', 'download2.cncb.ac.cn'].includes(u.hostname)) return false;
+    const src = classifySource(value);
+    if (['gsa', 'gsahuman'].includes(src)) {
+      return /^\/(?:gsa\d*\/CRA\d+\/CRR\d+|gsa-human\/HRA\d+\/HRR\d+)\/[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/.test(u.pathname);
+    }
+    if (src === 'cncbmirror') {
+      return /^\/INSDC\d*\/(?:SRA|ENA|FASTQ|sra|ena|fastq)\/[A-Za-z0-9._/-]{1,254}[A-Za-z0-9._-]$/.test(u.pathname);
+    }
+    return false;
+  }
+  function normalizeCurlRangeSegments(value) {
+    if (value === undefined || value === null || value === '' || value === 'auto') return 'auto';
+    const n = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) : value;
+    if (!Number.isSafeInteger(n) || n < 1 || n > 24) fail('curl 分段并发必须为 auto 或 1–24 的整数');
+    return n;
   }
   // Preserve the pre-schema3 protocol grouping, including its conservative bio guard.
   function protocolGroup(value) {
@@ -82,14 +95,15 @@
       }
       if (!['native', 'aria2', 'axel'].includes(p.engine)) fail(id + ' 不支持该引擎');
       if (own(p, 'rangeTransport') && (p.engine !== 'native' || !['axios', 'curl-range'].includes(p.rangeTransport))) fail(id + ' 无效 Range transport');
-      if (p.rangeTransport === 'curl-range' && !['gsa', 'gsahuman'].includes(id)) fail(id + ' 不支持 curl Range');
+      if (p.rangeTransport === 'curl-range' && !['gsa', 'gsahuman', 'cncbmirror'].includes(id)) fail(id + ' 不支持 curl Range');
       sourceDownloadPolicies[id] = { mode: 'custom', engine: p.engine, ...(own(p, 'rangeTransport') ? { rangeTransport: p.rangeTransport } : {}) };
     }
+    const curlRangeSegments = normalizeCurlRangeSegments(settings.curlRangeSegments);
     // The compatibility projection belongs ONLY to the serialized form. Remove
     // it from normalized memory so a later get -> edit -> save cannot be shadowed
     // by a stale native map. storeEngineSettings writes it back losslessly.
     const { nativeDownloadEngines: compatibility, ...rest } = settings;
-    return { ...rest, downloadEngineSchema: 3, downloadEngines: config, downloadEngineModes, sourceDownloadPolicies };
+    return { ...rest, downloadEngineSchema: 3, downloadEngines: config, downloadEngineModes, sourceDownloadPolicies, curlRangeSegments };
   }
   function storeEngineSettings(settings = {}) {
     // Input is an in-memory settings object: its current protocol map wins over stale compatibility data.
@@ -115,11 +129,15 @@
     if (rangeTransport != null && (!['axios', 'curl-range'].includes(rangeTransport) || engine !== 'native')) fail('无效 Range transport');
     if (rangeTransport === 'curl-range' && !supportsCurlRange(file.url)) fail('URL 不支持 curl Range');
     rangeTransport = engine === 'native' ? rangeTransport || 'axios' : null;
+    const segmentMode = config.curlRangeSegments;
+    const curlConnections = segmentMode === 'auto' ? 24 : segmentMode;
     return { engine, rangeTransport, source, protocol: u.protocol.slice(0,-1), group, selectedBy, reason: selectedBy, explicit,
-      allowAutomaticRoute: !explicit && rangeTransport !== 'curl-range', connections: rangeTransport === 'curl-range' ? 4 : null };
+      allowAutomaticRoute: !explicit && rangeTransport !== 'curl-range',
+      connections: rangeTransport === 'curl-range' ? curlConnections : null,
+      adaptiveSegments: rangeTransport === 'curl-range' ? segmentMode === 'auto' : false };
   }
   const labels = { gsahuman: 'GSA-Human', gsa: 'GSA', cncbmirror: 'CNCB 镜像', ena: 'EBI / ENA', ncbi: 'NCBI SRA', aws: 'AWS / SRA', ddbj: 'DDBJ', geo: 'NCBI / GEO', cngb: 'CNGB', broad: 'Broad', zenodo: 'Zenodo', huggingface: 'Hugging Face', unknown: '其他 HTTP 来源' };
-  const sources = Object.freeze(sourceIds.map(id => Object.freeze({ id, label: labels[id], supportsCurl: ['gsa','gsahuman'].includes(id), defaultSummary: ['gsa','gsahuman'].includes(id) ? 'HTTPS 默认 BioDownloader（内部 curl 分段）；FTP 沿用协议设置' : '沿用现有协议下载引擎' })));
+  const sources = Object.freeze(sourceIds.map(id => Object.freeze({ id, label: labels[id], supportsCurl: ['gsa','gsahuman','cncbmirror'].includes(id), defaultSummary: ['gsa','gsahuman','cncbmirror'].includes(id) ? 'HTTPS 默认 BioDownloader（自研 curl 动态分段，最高 24 分段）；FTP 沿用协议设置' : '沿用现有协议下载引擎' })));
   const validateSourceDownloadPolicies = value => migrateEngineSettings({ sourceDownloadPolicies: value }).sourceDownloadPolicies;
-  return { defaults, sourceIds, sources, classifySource, supportsCurlRange, protocolGroup, migrateEngineSettings, normalizeEngineSettings: migrateEngineSettings, validateSourceDownloadPolicies, storeEngineSettings, resolveDownloadPlan };
+  return { defaults, sourceIds, sources, classifySource, supportsCurlRange, normalizeCurlRangeSegments, protocolGroup, migrateEngineSettings, normalizeEngineSettings: migrateEngineSettings, validateSourceDownloadPolicies, storeEngineSettings, resolveDownloadPlan };
 });

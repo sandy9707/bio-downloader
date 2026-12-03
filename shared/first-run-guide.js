@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const steps = [
-    { title: '查询 BioProject', text: '输入项目编号，点「查询项目」查看 Run 列表。', image: 'project', alt: 'BioProject 页签中，高亮的编号输入框和右侧「查询项目」按钮。' },
+    { title: '综合查询编号', text: '输入 BioProject / SRP / SRR / HRA / CRA / GSE / GPL / GSM 编号，点「查询编号」即可列出可下载文件。', image: 'project', alt: '综合查询页签中，高亮的编号输入框和右侧「查询编号」按钮。' },
     { title: '按来源加入队列', text: '勾选需要的 Run。在来源列点「校验整列」，再点该列的「加入队列」。', image: 'columns', alt: '勾选 Run 后，CNCB、SRA、EBI 三列底部各有自己的校验和入队按钮。' },
     { title: '直接输入 SRA 编号', text: '已有 Run 编号？切到「SRA」粘贴列表，多个编号用换行或空格隔开。', image: 'sra', alt: 'SRA 页签被选中，编号列表中填有示例 SRR390728。' }
   ];

@@ -125,8 +125,15 @@ function installLiteProductionHost({ app, isElectron, getMainWindow, indexPath, 
       return contents.getURL() === documentUrl && event.senderFrame.url === documentUrl;
     } catch (_) { return false; }
   };
+  let sessionStore = null;
+  try {
+    const dir = typeof app?.getPath === 'function' ? app.getPath('userData') : '';
+    if (dir && path.isAbsolute(dir)) {
+      sessionStore = require('./lite-session-store').createLiteSessionStore({ directory: dir });
+    }
+  } catch (_) {}
   return installRuntime({ identityBaseUrl: IDENTITY_BASE_URL,
     entitlementEndpoint: ENTITLEMENT_ENDPOINT,
-    request: createProductionRequest(request), authorizeSender });
+    request: createProductionRequest(request), authorizeSender, ...(sessionStore ? { sessionStore } : {}) });
 }
 module.exports = { installLiteProductionHost, createProductionRequest };

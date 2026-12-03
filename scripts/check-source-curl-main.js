@@ -24,7 +24,7 @@ const submit=(id,extra={})=>main.callIpcHandler('start-download',{files:[{url:`h
 (async()=>{
  const initial=await main.callIpcHandler('get-settings');assert.equal(initial.downloadEngineSchema,3);
  let r=await submit(1);assert.equal(r.completed,1,JSON.stringify(r));
- assert.equal(calls[0].rangeTransport,'curl-range');assert.equal(calls[0].connections,4);assert(path.isAbsolute(calls[0].curlBinary));
+ assert.equal(calls[0].rangeTransport,'curl-range');assert.equal(calls[0].connections,24);assert.equal(calls[0].adaptiveSegments,true);assert(path.isAbsolute(calls[0].curlBinary));
  assert.equal(r.outcomes[0].verification.status,'verified');assert.equal(r.outcomes[0].verification.gzipVerified,true);assert.equal(qtransCalls,0);
  for(const code of ['VALIDATOR_REQUIRED','RANGE_INVALID','UNSUPPORTED_URL','CURL_BINARY_REQUIRED']){
   failure=code;const id=calls.length+10;r=await submit(id);assert.equal(r.completed,0);assert.equal(calls.at(-1).rangeTransport,'curl-range');assert(!events.some(e=>e.index===id&&e.engine==='aria2'));

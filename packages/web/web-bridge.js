@@ -27,6 +27,8 @@
   const listeners = {
     downloadStatus: [],
     md5Progress: [],
+    gzipCopyProgress: [],
+    fileRepairProgress: [],
     downloadProgress: [],
     curlProgress: [],
     speedtestProgress: [],
@@ -53,6 +55,12 @@
     });
     sse.addEventListener('md5-verification-progress', (e) => {
       try { listeners.md5Progress.forEach(fn => fn(JSON.parse(e.data))); } catch (_) {}
+    });
+    sse.addEventListener('gzip-copy-progress', (e) => {
+      try { listeners.gzipCopyProgress.forEach(fn => fn(JSON.parse(e.data))); } catch (_) {}
+    });
+    sse.addEventListener('file-repair-progress', (e) => {
+      try { listeners.fileRepairProgress.forEach(fn => fn(JSON.parse(e.data))); } catch (_) {}
     });
     sse.addEventListener('download-status', (e) => {
       try {
@@ -96,6 +104,8 @@
     queryBioSample: (biosample) => ({ channel: 'query-biosample', payload: { biosample } }),
     verifyTransferMd5: (payload) => ({ channel: 'verify-transfer-md5', payload }),
     cancelTransferMd5: (payload) => ({ channel: 'cancel-transfer-md5', payload }),
+    repairTransferGzip: (id) => ({ channel: 'repair-transfer-gzip', payload: id }),
+    repairTransferFile: (payload) => ({ channel: 'repair-transfer-file', payload }),
     startDownload: (files, targetDir, token, maxConcurrent) => ({ channel: 'start-download', payload: { files, targetDir, token, maxConcurrent } }),
     cancelDownload: (idx) => ({ channel: 'cancel-download', payload: idx }),
     pauseDownload: (idx) => ({ channel: 'pause-download', payload: idx }),
@@ -189,6 +199,8 @@
       if (prop === 'isElectron') return false;
       // 监听器
       if (prop === 'onMd5VerificationProgress') return (cb) => listeners.md5Progress.push(cb);
+      if (prop === 'onGzipCopyProgress') return (cb) => listeners.gzipCopyProgress.push(cb);
+      if (prop === 'onFileRepairProgress') return (cb) => { listeners.fileRepairProgress = [cb]; };
       if (prop === 'onDownloadStatus') return (cb) => listeners.downloadStatus.push(cb);
       if (prop === 'onDownloadProgress') return (cb) => listeners.downloadProgress.push(cb);
       if (prop === 'onCurlProgress') return (cb) => listeners.curlProgress.push(cb);

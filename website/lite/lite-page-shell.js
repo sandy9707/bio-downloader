@@ -1,13 +1,14 @@
 /* Shared presentation only: no authentication, payment, download or consent state writes. */
 (() => {
   'use strict';
+  document.documentElement.dataset.product = 'lite';
   const header = document.querySelector('[data-site-header]');
   const page = document.body.dataset.sitePage;
   const links = [['home', '/', '首页'], ['download', '/downloads/lite/download.html', '下载与教程'], ['updates', '/downloads/lite/updates.html', '更新日志'], ['cases', '/downloads/lite/cases/', '下载案例'], ['user', '/downloads/lite/user.html', '用户中心']];
   if (header) {
     header.innerHTML = `<a class="bd-skip" href="#site-main">跳到主要内容</a>
       <header class="bd-header"><div class="bd-header__inner">
-        <a class="bd-brand" href="/" aria-label="BioDownloader 首页"><img src="/downloads/lite/brand/mark-32.webp" srcset="/downloads/lite/brand/mark-64.webp 2x, /downloads/lite/brand/mark-96.webp 3x" alt="" width="32" height="32"><span>BioDownloader Lite</span></a>
+        <a class="bd-brand" href="/" aria-label="BioDownloader Lite 首页"><img src="/downloads/lite/brand/mark-32.webp" srcset="/downloads/lite/brand/mark-64.webp 2x, /downloads/lite/brand/mark-96.webp 3x" alt="" width="30" height="30"><span>BioDownloader</span><span class="bd-brand-badge">LITE</span></a>
         <button class="bd-menu-toggle" type="button" aria-controls="bd-site-nav" aria-expanded="false">菜单</button>
         <nav class="bd-nav" id="bd-site-nav" aria-label="官网导航">${links.map(([key, href, label]) => `<a href="${href}"${page === key ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
       </div></header>`;

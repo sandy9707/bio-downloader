@@ -164,14 +164,57 @@ window.addEventListener('DOMContentLoaded', async () => {
     console.error('获取版本号失败:', e);
   }
 
-  // 0. 加载主题偏好
+  // 0. 加载主题偏好（默认跟随系统 prefers-color-scheme，用户手动切换后持久化）
+  const applyThemeVisual = (isDark) => {
+    document.body.classList.toggle('dark-mode', isDark);
+    const icon = document.getElementById('themeIcon');
+    const label = document.getElementById('themeLabel');
+    if (icon) {
+      icon.innerHTML = isDark
+        ? '<svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>'
+        : '<svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>';
+    }
+    if (label) label.textContent = isDark ? '浅色外观' : '深色外观';
+  };
+  window.__applyLiteThemeVisual = applyThemeVisual;
   const savedTheme = localStorage.getItem('theme');
+  const darkMql = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
   if (savedTheme === 'dark') {
-    document.body.classList.add('dark-mode');
-    document.getElementById('themeIcon').innerText = '☀️';
-    document.getElementById('themeLabel').innerText = '亮色模式';
+    applyThemeVisual(true);
+  } else if (savedTheme === 'light') {
+    applyThemeVisual(false);
+  } else {
+    applyThemeVisual(Boolean(darkMql && darkMql.matches));
+  }
+  if (darkMql && typeof darkMql.addEventListener === 'function') {
+    darkMql.addEventListener('change', (ev) => {
+      if (!localStorage.getItem('theme')) applyThemeVisual(ev.matches);
+    });
   }
 
+  // 桌面快捷键 (Apple HIG Keyboards: Cmd/Ctrl+K 搜索编号, Cmd/Ctrl+, 打开设置, Cmd/Ctrl+1..7 切换视图)
+  document.addEventListener('keydown', (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+    const key = (e.key || '').toLowerCase();
+    if (key === 'k') {
+      e.preventDefault();
+      switchTab('download-hub');
+      const inp = document.getElementById('bioProjectInput');
+      if (inp) { inp.focus(); inp.select(); }
+    } else if (key === ',') {
+      e.preventDefault();
+      switchTab('settings-tab');
+    } else if (key >= '1' && key <= '7') {
+      const order = ['download-hub', 'transfers-tab', 'cloud-tab', 'store-tab', 'profile-tab', 'plugins-tab', 'settings-tab'];
+      const target = order[Number(key) - 1];
+      if (target && document.getElementById(target)) {
+        e.preventDefault();
+        switchTab(target);
+      }
+    }
+  });
+
+  if (typeof initUnifiedExampleMenu === 'function') initUnifiedExampleMenu();
   // 1. 获取本地设置（无自定义路径时用平台默认：Windows 桌面 / Mac Downloads）
   if (settings.defaultDir) {
     defaultDir = settings.defaultDir;
@@ -189,21 +232,20 @@ window.addEventListener('DOMContentLoaded', async () => {
 });
 
 // ==========================================
-// 【主题切换】
+// 【主题切换与侧栏折叠】
 // ==========================================
 function toggleDarkMode() {
-  const isDark = document.body.classList.toggle('dark-mode');
-  const icon = document.getElementById('themeIcon');
-  const label = document.getElementById('themeLabel');
-  if (isDark) {
-    icon.innerText = '☀️';
-    label.innerText = '亮色模式';
-    localStorage.setItem('theme', 'dark');
+  const nextDark = !document.body.classList.contains('dark-mode');
+  if (typeof window.__applyLiteThemeVisual === 'function') {
+    window.__applyLiteThemeVisual(nextDark);
   } else {
-    icon.innerText = '🌙';
-    label.innerText = '夜间模式';
-    localStorage.setItem('theme', 'light');
+    document.body.classList.toggle('dark-mode', nextDark);
   }
+  localStorage.setItem('theme', nextDark ? 'dark' : 'light');
+}
+
+function toggleSidebar() {
+  document.body.classList.toggle('sidebar-collapsed');
 }
 
 
@@ -785,6 +827,142 @@ function adoptHraFiles(protocol, generation = bioProjectGeneration) {
   if (files.length) setProjectQueue(files);
 }
 
+function initUnifiedExampleMenu() {
+  const menu = document.getElementById('bioProjectExampleMenu');
+  if (!menu || !window.BioDownloadSources?.unifiedExamples) return;
+  const head = menu.querySelector('.example-picker-head');
+  menu.replaceChildren();
+  if (head) menu.appendChild(head);
+  for (const item of window.BioDownloadSources.unifiedExamples) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'example-picker-item';
+    btn.setAttribute('role', 'menuitem');
+    btn.innerHTML = `<span class="example-picker-left"><span class="example-picker-tag">${escapeHtml(item.tag)}</span><span class="example-picker-code">${escapeHtml(item.id)}</span></span><span class="example-picker-desc">${escapeHtml(item.desc)}</span>`;
+    btn.onclick = () => fillUnifiedExample(item.id);
+    menu.appendChild(btn);
+  }
+}
+function fillUnifiedExample(accession) {
+  const input = document.getElementById('bioProjectInput');
+  if (!input) return;
+  input.value = BioDownloadSources.normalizeValue('bioproject', accession || 'PRJNA727404');
+  input.focus();
+  const wrap = document.getElementById('bioProjectExampleWrap');
+  wrap?.classList.remove('open');
+}
+
+function renderGeoUnifiedResults(response, resultEl, choicesEl, generation) {
+  const host = document.getElementById('bioProjectSources');
+  if (!host) return;
+  const files = Array.isArray(response.files) ? response.files : [];
+  const linkedRuns = Array.isArray(response.linkedRuns) ? response.linkedRuns : [];
+  const summaryParts = [];
+  if (files.length) summaryParts.push(`${files.length} 个 GEO 文件`);
+  if (linkedRuns.length) summaryParts.push(`${linkedRuns.length} 个关联 SRA Run`);
+  resultEl.textContent = `${response.accession}${response.title ? ' · ' + response.title : ''} — 共找到 ${summaryParts.join('、')}。`;
+
+  if (linkedRuns.length && choicesEl) {
+    const runBtn = document.createElement('button');
+    runBtn.type = 'button';
+    runBtn.className = 'btn btn-secondary btn-sm';
+    runBtn.textContent = `查看关联 SRA Run (${linkedRuns.length} 个：${linkedRuns.slice(0, 3).join(', ')}${linkedRuns.length > 3 ? '…' : ''})`;
+    runBtn.onclick = () => {
+      if (generation !== bioProjectGeneration) return;
+      const runsInput = document.getElementById('bioProjectRunsInput');
+      window.bioProjectRuns = BioDownloadSources.applyRuns(runsInput, linkedRuns);
+      selectedProjectKeys = new Set(window.bioProjectRuns);
+      bioProjectSourceRows = bioProjectSources.map(source => ({ ...source, results: new Map() }));
+      resultEl.textContent = `${response.accession} 关联 ${linkedRuns.length} 个 SRA Run，可按列核验 CNCB / AWS / ENA 来源。`;
+      renderBioProjectSources();
+    };
+    choicesEl.appendChild(runBtn);
+  }
+
+  host.replaceChildren();
+  if (!files.length) return;
+  const selectedIdx = new Set(files.map((_, idx) => idx));
+  const table = document.createElement('table');
+  table.className = 'project-table';
+  const thead = document.createElement('thead');
+  const hrow = document.createElement('tr');
+  const allCb = document.createElement('input');
+  allCb.type = 'checkbox';
+  allCb.checked = true;
+  allCb.setAttribute('aria-label', '全选 GEO 文件');
+  const thCb = document.createElement('th');
+  thCb.style.width = '36px';
+  thCb.appendChild(allCb);
+  hrow.appendChild(thCb);
+  for (const title of ['文件名', '类型', '体积']) {
+    const th = document.createElement('th');
+    th.textContent = title;
+    hrow.appendChild(th);
+  }
+  thead.appendChild(hrow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  const rowCbs = [];
+  files.forEach((file, idx) => {
+    const tr = document.createElement('tr');
+    const tdCb = document.createElement('td');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.onchange = () => {
+      if (cb.checked) selectedIdx.add(idx); else selectedIdx.delete(idx);
+      allCb.checked = selectedIdx.size === files.length;
+      updateAdoptBtn();
+    };
+    rowCbs.push(cb);
+    tdCb.appendChild(cb);
+    tr.appendChild(tdCb);
+
+    const tdName = document.createElement('td');
+    tdName.style.fontFamily = 'var(--font-mono)';
+    tdName.textContent = file.name;
+    tr.appendChild(tdName);
+
+    const tdCat = document.createElement('td');
+    const badge = document.createElement('span');
+    badge.className = 'geo-cat-badge';
+    badge.textContent = file.category || 'GEO 文件';
+    tdCat.appendChild(badge);
+    tr.appendChild(tdCat);
+
+    const tdSize = document.createElement('td');
+    tdSize.textContent = file.size > 0 ? formatBytes(file.size) : '动态生成 / 未知';
+    tr.appendChild(tdSize);
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+
+  const actionRow = document.createElement('div');
+  actionRow.style.cssText = 'display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;margin-top:0.7rem;';
+  const adoptBtn = document.createElement('button');
+  adoptBtn.type = 'button';
+  adoptBtn.className = 'btn btn-primary btn-sm';
+  const updateAdoptBtn = () => {
+    adoptBtn.textContent = `加入待下载队列 (${selectedIdx.size}/${files.length})`;
+    adoptBtn.disabled = selectedIdx.size === 0;
+  };
+  allCb.onchange = () => {
+    selectedIdx.clear();
+    rowCbs.forEach((cb, i) => { cb.checked = allCb.checked; if (allCb.checked) selectedIdx.add(i); });
+    updateAdoptBtn();
+  };
+  adoptBtn.onclick = () => {
+    const chosen = files.filter((_, idx) => selectedIdx.has(idx));
+    if (chosen.length) setProjectQueue(chosen);
+  };
+  updateAdoptBtn();
+  actionRow.appendChild(adoptBtn);
+
+  host.appendChild(table);
+  host.appendChild(actionRow);
+}
+
 function fastestProjectSource() {
   const first = window.bioProjectRuns?.[0];
   return bioProjectSourceRows.filter(s => {
@@ -807,10 +985,19 @@ async function queryBioProject(selectedProject) {
   renderBioProjectSources();
   if (runsInput) { runsInput.value = ''; runsInput.style.display = 'none'; }
   const isHra = /^HRA\d+$/.test(project);
-  result.textContent = isHra ? `正在查询 ${project} 的公开状态与文件链接…` : `正在解析 ${project} 的全部 Run 编号…`;
+  const isGeo = /^(?:GSE|GPL|GSM)\d+$/.test(project);
+  result.textContent = isHra
+    ? `正在查询 ${project} 的公开状态与文件链接…`
+    : isGeo
+      ? `正在查询 GEO ${project} 的可下载文件与关联信息…`
+      : `正在解析 ${project} 的全部 Run 编号…`;
   try {
     const response = await window.api.queryBioProject(project, checkId);
     if (generation !== bioProjectGeneration) return;
+    if (response.kind === 'geo') {
+      renderGeoUnifiedResults(response, result, choices, generation);
+      return;
+    }
     if (response.kind === 'hra') {
       showHraProject(response, result, choices, generation);
       renderBioProjectSources();
@@ -1125,7 +1312,7 @@ function renderQueue() {
   listEl.innerHTML = '';
 
   if (currentQueue.length === 0) {
-    listEl.innerHTML = `<div class="empty-state" id="emptyQueueState"><div class="empty-icon">📁</div><p>${escapeHtml(getQueueEmptyHint())}</p></div>`;
+    listEl.innerHTML = `<div class="empty-state" id="emptyQueueState"><div class="empty-icon"><svg class="ui-icon ui-icon-lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div><p>${escapeHtml(getQueueEmptyHint())}</p></div>`;
     return;
   }
 
@@ -1992,24 +2179,141 @@ async function queueMismatches(items) {
   } finally { mismatchQueueBusy = false; }
 }
 
-// Manual MD5 checks operate on a stable snapshot even if download history changes.
+// Manual MD5 checks & unified in-place file repair (SRA / FASTQ.GZ / BAM / BGZF).
 const gzipRepairMessages = new Map();
 let activeGzipId = null;
-async function repairCompletedGzip(index) {
-  const id = completedDownloads[index]?.originalIndex;
-  if (!Number.isSafeInteger(id) || activeGzipId !== null) return;
-  activeGzipId = id;
-  gzipRepairMessages.set(id, '正在校验压缩文件…'); renderCompletedList();
+let batchRepairRunning = false;
+
+async function startInPlaceNativeRedownload(item) {
+  const savePath = item.savePath;
+  const url = item.url || item.fileObj?.url;
+  const sep = savePath ? Math.max(savePath.lastIndexOf('/'), savePath.lastIndexOf('\\')) : -1;
+  if (sep < 0 || !url) {
+    showToast('缺少原链接或保存路径，无法发起原地重下', 'error');
+    return false;
+  }
+  const dir = savePath.slice(0, sep + 1);
+  const supportsCurl = Boolean(window.BioDownloadEnginePolicy?.supportsCurlRange?.(url));
+  const file = {
+    ...item.fileObj,
+    networkMode: 'direct',
+    name: savePath.slice(sep + 1),
+    url,
+    size: item.size,
+    md5: item.verification?.expectedMd5 || item.md5 || item.fileObj?.md5,
+    engine: 'native',
+    rangeTransport: supportsCurl ? 'curl-range' : 'axios',
+    folder: '',
+    targetDir: dir,
+    savePath,
+    originalIndex: allocateTransferId(),
+    repairOverwriteInPlace: true,
+    status: 'waiting',
+    speed: '自研下载器原地修复重下中…'
+  };
+  activeDownloads.push(file);
+  renderDownloadingList();
+  updateTransferCounts();
+  syncTransfersToStorage();
+  switchTransferSubTab('downloading');
+  showToast(`已启动自研下载器原地覆盖重下：${item.name}`, 'info');
   try {
-    const result = await window.api.repairTransferGzip(id);
-    const checks = ['完整 gzip', ...result.checks.map(s => s.toUpperCase())].join('、');
-    gzipRepairMessages.set(id, result.status === 'healthy' ? `${checks} 校验通过` : `${checks} 通过，补取 ${formatBytes(result.fetchedBytes)}。修复副本：${result.output}`);
-  } catch (error) { gzipRepairMessages.set(id, String(error?.message || error)); }
-  finally {activeGzipId = null; renderCompletedList();}
+    await window.api.startDownload([file], dir, '', maxConcurrentDownloadsSetting);
+    return true;
+  } catch (error) {
+    if (activeDownloads.includes(file)) { file.status = 'paused'; file.speed = ''; }
+    renderDownloadingList(); updateTransferCounts(); syncTransfersToStorage();
+    showToast('原地重下启动失败：' + error.message, 'error');
+    return false;
+  }
 }
+
+async function repairCompletedFile(index, { silent = false } = {}) {
+  const item = completedDownloads[index];
+  const id = item?.originalIndex;
+  if (!item || !Number.isSafeInteger(id) || activeGzipId !== null) return null;
+  activeGzipId = id;
+  gzipRepairMessages.set(id, '正在用自研引擎校验文件完整性…');
+  renderCompletedList();
+  try {
+    const result = window.api.repairTransferFile
+      ? await window.api.repairTransferFile({
+          id,
+          savePath: item.savePath,
+          url: item.url || item.fileObj?.url,
+          size: item.size,
+          md5: item.md5 || item.fileObj?.md5,
+          etag: item.etag || item.fileObj?.etag,
+          verification: item.verification || {},
+          fileObj: item.fileObj || {}
+        })
+      : await window.api.repairTransferGzip(id);
+    const checks = Array.isArray(result.checks) && result.checks.length ? result.checks.join('、') : '完整性';
+    if (result.status === 'healthy') {
+      gzipRepairMessages.set(id, `${checks} 校验通过（无需修复）`);
+      if (!silent) showToast(`${item.name} 校验完好，无需修复`, 'info');
+    } else if (result.status === 'repaired') {
+      gzipRepairMessages.set(id, `已原地修复 ${result.patches || 1} 处坏块（补取 ${formatBytes(result.fetchedBytes || 0)}），${checks} 复检通过`);
+      if (!silent) showToast(`${item.name} 已原地修复完成（无多余副本）`, 'success');
+    } else if (result.status === 'needs-redownload') {
+      gzipRepairMessages.set(id, `${result.reason || '需整文件重下'}，正在原地覆盖重下…`);
+      renderCompletedList();
+      await startInPlaceNativeRedownload(item);
+    }
+    return result;
+  } catch (error) {
+    gzipRepairMessages.set(id, '校验修复失败：' + String(error?.message || error));
+    if (!silent) showToast(`校验修复失败：${error?.message || error}`, 'error');
+    return null;
+  } finally {
+    activeGzipId = null;
+    renderCompletedList();
+  }
+}
+
+async function verifyRepairAllCompleted() {
+  if (batchRepairRunning || activeGzipId !== null) return showToast('已有校验修复任务进行中', 'info');
+  const selected = typeof selectedTransferKeys !== 'undefined' && selectedTransferKeys.completed?.size > 0
+    ? completedDownloads.map((item, idx) => ({ item, idx })).filter(({ item }) => selectedTransferKeys.completed.has(item) && item.savePath)
+    : completedDownloads.map((item, idx) => ({ item, idx })).filter(({ item }) => item.savePath);
+  if (!selected.length) return showToast('没有可校验修复的已完成文件', 'info');
+  batchRepairRunning = true;
+  updateMd5Toolbar();
+  let healthy = 0, repaired = 0, redownloaded = 0, failed = 0;
+  try {
+    for (const { idx } of selected) {
+      const res = await repairCompletedFile(idx, { silent: true });
+      if (!res) failed++;
+      else if (res.status === 'healthy') healthy++;
+      else if (res.status === 'repaired') repaired++;
+      else if (res.status === 'needs-redownload') redownloaded++;
+    }
+    showToast(`批量校验修复完成：完好 ${healthy} · 原地修复 ${repaired} · 整文件重下 ${redownloaded}${failed ? ` · 失败 ${failed}` : ''}`, failed ? 'warning' : 'info');
+  } finally {
+    batchRepairRunning = false;
+    updateMd5Toolbar();
+  }
+}
+
+async function repairCompletedGzip(index) {
+  return repairCompletedFile(index);
+}
+
+window.api.onFileRepairProgress?.(data => {
+  if (data.id !== activeGzipId) return;
+  const msg = data.phase === 'probe'
+    ? '正在核对源站文件大小与版本…'
+    : data.phase === 'backup'
+      ? '正在建立临时安全回滚点…'
+      : data.phase === 'patch'
+        ? `正在用自研下载器原地补取坏块（已补取 ${formatBytes(data.fetchedBytes || 0)}）…`
+        : `正在扫描文件坏块：${formatBytes(data.bytes || 0)} / ${formatBytes(data.total || 0)}`;
+  gzipRepairMessages.set(data.id, msg);
+  renderCompletedList();
+});
 window.api.onGzipCopyProgress?.(data => {
   if (data.id !== activeGzipId) return;
-  gzipRepairMessages.set(data.id, data.phase === 'range' ? `正在比对源站分段，已补取 ${formatBytes(data.fetchedBytes)}` : data.phase === 'copy' ? '正在建立独立副本…' : `正在校验 gzip：${formatBytes(data.bytes)} / ${formatBytes(data.total)}`);
+  gzipRepairMessages.set(data.id, data.phase === 'range' ? `正在比对源站分段，已补取 ${formatBytes(data.fetchedBytes)}` : data.phase === 'copy' ? '正在建立临时回滚点…' : `正在校验 gzip：${formatBytes(data.bytes)} / ${formatBytes(data.total)}`);
   renderCompletedList();
 });
 var manualMd5Run = null;
@@ -2027,8 +2331,10 @@ async function stopCompletedMd5() {
 }
 function updateMd5Toolbar() {
   const start = document.getElementById('btnVerifyCompleted');
+  const repairAll = document.getElementById('btnVerifyRepairCompleted');
   const stop = document.getElementById('btnStopMd5');
   const retry = document.getElementById('btnRedownloadMismatched');
+  if (repairAll) { repairAll.style.display = currentTransferSubTab === 'completed' ? '' : 'none'; repairAll.disabled = Boolean(manualMd5Run || batchRepairRunning || activeGzipId !== null); }
   if (retry) { retry.style.display = currentTransferSubTab === 'completed' ? '' : 'none'; retry.disabled = Boolean(manualMd5Run); }
   if (start) { start.style.display = currentTransferSubTab === 'completed' ? '' : 'none'; start.disabled = Boolean(manualMd5Run); }
   if (stop) stop.style.display = manualMd5Run ? '' : 'none';
@@ -2133,11 +2439,11 @@ function renderCompletedList() {
       </div>
       <div class="tl-actions">
         ${item.verification?.status === 'mismatch' ? `<button class="tl-btn primary" style="width:auto;padding:0 8px;" onclick="redownloadMismatch(${index})" ${item.md5Progress ? 'disabled' : ''}>重新下载</button>` : ''}
-        ${window.api.repairTransferGzip && /\.(?:fq|fastq)\.gz$/i.test(item.savePath || '') ? `<button class="tl-btn primary" style="width:auto;padding:0 8px;" title="校验全部 gzip 成员，补取坏块到独立副本，保留原件" onclick="repairCompletedGzip(${index})" ${activeGzipId !== null ? 'disabled' : ''}>一键校验修复</button>` : ''}
-        ${gzipRepairMessages.has(item.originalIndex) ? `<span role="status">${escapeHtml(gzipRepairMessages.get(item.originalIndex))}</span>` : ''}
+        ${(window.api.repairTransferFile || window.api.repairTransferGzip) && item.savePath ? `<button class="tl-btn primary" style="width:auto;padding:0 8px;" title="用自研下载器检测 SRA / FASTQ.GZ / BAM 坏块并原地无副本修复" onclick="repairCompletedFile(${index})" ${activeGzipId !== null ? 'disabled' : ''}>校验修复</button>` : ''}
+        ${gzipRepairMessages.has(item.originalIndex) ? `<span role="status" style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(gzipRepairMessages.get(item.originalIndex))}</span>` : ''}
         <button class="tl-btn primary" style="width:auto;padding:0 8px;" title="读取已有文件并立即校验 MD5，不重复下载" onclick="verifyCompletedMd5(${index})" ${item.md5Progress ? 'disabled' : ''}>校验 MD5</button>
-        <button class="tl-btn primary" title="在文件夹中定位" onclick="openCompletedRecord(${index})">📂</button>
-        <button class="tl-btn danger" title="删除记录" onclick="deleteCompletedRecord(${index})">🗑</button>
+        <button class="tl-btn primary" title="在文件夹中定位" aria-label="在文件夹中定位" onclick="openCompletedRecord(${index})"><svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></button>
+        <button class="tl-btn danger" title="删除记录" aria-label="删除记录" onclick="deleteCompletedRecord(${index})"><svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
       </div>
     `;
     container.appendChild(itemEl);
@@ -2190,8 +2496,8 @@ function renderFailedList() {
         </div>
       </div>
       <div class="tl-actions">
-        <button class="tl-btn primary" title="一键重试(断点续传)" onclick="retryFailedDownload(${index})">🔄</button>
-        <button class="tl-btn danger" title="删除记录" onclick="deleteFailedRecord(${index})">🗑</button>
+        <button class="tl-btn primary" title="一键重试(断点续传)" aria-label="一键重试" onclick="retryFailedDownload(${index})"><svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+        <button class="tl-btn danger" title="删除记录" aria-label="删除记录" onclick="deleteFailedRecord(${index})"><svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
       </div>
     `;
     container.appendChild(itemEl);
@@ -3421,6 +3727,11 @@ function loadDownloadEngineSettings(settings) {
     const select = document.getElementById('engine-' + group);
     if (select) select.value = value;
   }
+  const segVal = String(config.curlRangeSegments ?? 'auto');
+  for (const id of ['curlRangeSegments', 'settingsCurlRangeSegments']) {
+    const sel = document.getElementById(id);
+    if (sel) sel.value = segVal;
+  }
   const container = document.getElementById('sourceDownloadPolicies');
   if (!container) return;
   container.replaceChildren();
@@ -3430,12 +3741,12 @@ function loadDownloadEngineSettings(settings) {
     const label = document.createElement('label'); label.htmlFor = 'source-engine-' + source.id;
     const title = document.createElement('strong'); title.textContent = source.label; label.appendChild(title);
     const hint = document.createElement('p'); hint.id = 'source-engine-hint-' + source.id;
-    hint.textContent = source.defaultSummary + (source.supportsCurl ? '；curl 分段默认 4 连接。' : '。');
+    hint.textContent = source.defaultSummary + (source.supportsCurl ? '；默认 Auto（动态最高 24 分段，遇 502/429 自动降并发）。' : '。');
     description.appendChild(label); description.appendChild(hint); row.appendChild(description);
     const select = document.createElement('select'); select.id = 'source-engine-' + source.id;
     select.setAttribute('aria-describedby', hint.id);
     const options = [['default', '来源默认'], ['inherit', '跟随上方类型'], ['native', 'BioDownloader（常规）']];
-    if (source.supportsCurl) options.push(['curl-range', 'BioDownloader（curl 分段）']);
+    if (source.supportsCurl) options.push(['curl-range', 'BioDownloader（自研 curl 分段）']);
     options.push(['aria2', 'aria2c'], ['axel', 'Axel']);
     for (const [value, text] of options) { const option = document.createElement('option'); option.value = value; option.textContent = text; select.appendChild(option); }
     const selected = config.sourceDownloadPolicies[source.id];
@@ -3443,6 +3754,20 @@ function loadDownloadEngineSettings(settings) {
     select.onchange = () => saveSourceDownloadPolicy(source.id);
     row.appendChild(select); container.appendChild(row);
   }
+}
+function saveCurlRangeSegments(rawValue) {
+  const value = rawValue ?? document.getElementById('curlRangeSegments')?.value ?? 'auto';
+  const normalized = value === 'auto' ? 'auto' : Number(value);
+  for (const id of ['curlRangeSegments', 'settingsCurlRangeSegments']) {
+    const sel = document.getElementById(id);
+    if (sel) sel.value = String(normalized);
+  }
+  return queueDownloadSettingsSave(async () => {
+    await window.api.saveSettings({ downloadEngineSchema: 3, curlRangeSegments: normalized });
+    showToast(normalized === 'auto'
+      ? '自研下载器分段并发已设为 Auto（动态最高 24 分段，自动避让 502/429）'
+      : `自研下载器分段并发已设为手动 ${normalized} 分段，仅新任务生效`);
+  });
 }
 function saveDownloadEngines(group) {
   const policy = window.BioDownloadEnginePolicy;

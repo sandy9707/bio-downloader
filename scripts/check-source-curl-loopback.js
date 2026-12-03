@@ -19,7 +19,7 @@ const main=require('../main');
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));base=`http://127.0.0.1:${server.address().port}`;
  const result=await main.callIpcHandler('start-download',{files:[{url:'https://download.cncb.ac.cn/gsa/CRA1/CRR1/file.fastq.gz',name:'renamed.bin',size:data.length,md5,originalIndex:1}],targetDir:path.join(root,'files'),maxConcurrent:1});
- assert.equal(result.completed,1,JSON.stringify(result));assert.equal(options.rangeTransport,'curl-range');assert.equal(options.connections,4);assert(path.isAbsolute(options.curlBinary));
+ assert.equal(result.completed,1,JSON.stringify(result));assert.equal(options.rangeTransport,'curl-range');assert.equal(options.connections,24);assert.equal(options.adaptiveSegments,true);assert(path.isAbsolute(options.curlBinary));
  assert.deepEqual(fs.readFileSync(path.join(root,'files','renamed.bin')),data);
  assert.equal(result.outcomes[0].verification.status,'verified');assert.equal(result.outcomes[0].verification.gzipVerified,true);
  assert(requests>=3);console.log('SOURCE_CURL_LOOPBACK_OK',JSON.stringify({bytes:data.length,requests,engine:result.outcomes[0].engine,rangeTransport:options.rangeTransport,md5,gzip:true}));

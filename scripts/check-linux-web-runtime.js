@@ -66,7 +66,7 @@ const { BiodlServer } = require('../packages/cli/server');
     assert.equal(healthy.status, 200); assert.equal((await healthy.json()).success, true);
     const home = await (await fetch(base)).text();
     assert(home.includes('btnVerifyCompleted') && home.includes('settingsDeepIntegrityToggle') && home.includes('transferBatchError'));
-    assert(!home.includes('id="cloud-tab"') && home.includes('id="profile-tab"') && home.includes('id="store-tab"'));
+    assert(home.includes('id="cloud-tab"') && home.includes('id="profile-tab"') && home.includes('id="store-tab"'));
     const page = await (await fetch(base + '/speedtest.html')).text(); assert(page.includes('web-bridge.js') && page.includes('startNetworkTest'));
     const events = {}; let opened, progress = 0, eventSources = 0;
     const window = { open: url => { opened = url; } };
