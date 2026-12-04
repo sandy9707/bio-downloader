@@ -52,16 +52,40 @@ const SOURCE_EXAMPLES = {
   ftp: 'ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE13nnn/GSE13575/matrix/GSE13575_series_matrix.txt.gz'
 };
 
-const UNIFIED_EXAMPLES = [
-  { id: 'PRJNA727404', tag: 'BioProject', desc: 'NCBI 项目（8 个 Run）' },
-  { id: 'SRP318499', tag: 'SRP', desc: 'SRA Study 编号' },
-  { id: 'SRR390728', tag: 'SRR', desc: '单个 SRA Run' },
-  { id: 'HRA006275', tag: 'HRA', desc: 'CNCB GSA-Human 人类组学' },
-  { id: 'CRA002390', tag: 'CRA', desc: 'CNCB GSA 国内项目' },
-  { id: 'GSE13575', tag: 'GSE', desc: 'GEO 系列（Matrix + 补充文件）' },
-  { id: 'GPL570', tag: 'GPL', desc: 'GEO 平台（Annot + Table）' },
-  { id: 'GSM461177', tag: 'GSM', desc: 'GEO 样本（补充文件 + 关联 SRA）' }
-];
+const SOURCE_EXAMPLE_MENUS = {
+  accession: [
+    { id: 'PRJNA727404', tag: 'BioProject', desc: 'NCBI 项目（8 个 Run）' },
+    { id: 'SRP318499', tag: 'SRP', desc: 'SRA Study 编号' },
+    { id: 'SRR390728', tag: 'SRR', desc: 'NCBI 单个 Run' },
+    { id: 'ERR164407', tag: 'ERR', desc: 'ENA 欧洲库 Run' },
+    { id: 'DRR000001', tag: 'DRR', desc: 'DDBJ 日本库 Run' },
+    { id: 'CRR077958', tag: 'CRR', desc: 'CNCB GSA 国内 Run' },
+    { id: 'HRA006275', tag: 'HRA', desc: 'CNCB GSA-Human 项目（含 HRR）' },
+    { id: 'CRA002390', tag: 'CRA', desc: 'CNCB GSA 国内项目' },
+    { id: 'GSE13575', tag: 'GSE', desc: 'GEO 系列（Matrix + 补充文件）' },
+    { id: 'GSM461177', tag: 'GSM', desc: 'GEO 样本（补充文件 + 关联 SRA）' },
+    { id: 'GPL570', tag: 'GPL', desc: 'GEO 平台（Annot + Table）' }
+  ],
+  raw: [
+    { id: 'SRR390728', tag: 'SRR', desc: '默认 · NCBI SRA Run' },
+    { id: 'ERR164407', tag: 'ERR', desc: 'ENA 欧洲库 Run' },
+    { id: 'DRR000001', tag: 'DRR', desc: 'DDBJ 日本库 Run' },
+    { id: 'CRR077958', tag: 'CRR', desc: 'CNCB GSA 国内 Run' },
+    { id: 'HRA006275', tag: 'HRA', desc: 'CNCB GSA-Human 项目（含 HRR）' }
+  ],
+  ebi: [
+    { id: 'ERR164407', tag: 'ERR', desc: '默认 · ENA 单端 FASTQ' },
+    { id: 'SRR390728', tag: 'SRR', desc: 'NCBI 双端 FASTQ' },
+    { id: 'DRR000001', tag: 'DRR', desc: 'DDBJ 双端 FASTQ' },
+    { id: 'CRR077958', tag: 'CRR', desc: 'CNCB GSA FASTQ' },
+    { id: 'PRJNA727404', tag: 'BioProject', desc: '整项目 FASTQ 列表' }
+  ],
+  geo: [
+    { id: 'GSE13575', tag: 'GSE', desc: '默认 · Series Matrix + 补充文件' },
+    { id: 'GSM461177', tag: 'GSM', desc: 'Sample 样本补充 + 关联 SRA' },
+    { id: 'GPL570', tag: 'GPL', desc: 'Platform 注释 + Table 数据表' }
+  ]
+};
 
 const titles = {
   'download-hub': '下载中心',
@@ -238,11 +262,28 @@ function renderPreferences() {
     $('settings-directory').value = s.draft.defaultDownloadDirectory || '';
     $('settings-directory').placeholder = osDefaultDownloadDirectory ? `默认：${osDefaultDownloadDirectory}` : '未设置时将提示选择目录';
   }
-  if ($('settings-concurrency')) $('settings-concurrency').value = String(s.draft.maxConcurrentFiles ?? 3);
+  const concVal = Number(s.draft.maxConcurrentFiles ?? 5);
+  const concSel = $('settings-concurrency');
+  const concCustom = $('settings-concurrency-custom');
+  if (concSel) {
+    const isPreset = [1, 2, 3, 4, 5].includes(concVal);
+    if (isPreset && concSel.value !== 'custom') {
+      concSel.value = String(concVal);
+      if (concCustom) concCustom.hidden = true;
+    } else if (!isPreset) {
+      concSel.value = 'custom';
+      if (concCustom) {
+        concCustom.hidden = false;
+        concCustom.value = String(concVal);
+      }
+    } else if (concCustom) {
+      concCustom.hidden = concSel.value !== 'custom';
+    }
+  }
   if ($('settings-md5')) $('settings-md5').checked = s.draft.verifyMd5Default;
   if ($('settings-advanced-options')) $('settings-advanced-options').checked = Boolean(s.draft.showAdvancedDownloadOptions);
   if ($('hub-advanced-options')) $('hub-advanced-options').hidden = !s.draft.showAdvancedDownloadOptions;
-  for (const id of ['settings-theme', 'settings-concurrency', 'settings-md5', 'settings-advanced-options', 'settings-clear-directory', 'preferences-reload']) {
+  for (const id of ['settings-theme', 'settings-concurrency', 'settings-concurrency-custom', 'settings-md5', 'settings-advanced-options', 'settings-clear-directory', 'preferences-reload']) {
     if ($(id)) $(id).disabled = !connected || s.busy;
   }
   if ($('settings-choose-directory')) $('settings-choose-directory').disabled = !connected || s.busy || settingsPicker.busy;
@@ -308,17 +349,31 @@ async function refreshEngineResources() {
   if (inspectingEngines || !connected) return;
   inspectingEngines = true;
   if ($('plugins-recheck')) $('plugins-recheck').disabled = true;
-  message('plugins-notice', '正在检测随包资源与授权路径…');
+  message('plugins-notice', '正在检测各传输内核与本地程序状态…');
   try {
-    const info = await invoke('inspect_engine_resources');
-    for (const name of ['aria2', 'mihomo']) {
-      message(`plugins-${name}`, info[name] ? '随包组件校验通过' : '资源未就绪或当前平台不支持');
+    const tools = await invoke('external_inspect_tools');
+    if (Array.isArray(tools)) {
+      for (const t of tools) {
+        const detailEl = $(`plugin-detail-${t.kind}`);
+        const pathEl = $(`plugin-path-${t.kind}`);
+        const statusBtn = document.querySelector(`[data-tool-status="${t.kind}"]`);
+        if (detailEl) detailEl.textContent = t.detail || '';
+        if (pathEl) {
+          pathEl.textContent = t.path ? `路径：${t.path}` : '';
+          pathEl.hidden = !t.path;
+        }
+        if (statusBtn) {
+          statusBtn.classList.remove('is-ok', 'is-missing', 'is-checking');
+          statusBtn.classList.add(t.available ? 'is-ok' : 'is-missing');
+          const labelSpan = statusBtn.querySelector('span:last-child');
+          if (labelSpan) labelSpan.textContent = t.available ? '可用' : '不可用';
+        }
+      }
     }
     await showEnginePaths();
-    message('plugins-notice', '组件状态检测完成');
+    message('plugins-notice', '引擎状态检测完成');
   } catch {
-    for (const name of ['aria2', 'mihomo']) message(`plugins-${name}`, '状态待确认');
-    message('plugins-notice', '无法读取安装资源，请稍后重试。', true);
+    message('plugins-notice', '无法读取引擎状态，请稍后重试。', true);
   } finally {
     inspectingEngines = false;
     if ($('plugins-recheck')) $('plugins-recheck').disabled = !connected || disposed;
@@ -326,6 +381,22 @@ async function refreshEngineResources() {
 }
 
 $('plugins-recheck')?.addEventListener('click', refreshEngineResources);
+for (const btn of document.querySelectorAll('[data-tool-status]')) {
+  btn.addEventListener('click', () => void refreshEngineResources());
+}
+for (const btn of document.querySelectorAll('[data-download-tool]')) {
+  btn.addEventListener('click', async () => {
+    const kind = btn.dataset.downloadTool;
+    try {
+      const url = await invoke('external_open_download', { kind });
+      message('plugins-notice', `已打开 ${kind} 官方下载页：${url}`);
+      showToast(`已打开 ${kind} 官方下载页`);
+    } catch (error) {
+      message('plugins-notice', String(error), true);
+      showToast(String(error), true);
+    }
+  });
+}
 
 for (const button of document.querySelectorAll('[data-engine-panel]')) {
   button.addEventListener('click', () => {
@@ -365,12 +436,19 @@ function showView(id) {
 }
 
 let candidates = [], resultPage = 1, remainingRuns = [], archiveChoices = [], followupBusy = false, candidateBatch = 0;
+let projectTable = null;
+let hraMd5LoadedFor = '';
 let measureSerial = 0, measuring = false;
 
 function effectiveSelectedItems() {
   const staged = drafts.filter(d => d.selected);
   if (staged.length) return staged;
-  return candidates.filter(d => d.selected && selectable(d));
+  if (projectTable) {
+    const col = preferredProjectColumn();
+    if (col) return buildProjectColumnDrafts(col);
+    return [];
+  }
+  return visibleCandidates().filter(d => d.selected && selectable(d));
 }
 
 function renderGates() {
@@ -532,7 +610,7 @@ function renderGates() {
   for (const button of document.querySelectorAll('[data-account]')) button.disabled = authDisabled;
 }
 
-const RUN_PAGE_SIZE = 12;
+const RUN_PAGE_SIZE = 8;
 const COLUMN_ORDER = ['cncb', 'aws', 'ena', 'https', 'ftp', 'other'];
 const COLUMN_LABELS = {
   cncb: 'CNCB / GSA',
@@ -544,8 +622,93 @@ const COLUMN_LABELS = {
 };
 let queryFormat = 'sra';
 
+function effectiveFormatMode() {
+  if (query.source === 'raw') return 'sra';
+  if (query.source === 'ebi') return 'fastq';
+  return queryFormat;
+}
+
 function itemFormat(d) {
-  return String(d?.filename || d?.name || '').toLowerCase().endsWith('.sra') ? 'sra' : 'fastq';
+  const name = String(d?.filename || d?.name || '').toLowerCase();
+  if (name.endsWith('.sra')) return 'sra';
+  if (/\.(?:fastq|fq)(?:\.gz)?$/.test(name)) return 'fastq';
+  return 'other';
+}
+
+function ordinaryColumnsForFormat(fmt = effectiveFormatMode()) {
+  // Pro routes all downloads through overseas proxy nodes, so ordinary INSDC projects
+  // use native AWS/SRA and EBI/ENA directly (CNCB is reserved for China-only CRA/CRR/HRA/HRR).
+  if (fmt === 'sra') return ['aws'];
+  if (fmt === 'fastq') return ['ena'];
+  return ['aws', 'ena'];
+}
+
+function projectCellKey(run, colId, fmt = effectiveFormatMode()) {
+  return `${run}|${colId}|${fmt}`;
+}
+
+function getProjectCell(run, colId, fmt = effectiveFormatMode()) {
+  if (!projectTable) return { state: 'pending' };
+  return projectTable.cells.get(projectCellKey(run, colId, fmt)) || { state: 'pending' };
+}
+
+function computeRecommendedColumn(fmt = effectiveFormatMode()) {
+  if (!projectTable || !projectTable.runs.length) return null;
+  const firstRun = projectTable.runs[0];
+  const cols = ordinaryColumnsForFormat(fmt);
+  const avail = cols
+    .map(colId => ({ colId, cell: getProjectCell(firstRun, colId, fmt) }))
+    .filter(x => x.cell.state === 'available');
+  if (!avail.length) return null;
+  avail.sort((a, b) => (a.cell.latencyMs ?? 1e9) - (b.cell.latencyMs ?? 1e9));
+  return avail[0].colId;
+}
+
+function preferredProjectColumn(fmt = effectiveFormatMode()) {
+  if (!projectTable) return null;
+  const rec = computeRecommendedColumn(fmt);
+  if (rec && buildProjectColumnDrafts(rec, fmt).length) return rec;
+  for (const colId of ordinaryColumnsForFormat(fmt)) {
+    if (buildProjectColumnDrafts(colId, fmt).length) return colId;
+  }
+  return null;
+}
+
+function buildProjectColumnDrafts(colId, fmt = effectiveFormatMode()) {
+  if (!projectTable) return [];
+  const out = [];
+  for (const run of projectTable.runs) {
+    if (!projectTable.selectedRuns.has(run)) continue;
+    const cell = getProjectCell(run, colId, fmt);
+    if (cell.state !== 'available' || !Array.isArray(cell.files) || !cell.files.length) continue;
+    for (const f of cell.files) {
+      if (fmt === 'fastq' && f.format === 'sra') continue;
+      if (fmt === 'sra' && f.format === 'fastq') continue;
+      out.push({
+        id: `pt:${query.generation}:${colId}:${run}:${f.filename}`,
+        access: 'public',
+        accession: projectTable.accession || run,
+        run,
+        filename: f.filename,
+        name: f.filename,
+        size: f.size ?? null,
+        md5: f.md5 ?? null,
+        sources: [{
+          sourceName: f.sourceName || COLUMN_LABELS[colId] || colId,
+          url: f.url,
+          protocol: f.protocol || 'https',
+          pending: false,
+          available: true,
+          headerVerified: true,
+          observedSize: f.size ?? null,
+          latencyMs: cell.latencyMs ?? null
+        }],
+        sourceIndex: 0,
+        selected: true
+      });
+    }
+  }
+  return out;
 }
 
 function sourceColumnId(source) {
@@ -572,20 +735,44 @@ function syncFormatButtons() {
   }
 }
 
+function visibleCandidates() {
+  const fmt = effectiveFormatMode();
+  if (fmt === 'all') return candidates;
+  const hasSra = candidates.some(d => itemFormat(d) === 'sra');
+  const hasFastq = candidates.some(d => itemFormat(d) === 'fastq');
+  // Native GSA / HRA projects only publish FASTQ; never blank them out when default tab format is SRA.
+  if (fmt === 'sra' && !hasSra && hasFastq && candidates.every(d => /^(?:HRA|CRA|CRR|PRJCA)/i.test(d.accession || '') || /^HRR|^CRR/i.test(d.run || ''))) {
+    return candidates;
+  }
+  return candidates.filter(d => {
+    const f = itemFormat(d);
+    return f === 'other' || f === fmt;
+  });
+}
+
 function applyFormatSelection(items = candidates) {
+  const fmt = effectiveFormatMode();
+  const visibleSet = new Set(visibleCandidates());
   for (const d of items) {
     if (query.source === 'huggingface') { d.selected = false; continue; }
     if (!selectable(d)) { d.selected = false; continue; }
-    if (queryFormat === 'all') d.selected = true;
-    else d.selected = itemFormat(d) === queryFormat;
+    if (fmt === 'all') d.selected = true;
+    else d.selected = visibleSet.has(d);
   }
 }
 
-function stopMeasurements() { measureSerial++; measuring = false; }
+function stopMeasurements() {
+  measureSerial++;
+  measuring = false;
+  if (projectTable) projectTable.colBusy.clear();
+}
+
 function resetResults() {
   stopMeasurements();
   if ($('result-probe-status')) $('result-probe-status').textContent = '';
   candidates = [];
+  projectTable = null;
+  hraMd5LoadedFor = '';
   remainingRuns = [];
   archiveChoices = [];
   followupBusy = false;
@@ -595,6 +782,7 @@ function resetResults() {
 
 function addManifestFiles(manifest) {
   const batchId = `q${query.generation}-${++candidateBatch}`;
+  const fmt = effectiveFormatMode();
   let rows = manifestDrafts(manifest, batchId);
   for (const row of rows) {
     // Keep only HTTP(S) or explicit systemProtocol sources so legacy ftp:// duplicates never clutter Pro UI.
@@ -604,12 +792,14 @@ function addManifestFiles(manifest) {
     if (idx >= 0) row.sourceIndex = idx;
   }
   if (query.source === 'raw') {
-    rows = rows.filter(r => itemFormat(r) === 'sra');
+    const hasNativeGsa = rows.some(r => /^(?:HRA|CRA|CRR|PRJCA)/i.test(r.accession || '') || /^HRR|^CRR/i.test(r.run || ''));
+    if (!hasNativeGsa) rows = rows.filter(r => itemFormat(r) === 'sra');
   } else if (query.source === 'ebi') {
     rows = rows.filter(r => itemFormat(r) === 'fastq');
   }
+  // Never synthesize AWS .sra reference sources when FASTQ format or EBI tab is selected.
   const hasSraRuns = new Set(rows.filter(r => itemFormat(r) === 'sra').map(r => r.run));
-  if (manifest.access === 'public' && query.source !== 'ebi') {
+  if (manifest.access === 'public' && query.source !== 'ebi' && fmt !== 'fastq') {
     for (const run of manifest.runs || []) {
       if (/^[SED]RR\d+$/.test(run) && !hasSraRuns.has(run)) {
         const sraUrl = `https://sra-pub-run-odp.s3.amazonaws.com/sra/${run}/${run}`;
@@ -629,11 +819,11 @@ function addManifestFiles(manifest) {
       }
     }
   }
-  applyFormatSelection(rows);
   candidates.push(...rows);
+  applyFormatSelection(candidates);
   for (const run of manifest.remainingRuns || []) if (!remainingRuns.includes(run)) remainingRuns.push(run);
   const files = new Set(rows.map(row => row.run));
-  if (query.source !== 'ebi' && (manifest.access === 'public' || manifest.access === 'unavailable')) {
+  if (query.source !== 'ebi' && fmt !== 'fastq' && (manifest.access === 'public' || manifest.access === 'unavailable')) {
     for (const run of manifest.runs || []) {
       if (/^[SED]RR\d+$/.test(run) && !files.has(run) && !archiveChoices.includes(run)) archiveChoices.push(run);
     }
@@ -670,8 +860,13 @@ $('result-more')?.addEventListener('click', () => loadFollowup(false));
 $('result-raw')?.addEventListener('click', () => loadFollowup(true));
 
 function groupedCandidateRows() {
+  const list = visibleCandidates();
+  const isHra = list.length > 0 && list.every(d => /^HRA\d+$/i.test(d.accession || ''));
+  if (isHra) {
+    return list.map(d => ({ key: d.filename, labelSub: d.run, items: [d] }));
+  }
   const map = new Map();
-  for (const d of candidates) {
+  for (const d of list) {
     const key = d.run || d.filename || d.id;
     if (!map.has(key)) map.set(key, { key, items: [] });
     map.get(key).items.push(d);
@@ -687,20 +882,26 @@ const resultSlice = () => visibleRunRows().flatMap(r => r.items);
 
 function activeTableColumns() {
   const present = new Set();
-  for (const d of candidates) {
+  for (const d of visibleCandidates()) {
     for (const s of d.sources || []) present.add(sourceColumnId(s));
   }
   return COLUMN_ORDER.filter(id => present.has(id)).map(id => ({ id, label: COLUMN_LABELS[id] }));
 }
 
 function columnAdoptItems(colId, rows = groupedCandidateRows()) {
+  const fmt = effectiveFormatMode();
   const picked = [];
   for (const row of rows) {
     const rowChecked = row.items.some(d => d.selected);
     if (!rowChecked) continue;
     const colItems = row.items.filter(d => (d.sources || []).some(s => sourceColumnId(s) === colId));
-    const fmtMatch = queryFormat === 'all' ? colItems : colItems.filter(d => itemFormat(d) === queryFormat);
-    const chosen = fmtMatch.length ? fmtMatch : colItems;
+    const chosen = fmt === 'all'
+      ? colItems
+      : colItems.filter(d => {
+          const f = itemFormat(d);
+          if (f === 'other' || f === fmt) return true;
+          return fmt === 'sra' && f === 'fastq' && (/^(?:HRA|CRA|CRR|PRJCA)/i.test(d.accession || '') || /^HRR|^CRR/i.test(d.run || ''));
+        });
     for (const d of chosen) {
       const idx = d.sources.findIndex(s =>
         sourceColumnId(s) === colId
@@ -713,9 +914,122 @@ function columnAdoptItems(colId, rows = groupedCandidateRows()) {
   return picked;
 }
 
+function renderProjectTable() {
+  const fmt = effectiveFormatMode();
+  const cols = ordinaryColumnsForFormat(fmt);
+  const totalRuns = projectTable.runs.length;
+  const pages = Math.max(1, Math.ceil(totalRuns / RUN_PAGE_SIZE));
+  resultPage = Math.min(resultPage, pages);
+  const start = (resultPage - 1) * RUN_PAGE_SIZE;
+  const pageRuns = projectTable.runs.slice(start, start + RUN_PAGE_SIZE);
+  const recCol = computeRecommendedColumn(fmt);
+
+  $('hub-results').hidden = totalRuns === 0;
+  $('hub-results').classList.add('is-project-mode');
+  if ($('hub-project-toolbar')) $('hub-project-toolbar').hidden = totalRuns === 0;
+  if ($('hub-results-legacy-head')) $('hub-results-legacy-head').hidden = true;
+  if ($('hub-results-legacy-tools')) $('hub-results-legacy-tools').hidden = true;
+  if ($('hub-results-legacy-foot')) $('hub-results-legacy-foot').hidden = true;
+  if ($('pt-stop')) $('pt-stop').hidden = !measuring;
+  $('hub-followups').hidden = true;
+
+  const selRuns = projectTable.runs.filter(r => projectTable.selectedRuns.has(r)).length;
+  if ($('pt-selected-count')) $('pt-selected-count').textContent = `已选 ${selRuns} / ${totalRuns} 个 Run`;
+  if ($('pt-page-text')) $('pt-page-text').textContent = `第 ${resultPage} / ${pages} 页`;
+  if ($('pt-prev')) $('pt-prev').disabled = resultPage <= 1;
+  if ($('pt-next')) $('pt-next').disabled = resultPage >= pages;
+
+  const colStats = colId => {
+    let checked = 0, avail = 0, retryable = 0;
+    for (const run of projectTable.runs) {
+      const c = getProjectCell(run, colId, fmt);
+      if (c.state !== 'pending' && c.state !== 'checking') checked++;
+      if (c.state === 'available') avail++;
+      if (c.state === 'error' || c.state === 'stopped') retryable++;
+    }
+    return { checked, avail, retryable, total: totalRuns };
+  };
+
+  const thead = `<thead><tr><th scope="col">Run 编号</th>${cols.map(colId => {
+    const recBadge = recCol === colId
+      ? `<span class="col-rec-badge" title="${colId === 'cncb' ? '首行 CNCB 可用，按国内来源优先推荐；不代表下载速度排名。' : '首行可用来源中响应最快；不代表下载速度排名。'}">推荐</span>`
+      : '';
+    return `<th scope="col">${escape(COLUMN_LABELS[colId] || colId)}${recBadge}</th>`;
+  }).join('')}</tr></thead>`;
+
+  const tbody = `<tbody>${pageRuns.map(run => {
+    const rowChecked = projectTable.selectedRuns.has(run);
+    const cellsHtml = cols.map(colId => {
+      const c = getProjectCell(run, colId, fmt);
+      if (c.state === 'pending') {
+        return `<td><button type="button" class="pt-cell-btn" data-pt-cell-probe="${escape(run)}" data-pt-col="${escape(colId)}" title="点击单独核验此项，或点列底「全部校验」"><span class="pt-cell-dash">—</span></button></td>`;
+      }
+      if (c.state === 'checking') {
+        return `<td><span class="pt-cell-checking">核验中…</span></td>`;
+      }
+      if (c.state === 'available') {
+        const files = c.files || [];
+        const fCount = files.length;
+        const sizeText = c.totalSize != null ? formatBytes(c.totalSize) : '大小已确认';
+        const fmtTags = [...new Set(files.map(f => (f.format || '').toUpperCase()).filter(Boolean))];
+        const fmtLabel = fmtTags.length ? fmtTags.join('/') : (colId === 'ena' ? 'FASTQ' : 'SRA');
+        const mainText = fCount > 1 ? `${sizeText} · ${fmtLabel} (${fCount})` : `${sizeText} · ${fmtLabel}`;
+        const timingText = c.latencyMs != null ? `来源检查响应 ${c.latencyMs} ms` : '来源检查可用';
+        const titleTip = files.map(f => `${f.filename}${f.size ? ` (${formatBytes(f.size)})` : ''}`).join('\n') + '\n点击此格可直接加入队列';
+        return `<td><button type="button" class="pt-cell-btn" data-pt-cell-adopt="${escape(run)}" data-pt-col="${escape(colId)}" title="${escape(titleTip)}"><span class="pt-cell-main">${escape(mainText)}</span><span class="pt-cell-timing">${escape(timingText)}</span></button></td>`;
+      }
+      if (c.state === 'no_format') {
+        const label = c.reason || '本来源无此格式';
+        return `<td><span class="pt-cell-muted" title="${escape(label)}">${escape(label)}</span></td>`;
+      }
+      if (c.state === 'notfound') {
+        const label = c.reason || '本来源无已核实文件';
+        return `<td><button type="button" class="pt-cell-btn" data-pt-cell-probe="${escape(run)}" data-pt-col="${escape(colId)}" title="${escape(label)} · 点击可重测"><span class="pt-cell-muted">本来源无已核实文件</span></button></td>`;
+      }
+      const errLabel = c.reason || (c.state === 'stopped' ? '源站暂不可访问' : '查询失败');
+      return `<td><button type="button" class="pt-cell-btn" data-pt-cell-probe="${escape(run)}" data-pt-col="${escape(colId)}" title="${escape(errLabel)} · 点击重试"><span class="pt-cell-error">${escape(errLabel)}</span></button></td>`;
+    }).join('');
+    return `<tr class="project-run" data-pt-row="${escape(run)}"><td><label class="row-label"><input type="checkbox" data-pt-row-check="${escape(run)}" ${rowChecked ? 'checked' : ''}><span>${escape(run)}</span></label></td>${cellsHtml}</tr>`;
+  }).join('')}</tbody>`;
+
+  const tfoot = `<tfoot><tr><td></td>${cols.map(colId => {
+    const st = colStats(colId);
+    const busy = projectTable.colBusy.has(colId);
+    const prog = projectTable.colProgress?.get(colId);
+    const ready = buildProjectColumnDrafts(colId, fmt);
+    const isRec = recCol === colId;
+    const allChecked = st.checked === st.total && st.retryable === 0;
+    const checkLabel = busy && prog
+      ? `检查中 ${prog.done}/${prog.total}`
+      : busy
+        ? '检查中…'
+        : allChecked
+          ? '来源检查完成'
+          : '全部校验';
+    const retryBtn = st.retryable > 0 && !busy
+      ? `<button type="button" class="btn-sm" data-pt-col-retry="${escape(colId)}" ${measuring ? 'disabled' : ''}>重试失败 (${st.retryable})</button>`
+      : '';
+    return `<td><div class="pt-foot-stats">已核 ${st.checked} / ${st.total} · 待核 ${st.total - st.checked}\n可用 ${st.avail} · 未获文件 ${Math.max(0, st.checked - st.avail)}</div><div class="pt-foot-actions"><button type="button" class="btn-sm" data-pt-col-probe="${escape(colId)}" ${measuring || busy || allChecked ? 'disabled' : ''}>${escape(checkLabel)}</button><button type="button" class="btn-sm ${isRec && ready.length ? 'primary' : ''}" data-pt-col-adopt="${escape(colId)}" ${!ready.length || measuring ? 'disabled' : ''}>加入队列 (${ready.length})</button>${retryBtn}</div></td>`;
+  }).join('')}</tr></tfoot>`;
+
+  $('hub-result-rows').innerHTML = `<table class="project-table">${thead}${tbody}${tfoot}</table>`;
+  renderGates();
+}
+
 function renderCandidates() {
   if (!$('hub-results')) return;
-  $('hub-results').hidden = !candidates.length;
+  if (projectTable) {
+    renderProjectTable();
+    return;
+  }
+  $('hub-results').classList.remove('is-project-mode');
+  if ($('hub-project-toolbar')) $('hub-project-toolbar').hidden = true;
+  if ($('hub-results-legacy-head')) $('hub-results-legacy-head').hidden = false;
+  if ($('hub-results-legacy-tools')) $('hub-results-legacy-tools').hidden = false;
+  if ($('hub-results-legacy-foot')) $('hub-results-legacy-foot').hidden = false;
+  if ($('result-probe')) $('result-probe').hidden = false;
+  const visList = visibleCandidates();
+  $('hub-results').hidden = !visList.length;
   $('result-stop').hidden = !measuring;
   $('result-probe').disabled = measuring || query.busy || followupBusy || !resultSlice().some(d => d.selected);
   $('hub-followups').hidden = !remainingRuns.length && !archiveChoices.length;
@@ -733,8 +1047,8 @@ function renderCandidates() {
   $('result-prev').disabled = resultPage <= 1;
   $('result-next').disabled = resultPage >= pages;
   const selectedRows = allRows.filter(r => r.items.some(d => d.selected)).length;
-  const count = candidates.filter(d => d.selected).length;
-  $('result-count').textContent = `第 ${resultPage} / ${pages} 页 · 已选 ${selectedRows} / ${allRows.length} 个 Run（${count} 个文件）`;
+  const count = visList.filter(d => d.selected).length;
+  $('result-count').textContent = `第 ${resultPage} / ${pages} 页 · 已选 ${selectedRows} / ${allRows.length} 项（${count} 个文件 · 每页 ${RUN_PAGE_SIZE} 行）`;
   $('result-adopt').disabled = !count || measuring;
   $('result-adopt').textContent = `将已选 ${count} 项加入清单`;
 
@@ -746,22 +1060,23 @@ function renderCandidates() {
   }
 
   const colStats = id => {
-    let total = 0, verified = 0;
-    for (const r of pageRows) {
+    let total = 0, verified = 0, avail = 0;
+    for (const r of allRows) {
       for (const d of r.items) {
         const srcs = (d.sources || []).filter(s => sourceColumnId(s) === id);
         if (srcs.length) {
           total++;
           if (srcs.some(s => s.pending === false)) verified++;
+          if (srcs.some(s => s.pending === false && s.available)) avail++;
         }
       }
     }
-    return { total, verified };
+    return { total, verified, avail };
   };
 
   const thead = `<thead><tr><th>Run 编号 / 文件</th>${cols.map(col => {
     const st = colStats(col.id);
-    return `<th scope="col"><div class="col-head"><div class="col-head-top"><span>${escape(col.label)}</span><button type="button" class="btn-sm col-probe-btn" data-col-probe="${escape(col.id)}" ${measuring || !st.total ? 'disabled' : ''}>校验全部</button></div><span class="col-stats">本页已核 ${st.verified}/${st.total}</span></div></th>`;
+    return `<th scope="col"><div class="col-head"><div class="col-head-top"><span>${escape(col.label)}</span><button type="button" class="btn-sm col-probe-btn" data-col-probe="${escape(col.id)}" ${measuring || !st.total ? 'disabled' : ''}>校验全部</button></div><span class="col-stats">全表已核 ${st.verified}/${st.total} · 可用 ${st.avail}</span></div></th>`;
   }).join('')}</tr></thead>`;
 
   const tbody = `<tbody>${pageRows.map(row => {
@@ -779,11 +1094,12 @@ function renderCandidates() {
         const active = d.selected && d.sourceIndex === idx;
         const failed = s.pending === false && s.available === false;
         const sizeVal = s.observedSize ?? d.size;
-        const sizeText = sizeVal != null ? formatBytes(sizeVal) : '大小待核验';
+        const officialManifestReady = s.pending === false && s.available && Boolean(d.md5);
+        const sizeText = sizeVal != null ? formatBytes(sizeVal) : (officialManifestReady ? '官方清单已确认' : '大小待核验');
         const stateText = s.latencyMs != null
           ? `${s.latencyMs} ms`
           : s.pending === false
-            ? (s.available ? '可用' : `不可用 · ${probeErrorLabel(s.probeError, s.httpStatus)}`)
+            ? (s.available ? (d.md5 ? '可用 · 含 MD5' : '可用') : `不可用 · ${probeErrorLabel(s.probeError, s.httpStatus)}`)
             : '待核验';
         return `<button type="button" class="cell-source-btn ${active ? 'is-active' : ''} ${failed ? 'is-failed' : ''}" data-pick-item="${escape(d.id)}" data-pick-source="${idx}" title="${escape(s.url)}">
           <span class="cell-title"><span class="fmt-badge fmt-${fmt}">${fmt.toUpperCase()}</span>${escape(d.filename)}</span>
@@ -791,7 +1107,8 @@ function renderCandidates() {
         </button>`;
       }).join('')}</div></td>`;
     }).join('');
-    return `<tr><td><label class="row-label"><input type="checkbox" data-row-check="${escape(row.key)}" ${rowChecked ? 'checked' : ''}><span>${escape(row.key)}</span></label></td>${cells}</tr>`;
+    const subTag = row.labelSub ? `<span class="cell-meta" style="display:block;font-weight:400;">${escape(row.labelSub)}</span>` : '';
+    return `<tr><td><label class="row-label"><input type="checkbox" data-row-check="${escape(row.key)}" ${rowChecked ? 'checked' : ''}><span>${escape(row.key)}${subTag}</span></label></td>${cells}</tr>`;
   }).join('')}</tbody>`;
 
   const tfoot = `<tfoot><tr><td><strong>加入清单</strong></td>${cols.map(col => {
@@ -806,12 +1123,26 @@ function renderCandidates() {
 function renderQuery() {
   message('query-status', query.message || '', query.error);
   const m = query.manifest;
-  if ($('manifest-info')) {
-    $('manifest-info').hidden = !m;
-    if (m) {
+  const infoEl = $('manifest-info');
+  if (infoEl) {
+    const extLink = (url, text) => httpUrl(url)
+      ? `<a href="${escape(url)}" class="external-link selectable" data-external-url="${escape(url)}" title="点击在默认浏览器中打开">${escape(url)}</a>`
+      : '';
+    if (!m) {
+      infoEl.hidden = true;
+      infoEl.classList?.remove?.('manifest-info-compact');
+    } else if (projectTable) {
+      const hasOfficial = httpUrl(m.officialUrl);
+      infoEl.hidden = !hasOfficial;
+      infoEl.classList?.add?.('manifest-info-compact');
+      infoEl.innerHTML = hasOfficial ? `<span>官方数据页：${extLink(m.officialUrl, '官方数据页')}</span>` : '';
+    } else {
+      infoEl.hidden = false;
+      infoEl.classList?.remove?.('manifest-info-compact');
       const access = { public: '公开可下载', controlled: '受控访问（需向提供方申请授权）', withdrawn: '数据已撤回', unavailable: '暂无公开文件', unknown: '访问状态待确认' }[m.access] || '状态待确认';
-      const link = (url, text) => httpUrl(url) ? `<p style="margin-top:0.3rem;">${escape(text)}：<span class="reference selectable">${escape(url)}</span></p>` : '';
-      $('manifest-info').innerHTML = `<strong>${escape(m.accession)} · ${escape(access)}</strong><p style="margin-top:0.25rem;">解析到 ${(m.files || []).length} 个文件${m.partial ? '（大型项目分批返回，可点击下方继续读取）' : ''}。</p>${(m.warnings || []).length ? `<ul style="margin:0.35rem 0 0; padding-left:1.2rem;">${m.warnings.map(w => `<li>${escape(w)}</li>`).join('')}</ul>` : ''}${link(m.officialUrl, '官方数据页')}${link(m.applicationUrl, '受控申请入口')}`;
+      const linkLine = (url, text) => httpUrl(url) ? `<p style="margin-top:0.3rem;">${escape(text)}：${extLink(url, text)}</p>` : '';
+      const summaryLine = `解析到 ${(m.files || []).length} 个文件${m.partial ? '（大型项目分批返回，可点击下方继续读取）' : ''}。`;
+      infoEl.innerHTML = `<strong>${escape(m.accession)} · ${escape(access)}</strong><p style="margin-top:0.25rem;">${summaryLine}</p>${(m.warnings || []).length ? `<ul style="margin:0.35rem 0 0; padding-left:1.2rem;">${m.warnings.map(w => `<li>${escape(w)}</li>`).join('')}</ul>` : ''}${linkLine(m.officialUrl, '官方数据页')}${linkLine(m.applicationUrl, '受控申请入口')}`;
     }
   }
   renderGates();
@@ -899,29 +1230,81 @@ async function runQuery(event) {
     } else {
       const ids = queryIds(input, source);
       let last = null;
+      const ordinaryRuns = [];
+      const ordinaryRunSet = new Set();
+      let ordinaryAccession = '';
       for (const accession of ids) {
-        const manifest = await invoke('resolve_accession', { accession });
+        const manifest = await invoke('resolve_project_index', { accession });
         if (generation !== query.generation) return;
-        addManifestFiles(manifest);
-        renderCandidates();
-        if (!manifest.files?.length && manifest.access !== 'controlled' && manifest.access !== 'withdrawn') {
-          throw Error(`${accession.replace(/^RAW/, '')} 没有返回公开可下载文件，请核对编号或尝试切换 SRA / EBI 来源。`);
-        }
         last = manifest;
-        if (manifest.access !== 'public') break;
+        if (manifest.access !== 'public') {
+          if (manifest.access !== 'controlled' && manifest.access !== 'withdrawn') {
+            throw Error(`${accession} 没有返回公开可下载文件，请核对编号或尝试切换来源。`);
+          }
+          break;
+        }
+        if (manifest.runs?.length && (!manifest.files || !manifest.files.length)) {
+          if (!ordinaryAccession) ordinaryAccession = manifest.accession || accession;
+          for (const r of manifest.runs) {
+            if (!ordinaryRunSet.has(r)) {
+              ordinaryRunSet.add(r);
+              ordinaryRuns.push(r);
+            }
+          }
+        } else {
+          addManifestFiles(manifest);
+          if (!manifest.files?.length) {
+            throw Error(`${accession} 没有返回公开可下载文件，请核对编号或尝试切换 SRA / EBI 来源。`);
+          }
+        }
       }
-      if (['geo', 'zenodo'].includes(source) && candidates.length && !remainingRuns.length && !archiveChoices.length) {
-        const fresh = adopt(drafts, candidates);
+      if (ordinaryRuns.length && !candidates.length) {
+        projectTable = {
+          kind: 'ordinary',
+          accession: ordinaryAccession || ids[0],
+          access: 'public',
+          runs: ordinaryRuns,
+          selectedRuns: new Set(ordinaryRuns),
+          cells: new Map(),
+          colBusy: new Set(),
+          colStopped: new Set(),
+          colProgress: new Map()
+        };
+        const fmt = effectiveFormatMode();
+        const fmtLabel = fmt === 'fastq' ? 'FASTQ' : fmt === 'sra' ? 'SRA' : '全部格式';
+        query = queryReducer(query, {
+          type: 'success',
+          generation,
+          manifest: last,
+          message: `${projectTable.accession} · 已获取 ${ordinaryRuns.length} 个 Run（${fmtLabel}），正在探测首行响应…`
+        });
+        renderQuery();
+        renderCandidates();
+        // Yield a frame so the full table paints immediately before Row-1 parallel probe.
+        setTimeout(() => { if (generation === query.generation) void probeProjectFirstRow(generation); }, 0);
+      } else if (['geo', 'zenodo'].includes(source) && candidates.length && !remainingRuns.length && !archiveChoices.length) {
+        const fresh = adopt(drafts, visibleCandidates());
         drafts.push(...fresh);
         candidates = [];
         query = queryReducer(query, { type: 'success', generation, manifest: last, message: `查询成功，已将 ${fresh.length} 个文件加入待下载队列，选择目录后即可开始下载。` });
       } else {
-        const modeHint = source === 'raw'
-          ? `已查到 ${candidates.length} 个 SRA 原始归档文件，可点击「加入清单」或下方「加速下载」。`
-          : source === 'ebi'
-            ? `已查到 ${candidates.length} 个 EBI FASTQ 文件，可点击「校验全部」「加入清单」或下方「加速下载」。`
-            : `已生成多来源对照表（共 ${groupedCandidateRows().length} 个 Run / ${candidates.length} 个文件），可点各列上方「校验全部」或底部「加入清单」。`;
+        const visList = visibleCandidates();
+        const visCount = visList.length;
+        const rowCount = groupedCandidateRows().length;
+        const allManifestConfirmed = visCount > 0 && visList.every(d => d.sources?.some(s => s.pending === false && s.available));
+        const modeHint = allManifestConfirmed
+          ? `已通过官方清单一次性确认全部 ${visCount} 个文件链接${visList.some(d => d.md5) ? '与 MD5' : ''}，可直接加入清单下载；如需查看精确大小可点击「校验全部」。`
+          : source === 'raw'
+            ? `已获取 ${rowCount} 项文件清单（共 ${visCount} 个文件），正在自动探测首行…`
+            : source === 'ebi'
+              ? `已获取 ${rowCount} 项 EBI FASTQ 清单（共 ${visCount} 个文件），正在自动探测首行…`
+              : `已秒建多来源对照表（共 ${rowCount} 行 / ${visCount} 个文件），正在自动探测首行…`;
         query = queryReducer(query, { type: 'success', generation, manifest: last, message: modeHint });
+        renderQuery();
+        renderCandidates();
+        if (visCount > 0 && (!allManifestConfirmed || visList.some(d => d.size == null))) {
+          setTimeout(() => { if (generation === query.generation) void probeCandidateFirstRow(generation); }, 0);
+        }
       }
     }
     renderDrafts();
@@ -1036,8 +1419,8 @@ for (const button of document.querySelectorAll('[data-choose-tool]')) {
   button.addEventListener('click', async () => {
     try {
       const chosen = await invoke('external_choose_tool', { kind: button.dataset.chooseTool });
-      await showEnginePaths();
-      if (chosen) showToast(`已授权 ${button.dataset.chooseTool}：${chosen}`);
+      await refreshEngineResources();
+      if (chosen) showToast(`已选择 ${button.dataset.chooseTool}：${chosen}`);
     } catch (error) {
       message('external-paths', String(error), true);
       showToast(String(error), true);
@@ -1108,12 +1491,22 @@ async function submit(mode = 'accelerated') {
         return;
       }
     }
-    if (!drafts.some(d => d.selected) && candidates.some(d => d.selected && selectable(d))) {
-      const fresh = adopt(drafts, candidates);
-      drafts.push(...fresh);
-      candidates = [];
-      renderCandidates();
-      renderDrafts();
+    if (!drafts.some(d => d.selected)) {
+      if (projectTable) {
+        const col = preferredProjectColumn();
+        if (col) {
+          const built = buildProjectColumnDrafts(col);
+          const fresh = adopt(drafts, built);
+          drafts.push(...fresh);
+          renderDrafts();
+        }
+      } else if (visibleCandidates().some(d => d.selected && selectable(d))) {
+        const fresh = adopt(drafts, visibleCandidates());
+        drafts.push(...fresh);
+        candidates = [];
+        renderCandidates();
+        renderDrafts();
+      }
     }
     // If acceleration is now ready, retry items that previously failed only because direct probing timed out.
     if (mode === 'accelerated' && acceleration.ready) {
@@ -2010,13 +2403,12 @@ for (const button of document.querySelectorAll('[data-source]')) {
     }
     if ($('fill-example')) {
       const ex = SOURCE_EXAMPLES[source] || '';
-      $('fill-example').textContent = source === 'accession'
+      const hasMenu = Array.isArray(SOURCE_EXAMPLE_MENUS[source]) && SOURCE_EXAMPLE_MENUS[source].length > 1;
+      $('fill-example').textContent = hasMenu
         ? `填入示例：${ex} ▾`
         : `填入示例：${ex.length > 26 ? ex.slice(0, 24) + '…' : ex}`;
     }
-    if ($('fill-example-wrap')) {
-      $('fill-example-wrap').classList.toggle('has-menu', source === 'accession');
-    }
+    initSourceExampleMenu(source);
     if (source === 'ebi') queryFormat = 'fastq';
     else if (source === 'accession' || source === 'raw') queryFormat = 'sra';
     syncFormatButtons();
@@ -2025,15 +2417,17 @@ for (const button of document.querySelectorAll('[data-source]')) {
   });
 }
 
-function initUnifiedExampleMenu() {
+function initSourceExampleMenu(source = query.source) {
   const wrap = $('fill-example-wrap');
   const menu = $('fill-example-menu');
   if (!wrap || !menu || typeof menu.appendChild !== 'function' || typeof document.createElement !== 'function') return;
-  wrap.classList?.toggle?.('has-menu', query.source === 'accession');
+  const list = SOURCE_EXAMPLE_MENUS[source] || [];
+  const hasMenu = list.length > 1;
+  wrap.classList?.toggle?.('has-menu', hasMenu);
   const head = menu.querySelector?.('.example-picker-head');
   if (typeof menu.replaceChildren === 'function') menu.replaceChildren();
   if (head) menu.appendChild(head);
-  for (const item of UNIFIED_EXAMPLES) {
+  for (const item of list) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'example-picker-item';
@@ -2047,7 +2441,7 @@ function initUnifiedExampleMenu() {
     menu.appendChild(btn);
   }
 }
-initUnifiedExampleMenu();
+initSourceExampleMenu('accession');
 
 $('fill-example')?.addEventListener('click', () => {
   const ex = SOURCE_EXAMPLES[query.source];
@@ -2061,7 +2455,11 @@ for (const btn of document.querySelectorAll('[data-query-format]')) {
   btn.addEventListener('click', () => {
     queryFormat = btn.dataset.queryFormat || 'sra';
     syncFormatButtons();
-    if (candidates.length) {
+    if (projectTable) {
+      renderCandidates();
+      const generation = query.generation;
+      setTimeout(() => { if (generation === query.generation) void probeProjectFirstRow(generation); }, 0);
+    } else if (candidates.length) {
       applyFormatSelection(candidates);
       renderCandidates();
     }
@@ -2071,9 +2469,27 @@ for (const btn of document.querySelectorAll('[data-query-format]')) {
 for (const btn of document.querySelectorAll('[data-result-select]')) {
   btn.addEventListener('click', () => {
     const mode = btn.dataset.resultSelect;
-    const scope = mode === 'page' || mode === 'invert' ? resultSlice() : candidates;
+    if (projectTable) {
+      const start = (resultPage - 1) * RUN_PAGE_SIZE;
+      const pageRuns = projectTable.runs.slice(start, start + RUN_PAGE_SIZE);
+      if (mode === 'none') {
+        projectTable.selectedRuns.clear();
+      } else if (mode === 'all') {
+        for (const r of projectTable.runs) projectTable.selectedRuns.add(r);
+      } else if (mode === 'page') {
+        for (const r of pageRuns) projectTable.selectedRuns.add(r);
+      } else if (mode === 'invert') {
+        for (const r of projectTable.runs) {
+          if (projectTable.selectedRuns.has(r)) projectTable.selectedRuns.delete(r);
+          else projectTable.selectedRuns.add(r);
+        }
+      }
+      renderCandidates();
+      return;
+    }
+    const scope = mode === 'page' || mode === 'invert' ? resultSlice() : visibleCandidates();
     if (mode === 'none') {
-      for (const d of scope) d.selected = false;
+      for (const d of candidates) d.selected = false;
     } else if (mode === 'invert') {
       for (const d of scope) d.selected = selectable(d) && !d.selected;
     } else {
@@ -2083,63 +2499,307 @@ for (const btn of document.querySelectorAll('[data-result-select]')) {
   });
 }
 
+async function probeProjectCell(run, colId, generation = query.generation, serial = measureSerial) {
+  if (!projectTable || generation !== query.generation) return null;
+  const fmt = effectiveFormatMode();
+  const key = projectCellKey(run, colId, fmt);
+  projectTable.cells.set(key, { state: 'checking' });
+  renderCandidates();
+  try {
+    const res = await invoke('check_run_source', { run, sourceCol: colId, formatMode: fmt });
+    if (!projectTable || generation !== query.generation || serial !== measureSerial) return null;
+    projectTable.cells.set(key, {
+      state: res?.state || 'error',
+      latencyMs: res?.latencyMs ?? null,
+      totalSize: res?.totalSize ?? null,
+      files: Array.isArray(res?.files) ? res.files : [],
+      reason: res?.reason || null,
+      stopQuery: Boolean(res?.stopQuery)
+    });
+    if (res?.stopQuery) projectTable.colStopped.add(colId);
+    renderCandidates();
+    return res;
+  } catch (error) {
+    if (!projectTable || generation !== query.generation || serial !== measureSerial) return null;
+    projectTable.cells.set(key, { state: 'error', reason: String(error) });
+    renderCandidates();
+    return null;
+  }
+}
+
+function updateProjectStatusLine(fmt = effectiveFormatMode()) {
+  if (!projectTable) return;
+  const rec = computeRecommendedColumn(fmt);
+  const firstRun = projectTable.runs[0];
+  let text;
+  if (rec) {
+    const c = getProjectCell(firstRun, rec, fmt);
+    const lat = c.latencyMs != null ? ` ${c.latencyMs} ms` : '';
+    text = projectTable.runs.length > 1
+      ? `${projectTable.accession} · 推荐 ${COLUMN_LABELS[rec]}（首行响应${lat}）；点击列底「全部校验」才检查其他 Run。`
+      : `${projectTable.accession} · 推荐 ${COLUMN_LABELS[rec]}（响应${lat}）；点击列底「加入队列」即可下载。`;
+    query = { ...query, message: text, error: false };
+    message('query-status', text, false);
+  } else {
+    text = `${projectTable.accession} · 当前格式首行暂未发现可用源，可切换格式或点击单元格重试。`;
+    query = { ...query, message: text, error: true };
+    message('query-status', text, true);
+  }
+}
+
+async function probeProjectFirstRow(generation) {
+  if (!projectTable || !projectTable.runs.length || generation !== query.generation) return;
+  const fmt = effectiveFormatMode();
+  const firstRun = projectTable.runs[0];
+  const cols = ordinaryColumnsForFormat(fmt).filter(colId => {
+    const c = getProjectCell(firstRun, colId, fmt);
+    return c.state === 'pending';
+  });
+  if (!cols.length) {
+    updateProjectStatusLine(fmt);
+    return;
+  }
+  const serial = ++measureSerial;
+  measuring = true;
+  const probingMsg = `${projectTable.accession} · 正在并行探测首行 ${firstRun}（${cols.map(c => COLUMN_LABELS[c]).join(' / ')}）…`;
+  query = { ...query, message: probingMsg, error: false };
+  message('query-status', probingMsg, false);
+  renderCandidates();
+  try {
+    await Promise.all(cols.map(colId => probeProjectCell(firstRun, colId, generation, serial)));
+    if (!projectTable || generation !== query.generation || serial !== measureSerial) return;
+    updateProjectStatusLine(fmt);
+  } finally {
+    if (generation === query.generation && serial === measureSerial) {
+      measuring = false;
+      renderCandidates();
+    }
+  }
+}
+
+async function probeProjectColumn(colId, explicitRuns = null) {
+  if (!projectTable || measuring || query.busy || followupBusy) return;
+  const fmt = effectiveFormatMode();
+  const generation = query.generation;
+  const serial = ++measureSerial;
+  const current = () => Boolean(projectTable) && generation === query.generation && serial === measureSerial;
+  const targets = Array.isArray(explicitRuns)
+    ? explicitRuns.slice()
+    : projectTable.runs.filter(run => {
+        const st = getProjectCell(run, colId, fmt).state;
+        return st === 'pending' || st === 'error' || st === 'stopped';
+      });
+  if (!targets.length) {
+    message('query-status', `${COLUMN_LABELS[colId] || colId} 整列已完成核验，可直接点击列底「加入队列」。`);
+    return;
+  }
+  projectTable.colStopped.delete(colId);
+  measuring = true;
+  projectTable.colBusy.add(colId);
+  let doneCount = 0;
+  projectTable.colProgress.set(colId, { done: 0, total: targets.length });
+  renderCandidates();
+  // Keep CNCB serialized (1 worker) to match Lite's polite discovery lane; parallelize AWS/ENA.
+  const workers = colId === 'cncb' ? 1 : colId === 'ena' ? 3 : 4;
+  let nextIdx = 0;
+  let stopped = false;
+  try {
+    await Promise.all(Array.from({ length: Math.min(workers, targets.length) }, async () => {
+      while (current() && !stopped) {
+        const idx = nextIdx++;
+        if (idx >= targets.length) break;
+        const run = targets[idx];
+        message('query-status', `${projectTable.accession} · 正在校验 ${COLUMN_LABELS[colId] || colId}（${doneCount + 1}/${targets.length}）· ${run}…`);
+        const res = await probeProjectCell(run, colId, generation, serial);
+        doneCount++;
+        if (current()) {
+          projectTable.colProgress.set(colId, { done: doneCount, total: targets.length });
+        }
+        if (res?.stopQuery) {
+          stopped = true;
+          break;
+        }
+      }
+    }));
+    if (!current()) return;
+    let availCount = 0;
+    for (const run of projectTable.runs) {
+      if (getProjectCell(run, colId, fmt).state === 'available') availCount++;
+    }
+    const doneMsg = stopped
+      ? `${COLUMN_LABELS[colId] || colId} 触发上游访问限制，已停止后续探测（当前可用 ${availCount}/${projectTable.runs.length}）。`
+      : `${projectTable.accession} · ${COLUMN_LABELS[colId] || colId} 全列校验完成：${availCount} / ${projectTable.runs.length} 个 Run 可用。`;
+    query = { ...query, message: doneMsg, error: stopped };
+    message('query-status', doneMsg, stopped);
+  } catch (error) {
+    if (current()) message('query-status', String(error), true);
+  } finally {
+    if (current()) {
+      projectTable.colBusy.delete(colId);
+      projectTable.colProgress.delete(colId);
+      measuring = false;
+      renderCandidates();
+    }
+  }
+}
+
+async function probeOneCandidateSource(d, s, generation, current) {
+  const wasOfficialConfirmed = s.pending === false && s.available === true && Boolean(d.md5);
+  const t0 = performance.now();
+  const res = await invoke('probe_source', {
+    request: {
+      queryGeneration: generation,
+      sourceIdentity: `${d.id}:${s.url}`,
+      url: s.url,
+      access: d.access || 'public',
+      expectedSize: d.size ?? null
+    }
+  });
+  if (!current()) return { stopped: false, available: false };
+  const ms = Math.max(1, Math.round(performance.now() - t0));
+  const terminalRefusal = Boolean(res?.stopQuery) || [401, 403].includes(Number(res?.httpStatus));
+  const ok = Boolean(res?.available);
+  s.pending = false;
+  if (ok) {
+    s.available = true;
+    s.probeError = null;
+    s.httpStatus = res?.httpStatus ?? 200;
+    s.headerVerified = true;
+    s.latencyMs = ms;
+  } else if (wasOfficialConfirmed && !terminalRefusal) {
+    // Preserve official md5sum.txt / exportExcelFile confirmation when an optional HEAD
+    // size probe hits a transient CNCB burst throttle or proxy timeout.
+    s.available = true;
+    s.probeError = null;
+    s.latencyMs = null;
+  } else {
+    s.available = false;
+    s.probeError = res?.error || null;
+    s.httpStatus = res?.httpStatus ?? null;
+    s.headerVerified = false;
+    s.latencyMs = null;
+    if (d.sources[d.sourceIndex] === s) {
+      const altIdx = d.sources.findIndex(other => other !== s && httpUrl(other.url) && !(other.pending === false && other.available === false));
+      if (altIdx >= 0) d.sourceIndex = altIdx;
+      else d.selected = false;
+    }
+  }
+  const observed = res?.observedSize ?? res?.size;
+  if (observed != null) {
+    s.observedSize = observed;
+    if (d.size == null) d.size = observed;
+  }
+  renderCandidates();
+  return { stopped: Boolean(res?.stopQuery), available: s.available, latencyMs: ms };
+}
+
+async function probeCandidateFirstRow(generation) {
+  const rows = groupedCandidateRows();
+  if (!rows.length || generation !== query.generation || measuring) return;
+  const firstRow = rows[0];
+  const targets = [];
+  for (const d of firstRow.items) {
+    for (const s of d.sources || []) {
+      const needProbe = s.pending !== false || (s.available && (s.observedSize ?? d.size) == null);
+      if (needProbe && httpUrl(s.url)) targets.push({ d, s });
+    }
+  }
+  if (!targets.length) return;
+  const serial = ++measureSerial;
+  const current = () => serial === measureSerial && generation === query.generation;
+  measuring = true;
+  message('result-probe-status', `正在快速探测首行 ${firstRow.key}…`);
+  renderCandidates();
+  try {
+    const results = await Promise.all(targets.map(({ d, s }) => probeOneCandidateSource(d, s, generation, current)));
+    if (!current()) return;
+    const ok = results.find(r => r.available);
+    if (ok) {
+      message('result-probe-status', `首行可用（${ok.latencyMs} ms）；点击列顶「校验全部」可核验全部 ${rows.length} 行精确大小。`);
+    } else {
+      message('result-probe-status', '首行暂不可用，可查看状态或点击「校验全部」核验其余项。', true);
+    }
+  } finally {
+    if (current()) {
+      measuring = false;
+      renderCandidates();
+    }
+  }
+}
+
 async function probeColumn(colId) {
   if (measuring || query.busy || followupBusy) return;
   const serial = ++measureSerial, generation = query.generation;
   const current = () => serial === measureSerial && generation === query.generation;
-  const pageRows = visibleRunRows();
+  const allRows = groupedCandidateRows();
   const targets = [];
-  for (const row of pageRows) {
+  for (const row of allRows) {
     for (const d of row.items) {
       (d.sources || []).forEach((s, idx) => {
-        if (sourceColumnId(s) === colId && httpUrl(s.url)) targets.push({ d, s, idx });
+        const fullyVerified = s.pending === false && s.available === true && (s.observedSize ?? d.size) != null;
+        if (sourceColumnId(s) === colId && httpUrl(s.url) && !fullyVerified) {
+          targets.push({ d, s, idx });
+        }
       });
     }
   }
-  if (!targets.length) return;
-  measuring = true;
-  renderCandidates();
-  let okCount = 0;
-  try {
-    for (const { d, s } of targets) {
-      if (!current()) return;
-      message('result-probe-status', `正在校验 ${COLUMN_LABELS[colId] || colId} · ${d.filename}…`);
-      const t0 = performance.now();
-      const res = await invoke('probe_source', {
-        request: {
-          queryGeneration: generation,
-          sourceIdentity: `${d.id}:${s.url}`,
-          url: s.url,
-          access: d.access || 'public',
-          expectedSize: d.size ?? null
-        }
-      });
-      if (!current()) return;
-      const ms = Math.max(1, Math.round(performance.now() - t0));
-      s.pending = false;
-      s.available = Boolean(res?.available);
-      s.probeError = res?.error || null;
-      s.httpStatus = res?.httpStatus ?? null;
-      s.headerVerified = s.available;
-      const observed = res?.observedSize ?? res?.size;
-      if (observed != null) {
-        s.observedSize = observed;
-        if (d.size == null) d.size = observed;
-      }
-      if (s.available) {
-        s.latencyMs = ms;
-        okCount++;
-      } else {
-        s.latencyMs = null;
-        if (d.sources[d.sourceIndex] === s) {
-          const altIdx = d.sources.findIndex(other => other !== s && httpUrl(other.url) && !(other.pending === false && other.available === false));
-          if (altIdx >= 0) d.sourceIndex = altIdx;
-          else d.selected = false;
-        }
+  if (!targets.length) {
+    message('result-probe-status', `${COLUMN_LABELS[colId] || colId} 全列均已核验可用。`);
+    return;
+  }
+  // Lazy official MD5 fetch for HRA projects only when full-column verify starts and MD5 is missing.
+  const hraAcc = candidates.find(d => /^HRA\d+$/i.test(d.accession || '') && !d.md5)?.accession;
+  if (hraAcc && hraMd5LoadedFor !== hraAcc) {
+    hraMd5LoadedFor = hraAcc;
+    void invoke('fetch_hra_md5', { accession: hraAcc }).then(map => {
+      if (!map || generation !== query.generation) return;
+      for (const d of candidates) {
+        const key = `${d.run}/${d.filename}`;
+        if (!d.md5 && map[key]) d.md5 = map[key];
       }
       renderCandidates();
+    }).catch(() => { /* optional official md5 enrichment */ });
+  }
+  measuring = true;
+  renderCandidates();
+  let nextIdx = 0;
+  let stopped = false;
+  // CNCB download host burst-throttles concurrent HEAD probes; verify CNCB serially with pacing.
+  const workerCount = colId === 'cncb' ? 1 : Math.min(4, targets.length);
+  try {
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+      while (current() && !stopped) {
+        const idx = nextIdx++;
+        if (idx >= targets.length) break;
+        const { d, s } = targets[idx];
+        message('result-probe-status', `正在${workerCount === 1 ? '串行' : '并发'}校验 ${COLUMN_LABELS[colId] || colId}（${idx + 1}/${targets.length}）· ${d.filename}…`);
+        const outcome = await probeOneCandidateSource(d, s, generation, current);
+        if (outcome.stopped) {
+          stopped = true;
+          break;
+        }
+        if (colId === 'cncb' && idx + 1 < targets.length && current()) {
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
+      }
+    }));
+    if (!current()) return;
+    let totalCol = 0, okTotal = 0;
+    for (const row of allRows) {
+      for (const d of row.items) {
+        for (const s of d.sources || []) {
+          if (sourceColumnId(s) === colId) {
+            totalCol++;
+            if (s.pending === false && s.available) okTotal++;
+          }
+        }
+      }
     }
-    message('result-probe-status', `${COLUMN_LABELS[colId] || colId} 校验完成：${okCount} / ${targets.length} 项可用。`);
+    if (stopped) {
+      message('result-probe-status', `${COLUMN_LABELS[colId] || colId} 触发源站限制，已停止后续探测（可用 ${okTotal}/${totalCol}）。`, true);
+    } else {
+      message('result-probe-status', `${COLUMN_LABELS[colId] || colId} 全列校验完成：${okTotal} / ${totalCol} 项可用。`);
+    }
   } catch (error) {
     if (current()) message('result-probe-status', String(error), true);
   } finally {
@@ -2148,6 +2808,13 @@ async function probeColumn(colId) {
 }
 
 $('hub-result-rows')?.addEventListener('change', e => {
+  const ptRun = e.target.dataset.ptRowCheck;
+  if (ptRun !== undefined && projectTable) {
+    if (e.target.checked) projectTable.selectedRuns.add(ptRun);
+    else projectTable.selectedRuns.delete(ptRun);
+    renderCandidates();
+    return;
+  }
   const rowKey = e.target.dataset.rowCheck;
   if (rowKey !== undefined) {
     const row = groupedCandidateRows().find(r => r.key === rowKey);
@@ -2159,6 +2826,89 @@ $('hub-result-rows')?.addEventListener('change', e => {
 });
 
 $('hub-result-rows')?.addEventListener('click', e => {
+  const ptColProbe = e.target.closest('[data-pt-col-probe]');
+  if (ptColProbe && !ptColProbe.disabled) {
+    void probeProjectColumn(ptColProbe.dataset.ptColProbe);
+    return;
+  }
+  const ptColRetry = e.target.closest('[data-pt-col-retry]');
+  if (ptColRetry && !ptColRetry.disabled && projectTable) {
+    const colId = ptColRetry.dataset.ptColRetry;
+    const fmt = effectiveFormatMode();
+    const retryRuns = projectTable.runs.filter(run => {
+      const st = getProjectCell(run, colId, fmt).state;
+      return st === 'error' || st === 'stopped';
+    });
+    void probeProjectColumn(colId, retryRuns);
+    return;
+  }
+  const ptColAdopt = e.target.closest('[data-pt-col-adopt]');
+  if (ptColAdopt && !ptColAdopt.disabled) {
+    const colId = ptColAdopt.dataset.ptColAdopt;
+    const built = buildProjectColumnDrafts(colId);
+    const fresh = adopt(drafts, built);
+    drafts.push(...fresh);
+    message('submit-status', `已从 ${COLUMN_LABELS[colId] || colId} 加入 ${fresh.length} 个文件到下载队列。`);
+    showToast(`已加入 ${fresh.length} 个文件到队列`);
+    renderDrafts();
+    return;
+  }
+  const ptCellProbe = e.target.closest('[data-pt-cell-probe]');
+  if (ptCellProbe && !ptCellProbe.disabled && !measuring) {
+    const run = ptCellProbe.dataset.ptCellProbe;
+    const colId = ptCellProbe.dataset.ptCol;
+    const serial = ++measureSerial;
+    measuring = true;
+    void probeProjectCell(run, colId, query.generation, serial).finally(() => {
+      if (serial === measureSerial) { measuring = false; renderCandidates(); }
+    });
+    return;
+  }
+  const ptCellAdopt = e.target.closest('[data-pt-cell-adopt]');
+  if (ptCellAdopt && projectTable) {
+    const run = ptCellAdopt.dataset.ptCellAdopt;
+    const colId = ptCellAdopt.dataset.ptCol;
+    const fmt = effectiveFormatMode();
+    const cell = getProjectCell(run, colId, fmt);
+    if (cell.state === 'available' && cell.files?.length) {
+      const built = cell.files.map(f => ({
+        id: `pt:${query.generation}:${colId}:${run}:${f.filename}`,
+        access: 'public',
+        accession: projectTable.accession || run,
+        run,
+        filename: f.filename,
+        name: f.filename,
+        size: f.size ?? null,
+        md5: f.md5 ?? null,
+        sources: [{
+          sourceName: f.sourceName || COLUMN_LABELS[colId] || colId,
+          url: f.url,
+          protocol: f.protocol || 'https',
+          pending: false,
+          available: true,
+          headerVerified: true,
+          observedSize: f.size ?? null,
+          latencyMs: cell.latencyMs ?? null
+        }],
+        sourceIndex: 0,
+        selected: true
+      }));
+      const fresh = adopt(drafts, built);
+      drafts.push(...fresh);
+      message('submit-status', `已将 ${run}（${COLUMN_LABELS[colId] || colId}，${fresh.length} 个文件）加入待下载队列。`);
+      showToast(`已加入 ${run} 到队列`);
+      renderDrafts();
+    }
+    return;
+  }
+  const ptRow = e.target.closest('tr[data-pt-row]');
+  if (ptRow && projectTable && !e.target.closest('label, input, button')) {
+    const run = ptRow.dataset.ptRow;
+    if (projectTable.selectedRuns.has(run)) projectTable.selectedRuns.delete(run);
+    else projectTable.selectedRuns.add(run);
+    renderCandidates();
+    return;
+  }
   const colProbeBtn = e.target.closest('[data-col-probe]');
   if (colProbeBtn && !colProbeBtn.disabled) {
     void probeColumn(colProbeBtn.dataset.colProbe);
@@ -2196,6 +2946,13 @@ $('result-stop')?.addEventListener('click', () => {
   renderCandidates();
   message('result-probe-status', '已停止核验。');
 });
+$('pt-stop')?.addEventListener('click', () => {
+  stopMeasurements();
+  renderCandidates();
+  message('query-status', '已停止核验；已完成结果已保留。');
+});
+$('pt-prev')?.addEventListener('click', () => { resultPage--; renderCandidates(); });
+$('pt-next')?.addEventListener('click', () => { resultPage++; renderCandidates(); });
 
 $('result-probe')?.addEventListener('click', async () => {
   if (measuring || query.busy || followupBusy) return;
@@ -2236,7 +2993,18 @@ $('result-probe')?.addEventListener('click', async () => {
 $('result-prev')?.addEventListener('click', () => { resultPage--; renderCandidates(); });
 $('result-next')?.addEventListener('click', () => { resultPage++; renderCandidates(); });
 $('result-adopt')?.addEventListener('click', () => {
-  const fresh = adopt(drafts, candidates);
+  if (projectTable) {
+    const col = preferredProjectColumn();
+    if (!col) return;
+    const built = buildProjectColumnDrafts(col);
+    const fresh = adopt(drafts, built);
+    drafts.push(...fresh);
+    message('submit-status', `已将 ${COLUMN_LABELS[col] || col} 的 ${fresh.length} 个文件加入待下载队列。`);
+    showToast(`已加入 ${fresh.length} 个文件到队列`);
+    renderDrafts();
+    return;
+  }
+  const fresh = adopt(drafts, visibleCandidates());
   drafts.push(...fresh);
   message('submit-status', `已将 ${fresh.length} 项加入待下载队列。`);
   showToast(`已加入 ${fresh.length} 个文件到队列`);
@@ -2259,6 +3027,25 @@ $('queue-probe')?.addEventListener('click', async () => {
 $('choose-directory').addEventListener('click', () => { downloadDefaults.touchDirectory(); void directoryPicker.choose(); });
 $('directory')?.addEventListener('input', () => { downloadDefaults.touchDirectory(); directoryPicker.invalidate(); message('directory-status', ''); renderGates(); });
 $('query-input')?.addEventListener('input', () => invalidateQuery());
+$('query-input')?.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (!$('query-button')?.disabled) {
+    void runQuery(event);
+  }
+});
+
+const onExternalLinkClick = event => {
+  const anchor = event.target?.closest?.('a[data-external-url]');
+  if (!anchor) return;
+  event.preventDefault();
+  const url = anchor.getAttribute('data-external-url') || anchor.getAttribute('href') || '';
+  if (!httpUrl(url)) return;
+  void invoke('open_external_url', { url }).catch(error => {
+    showToast(`无法打开浏览器：${error}`, true);
+  });
+};
+document.addEventListener('click', onExternalLinkClick);
 
 if ($('guided-read')) {
   mountGuidedExtraction({
@@ -2568,6 +3355,10 @@ $('retry-persistence')?.addEventListener('click', retryPersistence);
 $('theme-toggle')?.addEventListener('click', toggleTheme);
 $('sidebar-toggle')?.addEventListener('click', () => document.body.classList.toggle('sidebar-collapsed'));
 const onProKeydown = event => {
+  if (event.key === 'Escape' && $('support-qr-lightbox') && !$('support-qr-lightbox').hidden) {
+    $('support-qr-lightbox').hidden = true;
+    return;
+  }
   if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
   const key = (event.key || '').toLowerCase();
   if (key === 'k') {
@@ -2591,7 +3382,37 @@ document.addEventListener('keydown', onProKeydown);
 $('verify-md5')?.addEventListener('change', () => downloadDefaults.touchMd5());
 
 $('settings-theme')?.addEventListener('change', () => preferences.edit({ theme: $('settings-theme').value }));
-$('settings-concurrency')?.addEventListener('change', () => preferences.edit({ maxConcurrentFiles: Number($('settings-concurrency').value) }));
+$('settings-concurrency')?.addEventListener('change', () => {
+  const sel = $('settings-concurrency');
+  const custom = $('settings-concurrency-custom');
+  if (sel.value === 'custom') {
+    if (custom) {
+      custom.hidden = false;
+      const cur = Number(preferences.state.draft.maxConcurrentFiles ?? 5);
+      const next = cur > 5 && cur <= 32 ? cur : Math.max(1, Math.min(32, Math.trunc(Number(custom.value)) || 8));
+      custom.value = String(next);
+      custom.focus();
+      preferences.edit({ maxConcurrentFiles: next });
+    }
+  } else {
+    if (custom) custom.hidden = true;
+    preferences.edit({ maxConcurrentFiles: Number(sel.value) });
+  }
+});
+$('settings-concurrency-custom')?.addEventListener('change', () => {
+  const custom = $('settings-concurrency-custom');
+  if (!custom) return;
+  const n = Math.max(1, Math.min(32, Math.trunc(Number(custom.value)) || 5));
+  custom.value = String(n);
+  preferences.edit({ maxConcurrentFiles: n });
+});
+$('support-qr-trigger')?.addEventListener('click', () => {
+  const lb = $('support-qr-lightbox');
+  if (lb) lb.hidden = false;
+});
+$('support-qr-lightbox')?.addEventListener('click', e => {
+  if (e.target === $('support-qr-lightbox')) $('support-qr-lightbox').hidden = true;
+});
 $('settings-md5')?.addEventListener('change', () => preferences.edit({ verifyMd5Default: $('settings-md5').checked }));
 $('settings-advanced-options')?.addEventListener('change', () => {
   const show = $('settings-advanced-options').checked;
@@ -2665,36 +3486,59 @@ function formatUpdateMb(bytes) {
   return `${mb.toFixed(1)} MB`;
 }
 
+function formatReleaseRoute(info) {
+  if (!info || typeof info !== 'object') return '';
+  const source = info.sourceLabel || info.source || '';
+  const mode = info.accessMode || info.mode || '';
+  if (!source) return '';
+  const channel = mode ? `${source} · ${mode}` : source;
+  return info.usedFallback ? `已自动回退至「${channel}」` : `来源：${channel}`;
+}
+
+function showUpdateBannerPrompt(version, text, allowApply = true) {
+  if (updateBannerDismissed) return;
+  const ver = version ? `v${version}` : '';
+  if ($('update-banner')) $('update-banner').hidden = false;
+  if ($('update-banner-text') && text) $('update-banner-text').textContent = text;
+  if ($('update-banner-apply')) {
+    $('update-banner-apply').hidden = !allowApply;
+    $('update-banner-apply').disabled = !allowApply;
+    if (ver) $('update-banner-apply').textContent = `立即更新至 ${ver} 并打开新版`;
+  }
+}
+
 function handleUpdateProgress(payload) {
   if (!payload || typeof payload !== 'object') return;
   const ver = payload.version ? `v${payload.version}` : '';
+  const route = payload.source
+    ? `${payload.source}${payload.mode ? ` · ${payload.mode}` : ''}`
+    : '';
   let text = '';
-  if (payload.stage === 'checking') {
-    text = '正在后台检查最新版本…';
+  if (payload.stage === 'checking' || payload.stage === 'checksum' || payload.stage === 'fallback') {
+    text = payload.detail || (payload.stage === 'checksum' ? '正在获取更新包 SHA-256 校验文件…' : '正在检查最新版本…');
   } else if (payload.stage === 'downloading') {
     const pct = Number(payload.percent) || 0;
     const detail = payload.total > 0
       ? `${pct}%（${formatUpdateMb(payload.downloaded)} / ${formatUpdateMb(payload.total)}）`
       : formatUpdateMb(payload.downloaded);
-    text = `正在后台静默下载 ${ver} 更新包：${detail}…`;
+    const via = route ? `（${route}）` : '';
+    text = `正在下载 ${ver} 更新包${via}：${detail}…`;
   } else if (payload.stage === 'verifying') {
     text = `正在校验 ${ver} 更新包完整性（SHA-256）…`;
   } else if (payload.stage === 'ready') {
     preparedReleaseVersion = payload.version || preparedReleaseVersion;
-    text = `新版本 ${ver} 已在后台下载校验完成，可一键静默安装并自动打开新版。`;
+    const via = route ? `（${route}）` : '';
+    text = `新版本 ${ver} 已下载并校验完成${via}，可一键静默安装并自动打开新版。`;
   } else if (payload.stage === 'applying') {
     text = `正在后台静默安装 ${ver} 并自动打开新版本窗口，请稍候…`;
   }
   if (!text) return;
   message('release-status', text);
-  if ($('update-banner-text')) $('update-banner-text').textContent = text;
-  if (payload.stage === 'ready' && !updateBannerDismissed) {
-    if ($('update-banner')) $('update-banner').hidden = false;
-    if ($('update-banner-apply')) {
-      $('update-banner-apply').hidden = false;
-      $('update-banner-apply').disabled = false;
-      $('update-banner-apply').textContent = `立即更新至 ${ver} 并打开新版`;
-    }
+  if (payload.stage !== 'checking' && $('update-banner-text')) {
+    $('update-banner-text').textContent = text;
+  }
+  if (payload.stage === 'ready') {
+    showUpdateBannerPrompt(payload.version || preparedReleaseVersion, text, true);
     if ($('release-install')) {
       $('release-install').hidden = false;
       $('release-install').textContent = `立即静默更新至 ${ver} 并打开新版`;
@@ -2705,31 +3549,34 @@ function handleUpdateProgress(payload) {
 async function runSilentBackgroundUpdateCheck() {
   if (!connected || disposed) return;
   try {
-    const release = await invoke('check_pro_release');
+    const release = await invoke('check_pro_release', { silent: true });
     if (!release?.available || disposed) return;
+    const route = formatReleaseRoute(release);
+    const noteSuffix = release.notes ? ` · ${release.notes}` : '';
+    const foundMsg = `发现新版本 v${release.latest}（当前 v${release.current}${route ? `，${route}` : ''}）${noteSuffix}，正在后台静默准备更新包…`;
     if ($('release-install')) {
       $('release-install').hidden = false;
       $('release-install').textContent = `立即静默更新至 v${release.latest} 并打开新版`;
     }
-    message('release-status', `发现新版本 v${release.latest}，正在后台静默下载更新包…`);
-    const prep = await invoke('prepare_pro_release');
-    if (prep?.ready && !disposed) {
-      preparedReleaseVersion = prep.latest || release.latest;
-      if (!updateBannerDismissed && $('update-banner')) {
-        $('update-banner').hidden = false;
-        if ($('update-banner-text')) {
-          $('update-banner-text').textContent = `新版本 v${preparedReleaseVersion} 已在后台静默下载校验完成，点击立即无感升级并打开新版。`;
-        }
-        if ($('update-banner-apply')) {
-          $('update-banner-apply').hidden = false;
-          $('update-banner-apply').disabled = false;
-          $('update-banner-apply').textContent = `立即更新至 v${preparedReleaseVersion} 并打开新版`;
-        }
+    message('release-status', foundMsg);
+    showUpdateBannerPrompt(release.latest, foundMsg, true);
+    try {
+      const prep = await invoke('prepare_pro_release');
+      if (prep?.ready && !disposed) {
+        preparedReleaseVersion = prep.latest || release.latest;
+        const readyMsg = `新版本 v${preparedReleaseVersion} 已在后台下载校验完成，点击立即静默安装并自动打开新版。`;
+        showUpdateBannerPrompt(preparedReleaseVersion, readyMsg, true);
+        message('release-status', readyMsg);
       }
-      message('release-status', `新版本 v${preparedReleaseVersion} 已在后台就绪，点击下方按钮立即静默安装并自动打开新版。`);
+    } catch {
+      if (!disposed) {
+        const retryMsg = `发现新版本 v${release.latest}，后台预下载暂未完成，可点击「立即更新」重试。`;
+        showUpdateBannerPrompt(release.latest, retryMsg, true);
+        message('release-status', retryMsg);
+      }
     }
   } catch {
-    // 后台静默检查/预下载失败不打扰正常使用
+    // 后台静默检查失败不打扰正常使用
   }
 }
 
@@ -2741,7 +3588,7 @@ async function applySilentUpdate() {
   if ($('release-check')) $('release-check').disabled = true;
   message('release-status', preparedReleaseVersion
     ? `正在应用已校验的 v${preparedReleaseVersion} 更新并自动重启，请稍候…`
-    : '正在后台下载更新包并校验 SHA-256，完成后自动静默更新并打开新版…');
+    : '正在后台检查并下载更新包（支持自动多源回退与 SHA-256 校验），完成后自动静默更新并打开新版…');
   try {
     const res = await invoke('install_pro_release');
     if (res?.upToDate) {
@@ -2769,21 +3616,30 @@ async function applySilentUpdate() {
 
 $('release-check')?.addEventListener('click', async () => {
   $('release-check').disabled = true;
-  message('release-status', '正在连接官网检查最新版本…');
+  message('release-status', '正在检查更新（首选源 · 正常访问）…');
   try {
-    const release = await invoke('check_pro_release');
+    const release = await invoke('check_pro_release', { silent: false });
     const installBtn = $('release-install');
     if (installBtn) {
       installBtn.hidden = !release.available;
       if (release.available) installBtn.textContent = `立即静默更新至 v${release.latest} 并打开新版`;
     }
+    const route = formatReleaseRoute(release);
+    const routeSuffix = route ? `（${route}）` : '';
+    const noteSuffix = release.available && release.notes ? ` · ${release.notes}` : '';
     const msg = release.available
-      ? `发现新版本 v${release.latest}（当前 v${release.current}），点击「立即静默更新」将在后台完成安装并自动打开新版。`
-      : `当前已是最新版本（v${release.current}）。`;
+      ? `发现新版本 v${release.latest}（当前 v${release.current}）${routeSuffix}${noteSuffix}，点击「立即静默更新」将在后台完成安装并自动打开新版。`
+      : `当前已是最新版本（v${release.current}）${routeSuffix}。`;
     message('release-status', msg);
+    if (release.available) {
+      updateBannerDismissed = false;
+      showUpdateBannerPrompt(release.latest, msg, true);
+    }
     showToast(msg);
   } catch (error) {
-    message('release-status', String(error), true);
+    const errText = String(error);
+    message('release-status', errText, true);
+    showToast(errText, true);
   } finally {
     $('release-check').disabled = false;
   }
@@ -2930,6 +3786,7 @@ window.addEventListener('beforeunload', () => {
   if (backgroundUpdateTimer) { clearTimeout(backgroundUpdateTimer); backgroundUpdateTimer = null; }
   document.removeEventListener?.('visibilitychange', invalidateVisibleRates);
   document.removeEventListener?.('keydown', onProKeydown);
+  document.removeEventListener?.('click', onExternalLinkClick);
   window.removeEventListener?.('focus', onProWindowFocus);
   rates.clear();
   unlisten?.();

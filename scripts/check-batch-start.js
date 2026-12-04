@@ -7,10 +7,12 @@ function harness(startDownload) {
   let id = 10000;
   const context = vm.createContext({ console, Set, Date, currentUser: { token: 'fixture', trafficLimit: 1e12, trafficConsumed: 0 },
     defaultDir: 'G:\\batch03-https', currentQueue: [{name:'a',url:'https://example.invalid/a',size:100}], activeDownloads: [], completedDownloads: [], failedDownloads: [],
-    maxConcurrentDownloadsSetting: 3, isDownloading: false, window: { api: {startDownload} }, document: {getElementById:el},
+    maxConcurrentDownloadsSetting: 3, isSubmittingTransfers: false, window: { api: {startDownload} }, document: {getElementById:el},
     ensureTransferConnection: async()=>true, allocateTransferId:()=>++id, formatBytes:String,
     switchTab:tab=>calls.push(tab), switchTransferSubTab(){}, renderDownloadingList(){}, updateTransferCounts(){}, refreshUserInfo:async()=>{},
+    saveCurrentTabState(){}, syncTransfersToStorage(){}, handleDownloadStatus(){}, cancelHubCheck(){},
     showToast:(...m)=>messages.push(m) });
+  context.renderQueue=()=>context.syncQueueActions();
   vm.runInContext(source.slice(source.indexOf('const queueExcluded'),source.indexOf('window.changeQueuePage=')),context);
   vm.runInContext(source.slice(source.indexOf('async function startDownload('),source.indexOf('let desktopSubmission')),context);
   return {context,elements,messages,calls};
@@ -23,8 +25,9 @@ function harness(startDownload) {
   assert.match(failure.messages.at(-1)[0],/fixture IPC startup failure/);
   assert.equal(failure.messages.at(-1)[1],'error');
   assert.equal(failure.elements.get('transferBatchError').hidden,false);
-  assert.equal(failure.context.isDownloading,false);
-  assert.equal(failure.elements.get('downloadBtn').disabled,false);
+  assert.equal(failure.context.isSubmittingTransfers,false);
+  assert.equal(failure.context.currentQueue.length,0,'handed-off failures belong to transfers, not hub drafts');
+  assert.equal(failure.elements.get('downloadBtn').disabled,true,'empty hub selection stays disabled after release');
   let starts=0, release;
   const ok=harness(async files=>{starts++; assert.equal(files[0].name,'a'); await new Promise(r=>release=r);});
   let connect;

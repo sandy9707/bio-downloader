@@ -189,6 +189,16 @@ pub async fn open_order_cashier(
 }
 
 const DOWNLOAD_PAGE: &str = "https://biodown-pro.ye.aimeals.cn/download";
+const MAIN_CHANGELOG_API: &str = "https://biodown.ye.aimeals.cn/api/changelog";
+const GH_PROXY_RELEASES_API: &str =
+    "https://gh-proxy.org/https://api.github.com/repos/sandy9707/bio-downloader/releases?per_page=15";
+const GITHUB_RELEASES_API: &str =
+    "https://api.github.com/repos/sandy9707/bio-downloader/releases?per_page=15";
+const OFFICIAL_PRO_DOWNLOAD_BASE: &str = "https://biodown.ye.aimeals.cn/downloads/pro3";
+const GH_PROXY_RELEASE_DOWNLOAD_BASE: &str =
+    "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download";
+const GITHUB_RELEASE_DOWNLOAD_BASE: &str =
+    "https://github.com/sandy9707/bio-downloader/releases/download";
 
 #[tauri::command]
 pub async fn open_pro_downloads(request: OpenRequest) -> Result<(), String> {
@@ -197,6 +207,447 @@ pub async fn open_pro_downloads(request: OpenRequest) -> Result<(), String> {
         .await
         .map_err(|_| OPEN_FAILED.to_string())?
         .map_err(str::to_string)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NetAccessMode {
+    Normal,
+    NoProxy,
+}
+
+impl NetAccessMode {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Normal => "正常访问",
+            Self::NoProxy => "无代理直连",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReleaseSourceKind {
+    ProDownloadPage,
+    MainChangelog,
+    GhProxyApi,
+    GitHubApi,
+}
+
+impl ReleaseSourceKind {
+    const ALL: [Self; 4] = [
+        Self::ProDownloadPage,
+        Self::MainChangelog,
+        Self::GhProxyApi,
+        Self::GitHubApi,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::ProDownloadPage => "Pro 官网下载页",
+            Self::MainChangelog => "官网主站更新接口",
+            Self::GhProxyApi => "GitHub 加速镜像",
+            Self::GitHubApi => "GitHub 官方接口",
+        }
+    }
+
+    fn url(self) -> &'static str {
+        match self {
+            Self::ProDownloadPage => DOWNLOAD_PAGE,
+            Self::MainChangelog => MAIN_CHANGELOG_API,
+            Self::GhProxyApi => GH_PROXY_RELEASES_API,
+            Self::GitHubApi => GITHUB_RELEASES_API,
+        }
+    }
+
+    fn is_github_api(self) -> bool {
+        matches!(self, Self::GhProxyApi | Self::GitHubApi)
+    }
+
+    fn preferred_asset_channel(self) -> AssetChannel {
+        match self {
+            Self::ProDownloadPage | Self::MainChangelog => AssetChannel::Official,
+            Self::GhProxyApi => AssetChannel::GhProxy,
+            Self::GitHubApi => AssetChannel::GitHub,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AssetChannel {
+    Official,
+    GhProxy,
+    GitHub,
+}
+
+impl AssetChannel {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Official => "官网主站",
+            Self::GhProxy => "GitHub 加速镜像",
+            Self::GitHub => "GitHub 官方",
+        }
+    }
+
+    fn installer_url(self, version: &str, file_name: &str) -> String {
+        match self {
+            Self::Official => format!("{OFFICIAL_PRO_DOWNLOAD_BASE}/{version}/{file_name}"),
+            Self::GhProxy => {
+                format!("{GH_PROXY_RELEASE_DOWNLOAD_BASE}/v{version}/{file_name}")
+            }
+            Self::GitHub => format!("{GITHUB_RELEASE_DOWNLOAD_BASE}/v{version}/{file_name}"),
+        }
+    }
+
+    fn sha256_url(self, version: &str) -> String {
+        match self {
+            Self::Official => format!("{OFFICIAL_PRO_DOWNLOAD_BASE}/{version}/SHA256SUMS.txt"),
+            Self::GhProxy => {
+                format!("{GH_PROXY_RELEASE_DOWNLOAD_BASE}/v{version}/SHA256SUMS.txt")
+            }
+            Self::GitHub => format!("{GITHUB_RELEASE_DOWNLOAD_BASE}/v{version}/SHA256SUMS.txt"),
+        }
+    }
+}
+
+fn ordered_asset_channels(preferred: AssetChannel) -> [AssetChannel; 3] {
+    match preferred {
+        AssetChannel::Official => [
+            AssetChannel::Official,
+            AssetChannel::GhProxy,
+            AssetChannel::GitHub,
+        ],
+        AssetChannel::GhProxy => [
+            AssetChannel::GhProxy,
+            AssetChannel::Official,
+            AssetChannel::GitHub,
+        ],
+        AssetChannel::GitHub => [
+            AssetChannel::GitHub,
+            AssetChannel::GhProxy,
+            AssetChannel::Official,
+        ],
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ProxyEnvironment {
+    env_proxy: bool,
+    os_http_proxy: Option<String>,
+}
+
+impl ProxyEnvironment {
+    fn has_any(&self) -> bool {
+        self.env_proxy || self.os_http_proxy.is_some()
+    }
+}
+
+fn has_env_proxy() -> bool {
+    const KEYS: [&str; 6] = [
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ];
+    KEYS.iter()
+        .any(|k| std::env::var(k).ok().is_some_and(|v| !v.trim().is_empty()))
+}
+
+fn normalize_http_proxy_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let candidate = if trimmed.contains("://") {
+        trimmed.to_string()
+    } else {
+        format!("http://{trimmed}")
+    };
+    let parsed = reqwest::Url::parse(&candidate).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return None;
+    }
+    Some(candidate)
+}
+
+#[allow(dead_code)]
+fn parse_windows_proxy_server(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if !trimmed.contains('=') {
+        return normalize_http_proxy_url(trimmed);
+    }
+    let mut https_candidate = None;
+    let mut http_candidate = None;
+    for part in trimmed.split(';') {
+        let Some((scheme, addr)) = part.trim().split_once('=') else {
+            continue;
+        };
+        let key = scheme.trim().to_ascii_lowercase();
+        let val = addr.trim();
+        if val.is_empty() {
+            continue;
+        }
+        if key == "https" && https_candidate.is_none() {
+            https_candidate = normalize_http_proxy_url(val);
+        } else if key == "http" && http_candidate.is_none() {
+            http_candidate = normalize_http_proxy_url(val);
+        }
+    }
+    https_candidate.or(http_candidate)
+}
+
+#[allow(dead_code)]
+fn parse_macos_scutil_proxy(output: &str) -> Option<String> {
+    let mut values = std::collections::HashMap::new();
+    for line in output.lines() {
+        if let Some((key, val)) = line.split_once(':') {
+            values.insert(key.trim(), val.trim());
+        }
+    }
+    for (enable_k, host_k, port_k) in [
+        ("HTTPSEnable", "HTTPSProxy", "HTTPSPort"),
+        ("HTTPEnable", "HTTPProxy", "HTTPPort"),
+    ] {
+        if values.get(enable_k).copied() == Some("1") {
+            if let (Some(host), Some(port)) = (values.get(host_k), values.get(port_k)) {
+                if !host.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) && !port.is_empty()
+                {
+                    if let Some(url) = normalize_http_proxy_url(&format!("{host}:{port}")) {
+                        return Some(url);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "windows")]
+fn detect_os_http_proxy() -> Option<String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(
+            hkey: isize,
+            lp_sub_key: *const u16,
+            lp_value: *const u16,
+            dw_flags: u32,
+            pdw_type: *mut u32,
+            pv_data: *mut std::ffi::c_void,
+            pcb_data: *mut u32,
+        ) -> i32;
+    }
+    // Win32 HKEY_CURRENT_USER = (HKEY)(ULONG_PTR)(LONG)0x80000001 (sign-extended on x64).
+    const HKEY_CURRENT_USER: isize = -2_147_483_647i32 as isize;
+    const RRF_RT_REG_DWORD: u32 = 0x0000_0010;
+    const RRF_RT_REG_SZ: u32 = 0x0000_0002;
+    let wide = |s: &str| -> Vec<u16> { OsStr::new(s).encode_wide().chain(Some(0)).collect() };
+    let subkey = wide(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
+    let enable_name = wide("ProxyEnable");
+    let mut enabled: u32 = 0;
+    let mut enabled_len = std::mem::size_of::<u32>() as u32;
+    // SAFETY: valid UTF-16 key/value names and exact byte size of `enabled`.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            enable_name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&mut enabled as *mut u32).cast(),
+            &mut enabled_len,
+        )
+    };
+    if status != 0 || enabled == 0 {
+        return None;
+    }
+    let server_name = wide("ProxyServer");
+    let mut buf_bytes: u32 = 0;
+    // SAFETY: querying required byte length with null data buffer.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            server_name.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut buf_bytes,
+        )
+    };
+    if status != 0 || buf_bytes == 0 || buf_bytes > 16_384 {
+        return None;
+    }
+    let mut buf = vec![0u16; (buf_bytes as usize).div_ceil(2) + 1];
+    let mut out_bytes = (buf.len() * 2) as u32;
+    // SAFETY: writable UTF-16 buffer sized to at least `buf_bytes`.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            server_name.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut out_bytes,
+        )
+    };
+    if status != 0 {
+        return None;
+    }
+    let nul = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    let raw = String::from_utf16_lossy(&buf[..nul]);
+    parse_windows_proxy_server(&raw)
+}
+
+#[cfg(target_os = "macos")]
+fn detect_os_http_proxy() -> Option<String> {
+    let output = Command::new("/usr/sbin/scutil")
+        .arg("--proxy")
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    parse_macos_scutil_proxy(&text)
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn detect_os_http_proxy() -> Option<String> {
+    None
+}
+
+fn detect_proxy_environment() -> ProxyEnvironment {
+    let env_proxy = has_env_proxy();
+    let os_http_proxy = if env_proxy {
+        None
+    } else {
+        detect_os_http_proxy()
+    };
+    ProxyEnvironment {
+        env_proxy,
+        os_http_proxy,
+    }
+}
+
+fn modes_for_source(is_primary: bool, proxy_env: &ProxyEnvironment) -> Vec<NetAccessMode> {
+    // Step 1 is always Normal access; Step 2 is NoProxy fallback whenever a proxy is active
+    // or on the primary source (ensures normal -> no-proxy -> multi-source order).
+    if is_primary || proxy_env.has_any() {
+        vec![NetAccessMode::Normal, NetAccessMode::NoProxy]
+    } else {
+        vec![NetAccessMode::Normal]
+    }
+}
+
+fn build_update_client(
+    mode: NetAccessMode,
+    proxy_env: &ProxyEnvironment,
+    user_agent: &str,
+    connect_timeout: Duration,
+    total_timeout: Duration,
+    max_redirects: usize,
+) -> Result<reqwest::Client, String> {
+    let redirect_policy = if max_redirects == 0 {
+        reqwest::redirect::Policy::none()
+    } else {
+        reqwest::redirect::Policy::limited(max_redirects)
+    };
+    let mut builder = reqwest::Client::builder()
+        .https_only(true)
+        .user_agent(user_agent)
+        .connect_timeout(connect_timeout)
+        .timeout(total_timeout)
+        .redirect(redirect_policy);
+    match mode {
+        NetAccessMode::Normal => {
+            if !proxy_env.env_proxy {
+                if let Some(sys_proxy) = proxy_env.os_http_proxy.as_deref() {
+                    if let Ok(proxy) = reqwest::Proxy::all(sys_proxy) {
+                        builder = builder.proxy(proxy);
+                    }
+                }
+            }
+        }
+        NetAccessMode::NoProxy => {
+            builder = builder.no_proxy();
+        }
+    }
+    builder.build().map_err(|_| "更新检查客户端初始化失败".into())
+}
+
+fn classify_reqwest_error(err: &reqwest::Error) -> String {
+    if err.is_timeout() {
+        return "连接超时".into();
+    }
+    if let Some(status) = err.status() {
+        return format!("HTTP {}", status.as_u16());
+    }
+    let mut chain = err.to_string();
+    let mut source = std::error::Error::source(err);
+    while let Some(next) = source {
+        chain.push(' ');
+        chain.push_str(&next.to_string());
+        source = next.source();
+    }
+    let lower = chain.to_ascii_lowercase();
+    if lower.contains("dns")
+        || lower.contains("failed to lookup")
+        || lower.contains("no such host")
+        || lower.contains("name or service not known")
+        || lower.contains("nodename nor servname")
+    {
+        return "域名解析失败".into();
+    }
+    if lower.contains("proxy") || lower.contains("407") {
+        return "代理连接失败".into();
+    }
+    if lower.contains("tls")
+        || lower.contains("ssl")
+        || lower.contains("certificate")
+        || lower.contains("handshake")
+        || lower.contains("invalid peer")
+    {
+        return "TLS 握手失败".into();
+    }
+    if lower.contains("connection refused") || lower.contains("actively refused") {
+        return "连接被拒绝".into();
+    }
+    if lower.contains("reset by peer") || lower.contains("forcibly closed") {
+        return "连接被重置".into();
+    }
+    if err.is_connect() {
+        return "无法建立连接".into();
+    }
+    if err.is_body() || err.is_decode() {
+        return "响应读取中断".into();
+    }
+    "网络请求失败".into()
+}
+
+fn parse_semver_triple(version: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = version.trim().split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    parts.next().is_none().then_some((major, minor, patch))
+}
+
+fn truncate_chars(text: &str, max_chars: usize) -> String {
+    let cleaned = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = cleaned.chars();
+    let taken: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{taken}…")
+    } else {
+        taken
+    }
 }
 
 fn release_version(page: &str, suffix: &str) -> Option<(u64, u64, u64)> {
@@ -209,15 +660,129 @@ fn release_version(page: &str, suffix: &str) -> Option<(u64, u64, u64)> {
             if file != format!("BioDownloader-Pro-{version}-{suffix}") {
                 return None;
             }
-            let mut parts = version.split('.');
-            let tuple = (
-                parts.next()?.parse().ok()?,
-                parts.next()?.parse().ok()?,
-                parts.next()?.parse().ok()?,
-            );
-            parts.next().is_none().then_some(tuple)
+            parse_semver_triple(version)
         })
         .max()
+}
+
+fn release_version_from_changelog(body: &str) -> Option<((u64, u64, u64), Option<String>)> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let items = value
+        .get("items")
+        .and_then(|v| v.as_array())
+        .or_else(|| value.as_array())?;
+    items
+        .iter()
+        .filter_map(|item| {
+            let version_str = item.get("version")?.as_str()?.trim();
+            let triple = parse_semver_triple(version_str)?;
+            if triple.0 < 3 {
+                return None;
+            }
+            let tag = item
+                .get("tag")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let first_note = item
+                .get("notes")
+                .and_then(|v| v.as_array())
+                .and_then(|arr| arr.first())
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let summary = match (tag, first_note) {
+                (Some(t), Some(n)) => Some(truncate_chars(&format!("{t}：{n}"), 110)),
+                (Some(t), None) => Some(truncate_chars(t, 110)),
+                (None, Some(n)) => Some(truncate_chars(n, 110)),
+                (None, None) => None,
+            };
+            Some((triple, summary))
+        })
+        .max_by_key(|(triple, _)| *triple)
+}
+
+fn release_version_from_github_releases(
+    body: &str,
+    suffix: &str,
+) -> Option<((u64, u64, u64), Option<String>)> {
+    let releases: serde_json::Value = serde_json::from_str(body).ok()?;
+    let list = releases.as_array()?;
+    list.iter()
+        .filter_map(|rel| {
+            if rel.get("draft").and_then(|v| v.as_bool()) == Some(true)
+                || rel.get("prerelease").and_then(|v| v.as_bool()) == Some(true)
+            {
+                return None;
+            }
+            let tag = rel.get("tag_name")?.as_str()?.trim();
+            let version = tag.strip_prefix('v')?;
+            let triple = parse_semver_triple(version)?;
+            if triple.0 < 3 {
+                return None;
+            }
+            let expected_installer = format!("BioDownloader-Pro-{version}-{suffix}");
+            let assets = rel.get("assets")?.as_array()?;
+            let mut has_installer = false;
+            let mut has_sha = false;
+            for asset in assets {
+                if let Some(name) = asset.get("name").and_then(|v| v.as_str()) {
+                    if name == expected_installer {
+                        has_installer = true;
+                    } else if name == "SHA256SUMS.txt" {
+                        has_sha = true;
+                    }
+                }
+            }
+            if !has_installer || !has_sha {
+                return None;
+            }
+            let summary = rel
+                .get("name")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| truncate_chars(s, 110))
+                .or_else(|| {
+                    rel.get("body")
+                        .and_then(|v| v.as_str())
+                        .and_then(|text| {
+                            text.lines()
+                                .map(|l| l.trim().trim_start_matches(['#', '-', '*', ' ']).trim())
+                                .find(|l| !l.is_empty())
+                        })
+                        .map(|s| truncate_chars(s, 110))
+                });
+            Some((triple, summary))
+        })
+        .max_by_key(|(triple, _)| *triple)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateAttemptLog {
+    source: String,
+    mode: String,
+    ok: bool,
+    reason: String,
+}
+
+fn format_failure_summary(stage_title: &str, attempts: &[UpdateAttemptLog]) -> String {
+    let mut grouped: Vec<(&str, Vec<String>)> = Vec::new();
+    for item in attempts {
+        let entry = format!("{}：{}", item.mode, item.reason);
+        if let Some((_, list)) = grouped.iter_mut().find(|(src, _)| *src == item.source.as_str()) {
+            list.push(entry);
+        } else {
+            grouped.push((item.source.as_str(), vec![entry]));
+        }
+    }
+    let summary = grouped
+        .into_iter()
+        .map(|(src, list)| format!("{src}（{}）", list.join("；")))
+        .collect::<Vec<_>>()
+        .join(" → ");
+    format!("{stage_title}：{summary}。请检查网络或点击「前往官网下载页」手动获取。")
 }
 
 struct ReleaseMeta {
@@ -228,53 +793,187 @@ struct ReleaseMeta {
     download_url: String,
     mirror_url: String,
     sha256_url: String,
+    source_label: String,
+    access_mode: String,
+    used_fallback: bool,
+    preferred_channel: AssetChannel,
+    notes: Option<String>,
+    attempts: Vec<UpdateAttemptLog>,
 }
 
-async fn fetch_latest_release(app: &tauri::AppHandle) -> Result<ReleaseMeta, String> {
+async fn fetch_text_limited(
+    client: &reqwest::Client,
+    url: &str,
+    github_api: bool,
+    max_bytes: usize,
+) -> Result<String, String> {
+    let mut req = client.get(url);
+    if github_api {
+        req = req.header("Accept", "application/vnd.github+json");
+    }
+    let mut response = req
+        .send()
+        .await
+        .map_err(|e| classify_reqwest_error(&e))?
+        .error_for_status()
+        .map_err(|e| classify_reqwest_error(&e))?;
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| classify_reqwest_error(&e))?
+    {
+        if body.len() + chunk.len() > max_bytes {
+            return Err("响应体超出安全限制".into());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    String::from_utf8(body).map_err(|_| "响应内容编码无效".into())
+}
+
+async fn fetch_latest_release(
+    app: &tauri::AppHandle,
+    silent: bool,
+) -> Result<ReleaseMeta, String> {
     let suffix = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", "aarch64") => "macos-arm64.dmg",
         ("windows", "x86_64") => "windows-x64-setup.exe",
         _ => return Err("请在官网确认当前平台支持情况".into()),
     };
-    let client = reqwest::Client::builder()
-        .https_only(true)
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(8))
-        .build()
-        .map_err(|_| "更新检查初始化失败")?;
-    let mut response = client
-        .get(DOWNLOAD_PAGE)
-        .send()
-        .await
-        .map_err(|_| "无法连接 Pro 官网")?
-        .error_for_status()
-        .map_err(|_| "下载页暂时不可用")?;
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| "下载页读取中断")? {
-        if body.len() + chunk.len() > 512 * 1024 {
-            return Err("下载页超出预期大小".into());
-        }
-        body.extend_from_slice(&chunk);
-    }
-    let latest = release_version(
-        std::str::from_utf8(&body).map_err(|_| "下载页格式无效")?,
-        suffix,
-    )
-    .ok_or("未找到本平台的正式安装包，请前往官网下载页")?;
     let current = &app.package_info().version;
-    let latest_str = format!("{}.{}.{}", latest.0, latest.1, latest.2);
-    let file_name = format!("BioDownloader-Pro-{latest_str}-{suffix}");
-    Ok(ReleaseMeta {
-        current: current.to_string(),
-        available: latest > (current.major, current.minor, current.patch),
-        download_url: format!("https://biodown.ye.aimeals.cn/downloads/pro3/{latest_str}/{file_name}"),
-        mirror_url: format!(
-            "https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/v{latest_str}/{file_name}"
-        ),
-        sha256_url: format!("https://biodown.ye.aimeals.cn/downloads/pro3/{latest_str}/SHA256SUMS.txt"),
-        latest: latest_str,
-        file_name,
-    })
+    let user_agent = format!("BioDownloader-Pro/{current}");
+    let proxy_env = detect_proxy_environment();
+    let mut attempts: Vec<UpdateAttemptLog> = Vec::new();
+    let mut last_failure: Option<String> = None;
+
+    for (source_idx, source) in ReleaseSourceKind::ALL.iter().copied().enumerate() {
+        let is_primary = source_idx == 0;
+        let modes = modes_for_source(is_primary, &proxy_env);
+        for mode in modes {
+            let used_fallback = !(is_primary && mode == NetAccessMode::Normal);
+            if !silent {
+                let role = if is_primary {
+                    "首选源"
+                } else {
+                    "备选源"
+                };
+                let detail = match &last_failure {
+                    Some(prev) if used_fallback => format!(
+                        "{prev}，正在回退至{role}（{}/{}）：{}（{}）…",
+                        source_idx + 1,
+                        ReleaseSourceKind::ALL.len(),
+                        source.label(),
+                        mode.label()
+                    ),
+                    _ => format!(
+                        "正在检查更新（{role} {}/{}）：{}（{}）…",
+                        source_idx + 1,
+                        ReleaseSourceKind::ALL.len(),
+                        source.label(),
+                        mode.label()
+                    ),
+                };
+                emit_update_progress(
+                    app,
+                    serde_json::json!({
+                        "stage": "checking",
+                        "source": source.label(),
+                        "mode": mode.label(),
+                        "fallback": used_fallback,
+                        "step": source_idx + 1,
+                        "totalSteps": ReleaseSourceKind::ALL.len(),
+                        "detail": detail,
+                    }),
+                );
+            }
+
+            let client = match build_update_client(
+                mode,
+                &proxy_env,
+                &user_agent,
+                Duration::from_secs(4),
+                Duration::from_secs(7),
+                3,
+            ) {
+                Ok(c) => c,
+                Err(reason) => {
+                    attempts.push(UpdateAttemptLog {
+                        source: source.label().into(),
+                        mode: mode.label().into(),
+                        ok: false,
+                        reason: reason.clone(),
+                    });
+                    last_failure = Some(format!("{}（{}）{reason}", source.label(), mode.label()));
+                    continue;
+                }
+            };
+
+            let fetched =
+                fetch_text_limited(&client, source.url(), source.is_github_api(), 1024 * 1024)
+                    .await;
+            let body = match fetched {
+                Ok(text) => text,
+                Err(reason) => {
+                    attempts.push(UpdateAttemptLog {
+                        source: source.label().into(),
+                        mode: mode.label().into(),
+                        ok: false,
+                        reason: reason.clone(),
+                    });
+                    last_failure = Some(format!("{}（{}）{reason}", source.label(), mode.label()));
+                    continue;
+                }
+            };
+
+            let parsed = match source {
+                ReleaseSourceKind::ProDownloadPage => {
+                    release_version(&body, suffix).map(|v| (v, None))
+                }
+                ReleaseSourceKind::MainChangelog => release_version_from_changelog(&body),
+                ReleaseSourceKind::GhProxyApi | ReleaseSourceKind::GitHubApi => {
+                    release_version_from_github_releases(&body, suffix)
+                }
+            };
+
+            let Some((latest, notes)) = parsed else {
+                let reason = "未解析到本平台正式安装包".to_string();
+                attempts.push(UpdateAttemptLog {
+                    source: source.label().into(),
+                    mode: mode.label().into(),
+                    ok: false,
+                    reason: reason.clone(),
+                });
+                last_failure = Some(format!("{}（{}）{reason}", source.label(), mode.label()));
+                continue;
+            };
+
+            attempts.push(UpdateAttemptLog {
+                source: source.label().into(),
+                mode: mode.label().into(),
+                ok: true,
+                reason: "ok".into(),
+            });
+            let latest_str = format!("{}.{}.{}", latest.0, latest.1, latest.2);
+            let file_name = format!("BioDownloader-Pro-{latest_str}-{suffix}");
+            return Ok(ReleaseMeta {
+                current: current.to_string(),
+                available: latest > (current.major, current.minor, current.patch),
+                download_url: AssetChannel::Official.installer_url(&latest_str, &file_name),
+                mirror_url: AssetChannel::GhProxy.installer_url(&latest_str, &file_name),
+                sha256_url: AssetChannel::Official.sha256_url(&latest_str),
+                latest: latest_str,
+                file_name,
+                source_label: source.label().into(),
+                access_mode: mode.label().into(),
+                used_fallback,
+                preferred_channel: source.preferred_asset_channel(),
+                notes,
+                attempts,
+            });
+        }
+    }
+
+    Err(format_failure_summary("所有更新源均连接失败", &attempts))
 }
 
 fn parse_sha256_sums(body: &str, file_name: &str) -> Option<String> {
@@ -701,6 +1400,8 @@ fn windows_powershell() -> std::path::PathBuf {
 async fn download_verified_installer(
     app: &tauri::AppHandle,
     version: &str,
+    source_label: &str,
+    mode_label: &str,
     client: &reqwest::Client,
     url: &str,
     dest: &std::path::Path,
@@ -711,9 +1412,9 @@ async fn download_verified_installer(
         .get(url)
         .send()
         .await
-        .map_err(|e| format!("下载更新包失败: {e}"))?
+        .map_err(|e| classify_reqwest_error(&e))?
         .error_for_status()
-        .map_err(|e| format!("更新包服务器返回错误: {e}"))?;
+        .map_err(|e| classify_reqwest_error(&e))?;
     let total = resp.content_length().unwrap_or(0);
     let mut file = std::fs::File::create(&part).map_err(|_| "无法创建本地更新缓存文件")?;
     let mut hasher = Sha256::new();
@@ -724,12 +1425,18 @@ async fn download_verified_installer(
         serde_json::json!({
             "stage": "downloading",
             "version": version,
+            "source": source_label,
+            "mode": mode_label,
             "downloaded": 0,
             "total": total,
             "percent": 0,
         }),
     );
-    while let Some(chunk) = resp.chunk().await.map_err(|_| "更新包下载中断")? {
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| format!("下载中断（{}）", classify_reqwest_error(&e)))?
+    {
         file.write_all(&chunk).map_err(|_| "写入本地更新包失败")?;
         hasher.update(&chunk);
         downloaded += chunk.len() as u64;
@@ -745,6 +1452,8 @@ async fn download_verified_installer(
                 serde_json::json!({
                     "stage": "downloading",
                     "version": version,
+                    "source": source_label,
+                    "mode": mode_label,
                     "downloaded": downloaded,
                     "total": total,
                     "percent": percent,
@@ -759,6 +1468,8 @@ async fn download_verified_installer(
         serde_json::json!({
             "stage": "verifying",
             "version": version,
+            "source": source_label,
+            "mode": mode_label,
             "downloaded": downloaded,
             "total": total.max(downloaded),
             "percent": 100,
@@ -767,7 +1478,9 @@ async fn download_verified_installer(
     let actual: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if actual != expected_sha256 {
         let _ = std::fs::remove_file(&part);
-        return Err(format!("安装包 SHA-256 校验失败（期望 {expected_sha256}，实际 {actual}）"));
+        return Err(format!(
+            "SHA-256 校验失败（期望 {expected_sha256}，实际 {actual}）"
+        ));
     }
     if dest.exists() {
         let _ = std::fs::remove_file(dest);
@@ -776,11 +1489,105 @@ async fn download_verified_installer(
     Ok(())
 }
 
+async fn fetch_expected_sha256(
+    app: &tauri::AppHandle,
+    meta: &ReleaseMeta,
+    proxy_env: &ProxyEnvironment,
+    user_agent: &str,
+    silent: bool,
+) -> Result<(String, &'static str, &'static str), String> {
+    let channels = ordered_asset_channels(meta.preferred_channel);
+    let mut attempts = Vec::new();
+    let mut last_failure: Option<String> = None;
+
+    for (idx, channel) in channels.iter().copied().enumerate() {
+        let is_primary = idx == 0;
+        let url = channel.sha256_url(&meta.latest);
+        for mode in modes_for_source(is_primary, proxy_env) {
+            let fallback = !(is_primary && mode == NetAccessMode::Normal);
+            if !silent {
+                let detail = match &last_failure {
+                    Some(prev) if fallback => format!(
+                        "{prev}，正在切换校验源：{}（{}）…",
+                        channel.label(),
+                        mode.label()
+                    ),
+                    _ => format!(
+                        "正在获取 SHA-256 校验文件：{}（{}）…",
+                        channel.label(),
+                        mode.label()
+                    ),
+                };
+                emit_update_progress(
+                    app,
+                    serde_json::json!({
+                        "stage": "checksum",
+                        "version": meta.latest,
+                        "source": channel.label(),
+                        "mode": mode.label(),
+                        "fallback": fallback,
+                        "detail": detail,
+                    }),
+                );
+            }
+            let client = match build_update_client(
+                mode,
+                proxy_env,
+                user_agent,
+                Duration::from_secs(5),
+                Duration::from_secs(12),
+                5,
+            ) {
+                Ok(c) => c,
+                Err(reason) => {
+                    attempts.push(UpdateAttemptLog {
+                        source: channel.label().into(),
+                        mode: mode.label().into(),
+                        ok: false,
+                        reason: reason.clone(),
+                    });
+                    last_failure = Some(format!("{}（{}）{reason}", channel.label(), mode.label()));
+                    continue;
+                }
+            };
+            match fetch_text_limited(&client, &url, false, 128 * 1024).await {
+                Ok(text) => {
+                    if let Some(sha) = parse_sha256_sums(&text, &meta.file_name) {
+                        return Ok((sha, channel.label(), mode.label()));
+                    }
+                    let reason = "缺少当前平台安装包摘要".to_string();
+                    attempts.push(UpdateAttemptLog {
+                        source: channel.label().into(),
+                        mode: mode.label().into(),
+                        ok: false,
+                        reason: reason.clone(),
+                    });
+                    last_failure = Some(format!("{}（{}）{reason}", channel.label(), mode.label()));
+                }
+                Err(reason) => {
+                    attempts.push(UpdateAttemptLog {
+                        source: channel.label().into(),
+                        mode: mode.label().into(),
+                        ok: false,
+                        reason: reason.clone(),
+                    });
+                    last_failure = Some(format!("{}（{}）{reason}", channel.label(), mode.label()));
+                }
+            }
+        }
+    }
+
+    Err(format_failure_summary(
+        "无法获取更新包 SHA-256 校验文件",
+        &attempts,
+    ))
+}
+
 async fn ensure_verified_release(
     app: &tauri::AppHandle,
+    silent_check: bool,
 ) -> Result<(ReleaseMeta, std::path::PathBuf, std::path::PathBuf, bool), String> {
-    emit_update_progress(app, serde_json::json!({ "stage": "checking" }));
-    let meta = fetch_latest_release(app).await?;
+    let meta = fetch_latest_release(app, silent_check).await?;
     let cache_dir = app
         .path()
         .app_cache_dir()
@@ -789,62 +1596,120 @@ async fn ensure_verified_release(
     if !meta.available {
         return Ok((meta, cache_dir, std::path::PathBuf::new(), false));
     }
-    let client = reqwest::Client::builder()
-        .https_only(true)
-        .timeout(Duration::from_secs(240))
-        .build()
-        .map_err(|_| "更新下载器初始化失败")?;
-    let sums_text = client
-        .get(&meta.sha256_url)
-        .send()
-        .await
-        .map_err(|_| "无法获取更新包 SHA-256 校验文件")?
-        .error_for_status()
-        .map_err(|_| "校验文件暂不可用")?
-        .text()
-        .await
-        .map_err(|_| "读取校验文件失败")?;
-    let expected_sha = parse_sha256_sums(&sums_text, &meta.file_name)
-        .ok_or("校验文件中缺少当前平台安装包的 SHA-256 摘要")?;
+
+    let user_agent = format!("BioDownloader-Pro/{}", meta.current);
+    let proxy_env = detect_proxy_environment();
+    let (expected_sha, _sha_src, _sha_mode) =
+        fetch_expected_sha256(app, &meta, &proxy_env, &user_agent, silent_check).await?;
 
     std::fs::create_dir_all(&cache_dir).map_err(|_| "无法创建更新缓存目录")?;
     let installer_path = cache_dir.join(&meta.file_name);
 
     let cached = match std::fs::read(&installer_path) {
         Ok(bytes) => {
-            let actual: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+            let actual: String = Sha256::digest(&bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
             actual == expected_sha
         }
         Err(_) => false,
     };
+
+    let mut download_source = meta.source_label.clone();
+    let mut download_mode = meta.access_mode.clone();
     if !cached {
-        if let Err(primary_err) = download_verified_installer(
-            app,
-            &meta.latest,
-            &client,
-            &meta.download_url,
-            &installer_path,
-            &expected_sha,
-        )
-        .await
-        {
-            download_verified_installer(
-                app,
-                &meta.latest,
-                &client,
-                &meta.mirror_url,
-                &installer_path,
-                &expected_sha,
-            )
-            .await
-            .map_err(|mirror_err| format!("{primary_err}；镜像亦失败：{mirror_err}"))?;
+        let channels = ordered_asset_channels(meta.preferred_channel);
+        let mut attempts = Vec::new();
+        let mut last_failure: Option<String> = None;
+        let mut succeeded = false;
+
+        'download: for (idx, channel) in channels.iter().copied().enumerate() {
+            let is_primary = idx == 0;
+            let url = channel.installer_url(&meta.latest, &meta.file_name);
+            for mode in modes_for_source(is_primary, &proxy_env) {
+                let fallback = !(is_primary && mode == NetAccessMode::Normal);
+                if let Some(prev) = &last_failure {
+                    emit_update_progress(
+                        app,
+                        serde_json::json!({
+                            "stage": "fallback",
+                            "version": meta.latest,
+                            "source": channel.label(),
+                            "mode": mode.label(),
+                            "fallback": fallback,
+                            "detail": format!(
+                                "{prev}，正在切换下载源：{}（{}）…",
+                                channel.label(),
+                                mode.label()
+                            ),
+                        }),
+                    );
+                }
+                let client = match build_update_client(
+                    mode,
+                    &proxy_env,
+                    &user_agent,
+                    Duration::from_secs(8),
+                    Duration::from_secs(240),
+                    5,
+                ) {
+                    Ok(c) => c,
+                    Err(reason) => {
+                        attempts.push(UpdateAttemptLog {
+                            source: channel.label().into(),
+                            mode: mode.label().into(),
+                            ok: false,
+                            reason: reason.clone(),
+                        });
+                        last_failure =
+                            Some(format!("{}（{}）{reason}", channel.label(), mode.label()));
+                        continue;
+                    }
+                };
+                match download_verified_installer(
+                    app,
+                    &meta.latest,
+                    channel.label(),
+                    mode.label(),
+                    &client,
+                    &url,
+                    &installer_path,
+                    &expected_sha,
+                )
+                .await
+                {
+                    Ok(()) => {
+                        download_source = channel.label().into();
+                        download_mode = mode.label().into();
+                        succeeded = true;
+                        break 'download;
+                    }
+                    Err(reason) => {
+                        attempts.push(UpdateAttemptLog {
+                            source: channel.label().into(),
+                            mode: mode.label().into(),
+                            ok: false,
+                            reason: reason.clone(),
+                        });
+                        last_failure =
+                            Some(format!("{}（{}）{reason}", channel.label(), mode.label()));
+                    }
+                }
+            }
+        }
+        if !succeeded {
+            return Err(format_failure_summary("所有下载源均失败", &attempts));
         }
     }
+
     emit_update_progress(
         app,
         serde_json::json!({
             "stage": "ready",
             "version": meta.latest,
+            "source": download_source,
+            "mode": download_mode,
             "percent": 100,
             "cached": cached,
         }),
@@ -864,20 +1729,30 @@ fn teardown_children_before_update(app: &tauri::AppHandle) {
 }
 
 #[tauri::command]
-pub async fn check_pro_release(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    let meta = fetch_latest_release(&app).await?;
+pub async fn check_pro_release(
+    app: tauri::AppHandle,
+    silent: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    let meta = fetch_latest_release(&app, silent.unwrap_or(false)).await?;
     Ok(serde_json::json!({
         "current": meta.current,
         "latest": meta.latest,
         "available": meta.available,
         "downloadUrl": meta.download_url,
+        "mirrorUrl": meta.mirror_url,
+        "sha256Url": meta.sha256_url,
+        "sourceLabel": meta.source_label,
+        "accessMode": meta.access_mode,
+        "usedFallback": meta.used_fallback,
+        "notes": meta.notes,
+        "attempts": meta.attempts,
     }))
 }
 
 #[tauri::command]
 pub async fn prepare_pro_release(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
     let _guard = UpdateGuard::acquire()?;
-    let (meta, _cache_dir, installer_path, cached) = ensure_verified_release(&app).await?;
+    let (meta, _cache_dir, installer_path, cached) = ensure_verified_release(&app, true).await?;
     if !meta.available {
         return Ok(serde_json::json!({
             "ok": true,
@@ -885,6 +1760,9 @@ pub async fn prepare_pro_release(app: tauri::AppHandle) -> Result<serde_json::Va
             "ready": false,
             "current": meta.current,
             "latest": meta.latest,
+            "sourceLabel": meta.source_label,
+            "accessMode": meta.access_mode,
+            "usedFallback": meta.used_fallback,
         }));
     }
     Ok(serde_json::json!({
@@ -894,6 +1772,10 @@ pub async fn prepare_pro_release(app: tauri::AppHandle) -> Result<serde_json::Va
         "cached": cached,
         "current": meta.current,
         "latest": meta.latest,
+        "sourceLabel": meta.source_label,
+        "accessMode": meta.access_mode,
+        "usedFallback": meta.used_fallback,
+        "notes": meta.notes,
         "path": installer_path.display().to_string(),
     }))
 }
@@ -901,7 +1783,7 @@ pub async fn prepare_pro_release(app: tauri::AppHandle) -> Result<serde_json::Va
 #[tauri::command]
 pub async fn install_pro_release(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
     let _guard = UpdateGuard::acquire()?;
-    let (meta, cache_dir, installer_path, _cached) = ensure_verified_release(&app).await?;
+    let (meta, cache_dir, installer_path, _cached) = ensure_verified_release(&app, false).await?;
     if !meta.available {
         return Ok(serde_json::json!({
             "ok": true,
@@ -1289,6 +2171,158 @@ mod tests {
             ),
             Some((3, 0, 16))
         );
+    }
+
+    #[test]
+    fn multi_source_parsers_and_fallback_helpers_work() {
+        // Changelog JSON parser: picks highest Pro 3.x formal version, ignores 2.x / prerelease.
+        let changelog_json = r#"{
+            "source": "changelog",
+            "items": [
+                {"version": "2.9.9", "tag": "旧版", "notes": ["ignore"]},
+                {"version": "3.0.19-beta.1", "tag": "测试版", "notes": ["ignore"]},
+                {"version": "3.0.17", "tag": "Pro 正式版", "notes": ["older"]},
+                {"version": "3.0.18", "tag": "Pro 正式版", "notes": ["修复检查更新多源回退"]}
+            ]
+        }"#;
+        let parsed_cl = release_version_from_changelog(changelog_json).unwrap();
+        assert_eq!(parsed_cl.0, (3, 0, 18));
+        assert!(parsed_cl.1.unwrap().contains("修复检查更新多源回退"));
+
+        // GitHub Releases JSON parser: ignores lite-v*, drafts, prereleases, and incomplete asset sets.
+        let gh_json = r#"[
+            {
+                "tag_name": "lite-v0.2.7",
+                "draft": false,
+                "prerelease": false,
+                "name": "Lite 0.2.7",
+                "assets": [{"name": "SHA256SUMS.txt"}]
+            },
+            {
+                "tag_name": "v3.0.20",
+                "draft": true,
+                "prerelease": false,
+                "name": "Draft",
+                "assets": [
+                    {"name": "BioDownloader-Pro-3.0.20-windows-x64-setup.exe"},
+                    {"name": "SHA256SUMS.txt"}
+                ]
+            },
+            {
+                "tag_name": "v3.0.19",
+                "draft": false,
+                "prerelease": false,
+                "name": "Missing SHA",
+                "assets": [
+                    {"name": "BioDownloader-Pro-3.0.19-windows-x64-setup.exe"}
+                ]
+            },
+            {
+                "tag_name": "v3.0.18",
+                "draft": false,
+                "prerelease": false,
+                "name": "BioDownloader Pro 3.0.18",
+                "assets": [
+                    {"name": "BioDownloader-Pro-3.0.18-windows-x64-setup.exe"},
+                    {"name": "BioDownloader-Pro-3.0.18-macos-arm64.dmg"},
+                    {"name": "SHA256SUMS.txt"}
+                ]
+            }
+        ]"#;
+        let parsed_gh =
+            release_version_from_github_releases(gh_json, "windows-x64-setup.exe").unwrap();
+        assert_eq!(parsed_gh.0, (3, 0, 18));
+        assert_eq!(parsed_gh.1.as_deref(), Some("BioDownloader Pro 3.0.18"));
+
+        // Proxy server parsers (Windows & macOS)
+        assert_eq!(
+            parse_windows_proxy_server("127.0.0.1:7897").as_deref(),
+            Some("http://127.0.0.1:7897")
+        );
+        assert_eq!(
+            parse_windows_proxy_server("http=127.0.0.1:7890;https=127.0.0.1:7891;socks=127.0.0.1:7892").as_deref(),
+            Some("http://127.0.0.1:7891")
+        );
+        assert_eq!(
+            parse_windows_proxy_server("socks=127.0.0.1:7892"),
+            None
+        );
+        let scutil = "\
+<dictionary> {
+  HTTPEnable : 1
+  HTTPPort : 7890
+  HTTPProxy : 127.0.0.1
+  HTTPSEnable : 1
+  HTTPSPort : 7897
+  HTTPSProxy : 127.0.0.1
+}";
+        assert_eq!(
+            parse_macos_scutil_proxy(scutil).as_deref(),
+            Some("http://127.0.0.1:7897")
+        );
+        assert_eq!(parse_macos_scutil_proxy("HTTPSEnable : 0\nHTTPSProxy : 127.0.0.1\nHTTPSPort : 7897"), None);
+
+        // Mode sequence: primary always normal -> no-proxy; secondary includes no-proxy when proxy exists.
+        let no_proxy_env = ProxyEnvironment { env_proxy: false, os_http_proxy: None };
+        assert_eq!(
+            modes_for_source(true, &no_proxy_env),
+            vec![NetAccessMode::Normal, NetAccessMode::NoProxy]
+        );
+        assert_eq!(
+            modes_for_source(false, &no_proxy_env),
+            vec![NetAccessMode::Normal]
+        );
+        let with_proxy_env = ProxyEnvironment {
+            env_proxy: false,
+            os_http_proxy: Some("http://127.0.0.1:7897".into()),
+        };
+        assert_eq!(
+            modes_for_source(false, &with_proxy_env),
+            vec![NetAccessMode::Normal, NetAccessMode::NoProxy]
+        );
+
+        // Asset channel fallback ordering
+        assert_eq!(
+            ordered_asset_channels(AssetChannel::Official),
+            [AssetChannel::Official, AssetChannel::GhProxy, AssetChannel::GitHub]
+        );
+        assert_eq!(
+            ordered_asset_channels(AssetChannel::GhProxy),
+            [AssetChannel::GhProxy, AssetChannel::Official, AssetChannel::GitHub]
+        );
+
+        // Exercise real OS proxy detection safely on the current platform (never panics).
+        let detected = detect_proxy_environment();
+        if let Some(proxy_url) = detected.os_http_proxy.as_deref() {
+            assert!(proxy_url.starts_with("http://") || proxy_url.starts_with("https://"));
+        }
+
+        // Failure summary formatting
+        let summary = format_failure_summary(
+            "所有更新源均连接失败",
+            &[
+                UpdateAttemptLog {
+                    source: "Pro 官网下载页".into(),
+                    mode: "正常访问".into(),
+                    ok: false,
+                    reason: "连接超时".into(),
+                },
+                UpdateAttemptLog {
+                    source: "Pro 官网下载页".into(),
+                    mode: "无代理直连".into(),
+                    ok: false,
+                    reason: "连接超时".into(),
+                },
+                UpdateAttemptLog {
+                    source: "GitHub 加速镜像".into(),
+                    mode: "正常访问".into(),
+                    ok: false,
+                    reason: "域名解析失败".into(),
+                },
+            ],
+        );
+        assert!(summary.contains("Pro 官网下载页（正常访问：连接超时；无代理直连：连接超时）"));
+        assert!(summary.contains("GitHub 加速镜像（正常访问：域名解析失败）"));
     }
 }
 

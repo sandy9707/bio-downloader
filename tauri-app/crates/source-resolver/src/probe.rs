@@ -145,11 +145,22 @@ async fn probe_with_options(
     {
         return result.fail(ProbeError::InvalidRequest, false);
     }
+    let is_proxied = proxy_url.is_some_and(|s| !s.trim().is_empty());
+    let req_timeout = if is_proxied {
+        timeout.min(Duration::from_secs(10))
+    } else {
+        timeout
+    };
+    let conn_timeout = if is_proxied {
+        timeout.min(Duration::from_secs(5))
+    } else {
+        timeout
+    };
     let mut builder = Client::builder()
         .no_proxy()
         .redirect(hf_redirect::policy())
-        .timeout(timeout)
-        .connect_timeout(timeout)
+        .timeout(req_timeout)
+        .connect_timeout(conn_timeout)
         .pool_max_idle_per_host(0)
         .user_agent("BioDownloader-source-probe/0.1");
     if let Some(proxy) = proxy_url.filter(|s| !s.trim().is_empty()) {
@@ -162,24 +173,59 @@ async fn probe_with_options(
         Ok(c) => c,
         Err(_) => return result.fail(ProbeError::Transport, false),
     };
+    let is_cncb_dl = crate::http::is_cncb_download_host(&url);
+    // Over a general round-robin proxy pool, automatically skip nodes that fail transport/TLS
+    // to the target host; also retry CNCB download server's transient burst fake-404 responses.
+    let max_send_attempts: usize = if is_proxied {
+        12
+    } else if is_cncb_dl {
+        4
+    } else {
+        1
+    };
     for range in [false, true] {
-        let req_builder = if range {
-            client.get(url.clone()).header("Range", "bytes=0-0")
-        } else {
-            client.head(url.clone())
-        };
-        let response = match req_builder.header("Accept-Encoding", "identity").send().await {
-            Ok(r) => r,
-            Err(e) => {
-                return result.fail(
-                    if e.is_timeout() {
-                        ProbeError::Timeout
-                    } else {
-                        ProbeError::Transport
-                    },
-                    false,
-                )
+        let mut response_opt = None;
+        let mut cncb_404_retries: usize = 0;
+        for attempt in 0..max_send_attempts {
+            let req_builder = if range {
+                client.get(url.clone()).header("Range", "bytes=0-0")
+            } else {
+                client.head(url.clone())
+            };
+            match req_builder.header("Accept-Encoding", "identity").send().await {
+                Ok(r) => {
+                    let st = r.status().as_u16();
+                    let is_cncb_burst_404 = is_cncb_dl
+                        && st == 404
+                        && text(r.headers(), "content-type")
+                            .is_some_and(|ct| ct.to_ascii_lowercase().starts_with("text/html"));
+                    if is_cncb_burst_404 && cncb_404_retries < 4 && attempt + 1 < max_send_attempts {
+                        cncb_404_retries += 1;
+                        drop(r);
+                        tokio::time::sleep(Duration::from_millis(350)).await;
+                        continue;
+                    }
+                    response_opt = Some(r);
+                    break;
+                }
+                Err(e) => {
+                    if is_proxied && attempt + 1 < max_send_attempts {
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                        continue;
+                    }
+                    return result.fail(
+                        if e.is_timeout() {
+                            ProbeError::Timeout
+                        } else {
+                            ProbeError::Transport
+                        },
+                        false,
+                    );
+                }
             }
+        }
+        let Some(response) = response_opt else {
+            return result.fail(ProbeError::Transport, false);
         };
         let status = response.status().as_u16();
         result.http_status = Some(status);

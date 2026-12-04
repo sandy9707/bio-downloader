@@ -1,7 +1,22 @@
 const fs=require('fs'),path=require('path'),os=require('os'),assert=require('assert'),http=require('http'),crypto=require('crypto');
-const root=process.cwd(),appRoot=process.env.BIODL_TEST_ASAR?path.resolve(process.env.BIODL_TEST_ASAR):root,dir=fs.mkdtempSync(path.join(os.tmpdir(),'biodl-electron-batch-'));process.env.BIODL_DATA_DIR=path.join(dir,'profile');
+const root=process.cwd(),appRoot=process.env.BIODL_TEST_ASAR?path.resolve(process.env.BIODL_TEST_ASAR):root,dir=fs.mkdtempSync(path.join(os.tmpdir(),'biodl-electron-batch-'));
+process.env.HOME=dir;process.env.BIODL_DATA_DIR=path.join(dir,'profile');
+const output=process.env.BIODL_TEST_EVIDENCE || path.join(root,'.evidence');fs.mkdirSync(output,{recursive:true});
+const safety={pid:process.pid,profile:process.env.BIODL_DATA_DIR,home:dir,externalBlocked:[],cancelSignals:[],mockChecks:0,realBillingRequests:0};
+// Fail closed before loading application dependencies: only fixture loopback HTTP is allowed.
+const https=require('https');
+for(const transport of [http,https]) for(const method of ['request','get']) {
+ const original=transport[method];transport[method]=function(...args){
+  const first=args[0];let host;
+  try{host=typeof first==='string'||first instanceof URL?new URL(first).hostname:(first.hostname||first.host||'localhost').replace(/:\d+$/,'');}catch{}
+  if(!['127.0.0.1','localhost','::1','[::1]'].includes(host)){safety.externalBlocked.push(String(host));throw Error('Offline fixture blocked external network: '+host);}
+  return original.apply(this,args);
+ };
+}
+if(global.fetch){const original=global.fetch;global.fetch=(url,...args)=>{if(!['127.0.0.1','localhost','[::1]'].includes(new URL(typeof url==='string'?url:url.url).hostname))throw Error('Offline fixture blocked fetch');return original(url,...args);};}
 fs.mkdirSync(process.env.BIODL_DATA_DIR,{recursive:true});fs.writeFileSync(path.join(process.env.BIODL_DATA_DIR,'settings.json'),JSON.stringify({loggingEnabled:true,token:null,usageChoice:'accepted'}));
-const {app,BrowserWindow,ipcMain,session}=require('electron');app.setAppPath(appRoot);app.getVersion=()=>require(path.join(appRoot,'package.json')).version;
+const {app,BrowserWindow,ipcMain,session}=require('electron');app.setPath('userData',process.env.BIODL_DATA_DIR);app.setPath('home',dir);app.setPath('downloads',path.join(dir,'downloads'));app.commandLine.appendSwitch('use-mock-keychain');app.setAppPath(appRoot);app.getVersion=()=>require(path.join(appRoot,'package.json')).version;
+app.whenReady().then(()=>session.defaultSession.webRequest.onBeforeRequest((details,callback)=>{const url=new URL(details.url);callback({cancel:!['file:','data:','devtools:'].includes(url.protocol)&&!['127.0.0.1','localhost','[::1]'].includes(url.hostname)});}));
 if(appRoot!==root){Object.defineProperty(app,'isPackaged',{value:true});Object.defineProperty(process,'resourcesPath',{value:path.dirname(appRoot)});assert.equal(process.resourcesPath,path.dirname(appRoot));}
 const axios=require(path.join(appRoot,'node_modules/axios/dist/node/axios.cjs'));axios.get=async()=>({data:{success:false,error:'Offline test fixture'}});let charges=0,remoteCommand=null,remoteAck=false;axios.post=async(url,body)=>{if(url.includes('/api/desktop-control/')){if(body.ack?.id===remoteCommand?.id){remoteAck=true;return {data:{success:true,command:null}};}return {data:{success:true,command:remoteCommand}};}assert(url.endsWith('/api/user/consume'));charges++;return {data:{success:true}}};
 const mode='fixed';
@@ -26,12 +41,24 @@ guard.transferRoute = (file, running) => {
  if (local && route.proxy) route.proxy = {...route.proxy,port:proxyServer.address().port};
  return route;
 };
+const originalHandle=ipcMain.handle.bind(ipcMain);let releaseHubCheck;
+ipcMain.handle=(channel,handler)=>originalHandle(channel,(event,args)=>{
+ if(channel==='cancel-download')safety.cancelSignals.push(args??null);
+ if(channel==='check-download-size'&&args.type==='sra_raw'&&args.inputVal==='SRR999999999'){safety.mockChecks++;return new Promise(resolve=>{releaseHubCheck=resolve;});}
+ return handler(event,args);
+});
 require(path.join(appRoot,'main.js'));
 ipcMain.removeHandler('clash-status');ipcMain.handle('clash-status',()=>true);
 let slowTransfer=true;
 const slowBytes=Buffer.alloc(32*1024*1024,42);
 const bytes=Buffer.alloc(32768,42),server=http.createServer((req,res)=>{const bytes=req.url==='/slow'?slowBytes:Buffer.alloc(32768,42);let start=0,end=bytes.length-1;const range=/bytes=(\d+)-(\d*)/.exec(req.headers.range||'');if(range){start=Number(range[1]);if(range[2])end=Math.min(Number(range[2]),end);res.statusCode=206;res.setHeader('Content-Range',`bytes ${start}-${end}/${bytes.length}`);}res.setHeader('Content-Length',end-start+1);res.setHeader('ETag','"desktop-fixture"');if(req.url==='/slow'&&req.method!=='HEAD'){let timer,at=start;const send=()=>{if(res.destroyed)return;const next=Math.min(end+1,at+(slowTransfer?4096:65536));res.write(bytes.subarray(at,next));at=next;if(at>end)res.end();else timer=setTimeout(send,slowTransfer?200:1);};res.on('close',()=>clearTimeout(timer));send();}else res.end(req.method==='HEAD'?undefined:bytes.subarray(start,end+1));});
-const timeout=setTimeout(()=>{console.error('SMOKE_TIMEOUT');app.exit(2)},60000);
+function cleanupProfile(){
+ const resolved=fs.realpathSync(dir);assert.equal(path.dirname(resolved),fs.realpathSync(os.tmpdir()));assert(path.basename(resolved).startsWith('biodl-electron-batch-'));
+ fs.rmSync(resolved,{recursive:true,force:true});safety.profileCleaned=!fs.existsSync(resolved);
+ fs.writeFileSync(path.join(output,'desktop-download-safety.json'),JSON.stringify(safety,null,2));
+}
+app.on('quit',cleanupProfile);
+const timeout=setTimeout(()=>{console.error('SMOKE_TIMEOUT');app.exit(2)},90000);
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  await new Promise(r=>proxyServer.listen(0,'127.0.0.1',r));
@@ -42,7 +69,7 @@ const timeout=setTimeout(()=>{console.error('SMOKE_TIMEOUT');app.exit(2)},60000)
  const files=Array.from({length:3},(_,i)=>({name:`test${i}.bin`,url:`http://127.0.0.1:${server.address().port}/${i}`,size:bytes.length,md5:crypto.createHash('md5').update(bytes).digest('hex')}));
  await win.webContents.executeJavaScript(`currentUser={token:'fixture',trafficLimit:1e12,trafficConsumed:0};defaultDir=${JSON.stringify(path.join(dir,'下载 files'))};currentQueue=${JSON.stringify(files)};renderQueue();document.getElementById('downloadBtn').disabled=false;document.getElementById('downloadBtn').click();`);
  let state;
- for(let i=0;i<100;i++){await new Promise(r=>setTimeout(r,200));state=await win.webContents.executeJavaScript(`({downloading:isDownloading,active:activeDownloads.map(f=>({name:f.name,status:f.status})),completed:completedDownloads.length,failed:failedDownloads.length,reasons:failedDownloads.map(f=>f.failedReason),toast:document.getElementById('notificationToast').innerText})`);if(state.completed===3||!state.downloading)break;}
+ for(let i=0;i<100;i++){await new Promise(r=>setTimeout(r,200));state=await win.webContents.executeJavaScript(`({submitting:isSubmittingTransfers,active:activeDownloads.map(f=>({name:f.name,status:f.status})),completed:completedDownloads.length,failed:failedDownloads.length,reasons:failedDownloads.map(f=>f.failedReason),toast:document.getElementById('notificationToast').innerText})`);if(state.completed===3||state.failed)break;}
  assert.equal(state.completed,3,JSON.stringify({state,errors}));
   assert.equal(await win.webContents.executeJavaScript(`completedDownloads.every(f=>f.engine==='aria2')`),true);assert.equal(charges,3);assert.match(state.toast,/完成 3/);
  if(mode==='fixed'){
@@ -68,7 +95,7 @@ const timeout=setTimeout(()=>{console.error('SMOKE_TIMEOUT');app.exit(2)},60000)
  fs.writeFileSync(path.join(dir,'下载 files',files[0].name),Buffer.alloc(bytes.length,77));
  await win.webContents.executeJavaScript(`verifyCompletedMd5(completedDownloads.findIndex(f=>f.name===${JSON.stringify(files[0].name)}))`);
  await win.webContents.executeJavaScript(`currentQueue=${JSON.stringify(files)};renderQueue();document.getElementById('downloadBtn').disabled=false;document.getElementById('downloadBtn').click();`);
- for(let i=0;i<150;i++){await new Promise(r=>setTimeout(r,100));if(await win.webContents.executeJavaScript(`!isDownloading`))break;}
+ for(let i=0;i<150;i++){await new Promise(r=>setTimeout(r,100));if(await win.webContents.executeJavaScript(`completedDownloads.find(f=>f.name==='test0.bin')?.verification?.status==='verified' && !activeDownloads.some(f=>f.name==='test0.bin')`))break;}
  assert.equal(charges,7,'repaste all links redownloads only confirmed mismatch');
  records=await win.webContents.executeJavaScript(`completedDownloads`);assert.equal(records.length,4);
  const replaced=records.find(r=>r.name===files[0].name);assert.equal(replaced.verification.status,'verified');assert.deepEqual(fs.readFileSync(replaced.backupPath),Buffer.alloc(bytes.length,77));
@@ -116,7 +143,8 @@ const timeout=setTimeout(()=>{console.error('SMOKE_TIMEOUT');app.exit(2)},60000)
  }
  assert(visible?.receivedBytes>0,'native engine must update the real UI before completion');
  assert(visible.percentage>0&&visible.percentage<10,JSON.stringify(visible));
- assert.equal(await win.webContents.executeJavaScript(`document.getElementById('status-text-0').innerText`),'正在高速下载');
+ assert.equal(await win.webContents.executeJavaScript(`currentQueue.length`),0,'handed-off draft disappears from hub');
+  assert.equal(await win.webContents.executeJavaScript(`Boolean(document.getElementById('trans-status-'+activeDownloads.find(f=>f.name==='slow-progress.bin').originalIndex))`),true,'progress belongs to transfers');
  const displayed=await win.webContents.executeJavaScript(`(()=>{
   const f=activeDownloads.find(f=>f.name==='slow-progress.bin'),id=f.originalIndex;
   const read=()=>['trans-pct-','trans-size-','trans-eta-'].map(p=>document.getElementById(p+id).innerText);
@@ -127,8 +155,31 @@ const timeout=setTimeout(()=>{console.error('SMOKE_TIMEOUT');app.exit(2)},60000)
  assert.deepEqual(displayed.after,displayed.expected,'all three indicators must use the same counters');
  await win.webContents.executeJavaScript(`document.getAnimations().forEach(a=>a.finish())`);
  fs.writeFileSync(path.join(root,'.evidence','progress-'+process.platform+'.png'),(await win.webContents.capturePage()).toPNG());
- slowTransfer=false;
- for(let i=0;i<200;i++){await new Promise(r=>setTimeout(r,100));if(await win.webContents.executeJavaScript(`!isDownloading`))break;}
+ // Real window + localhost A transfer; only the SRA metadata B reply is mocked.
+  await win.webContents.executeJavaScript(`switchTab('download-hub');document.querySelector('[data-type="sra_raw"]').click();document.getElementById('accInput-sra_raw').value='SRR999999999';document.getElementById('checkSizeBtn').click();`);
+  for(let i=0;i<50&&!releaseHubCheck;i++)await new Promise(r=>setTimeout(r,50));
+  assert(releaseHubCheck,'SRA check must reach mock IPC while A still runs');
+  assert.equal(await win.webContents.executeJavaScript(`document.getElementById('checkSizeBtn').disabled`),true);
+  await new Promise(r=>setTimeout(r,350));
+  await win.webContents.executeJavaScript(`document.getAnimations().forEach(a=>a.finish())`);
+  fs.writeFileSync(path.join(output,'hub-sra-check-A-running.png'),(await win.webContents.capturePage()).toPNG());
+  const beforeCancel=await win.webContents.executeJavaScript(`activeDownloads.find(f=>f.originalIndex===${visible.originalIndex}).receivedBytes`);
+  await win.webContents.executeJavaScript(`document.getElementById('cancelBtn').click()`);
+  releaseHubCheck([{name:'STALE-B.sra',url:'https://example.invalid/stale',size:100}]);
+  let afterCancel;
+  for(let i=0;i<50;i++){await new Promise(r=>setTimeout(r,100));afterCancel=await win.webContents.executeJavaScript(`({task:activeDownloads.find(f=>f.originalIndex===${visible.originalIndex}),queue:currentQueue.length,checkDisabled:document.getElementById('checkSizeBtn').disabled})`);if(afterCancel.task?.receivedBytes>beforeCancel)break;}
+  assert.equal(afterCancel.task?.status,'downloading');assert(afterCancel.task.receivedBytes>beforeCancel,'A bytes continue after B cancellation');
+  assert.equal(afterCancel.queue,0,'cancelled B late result cannot enter hub');assert.equal(afterCancel.checkDisabled,false);assert.deepEqual(safety.cancelSignals,[]);
+  fs.writeFileSync(path.join(output,'hub-sra-cancelled-A-running.png'),(await win.webContents.capturePage()).toPNG());
+  await win.webContents.executeJavaScript(`document.getElementById('navTransfers').click()`);
+  await new Promise(r=>setTimeout(r,350));
+  await win.webContents.executeJavaScript(`switchTransferSubTab('downloading');document.getElementById('transferDownloadingList').scrollIntoView({block:'center'});document.getAnimations().forEach(a=>a.finish())`);
+  await new Promise(r=>setTimeout(r,150));
+  fs.writeFileSync(path.join(output,'hub-A-progress-after-cancel.png'),(await win.webContents.capturePage()).toPNG());
+  safety.hubCancellation={transferId:visible.originalIndex,beforeBytes:beforeCancel,afterBytes:afterCancel.task.receivedBytes,mockChecks:safety.mockChecks,globalCancels:safety.cancelSignals.length};
+  console.log('ELECTRON_HUB_CANCEL_ISOLATION_OK',JSON.stringify(safety.hubCancellation));
+  slowTransfer=false;
+ for(let i=0;i<200;i++){await new Promise(r=>setTimeout(r,100));if(await win.webContents.executeJavaScript(`completedDownloads.some(f=>f.fileObj?.originalIndex===${visible.originalIndex})`))break;}
  assert.equal(await win.webContents.executeJavaScript(`completedDownloads.some(f=>f.name==='slow-progress.bin')`),true);
   assert.deepEqual(fs.readFileSync(path.join(dir,'下载 files',slowFile.name)),slowBytes);
   const controls = await win.webContents.executeJavaScript(`(async()=>{

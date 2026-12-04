@@ -214,8 +214,10 @@ pub(crate) fn spawn_background_tier_optimization(
             return;
         }
 
-        // Bounded concurrency (6 parallel probes) through mihomo's controller without blocking traffic.
-        let sem = Arc::new(tokio::sync::Semaphore::new(6));
+        // Bounded concurrency (8 parallel probes) through mihomo's controller without blocking traffic.
+        // Keep one clean general-purpose node pool; unreachable nodes for any specific host are
+        // skipped automatically during transfer/query retries.
+        let sem = Arc::new(tokio::sync::Semaphore::new(8));
         let mut handles = Vec::with_capacity(all_names.len());
         for name in all_names.iter().cloned() {
             let permit_sem = sem.clone();
@@ -261,7 +263,8 @@ pub(crate) fn spawn_background_tier_optimization(
         }
 
         let (snapshot, active_nodes) = classify_node_tiers(&all_names, &results);
-        // Apply winning tier pool via mihomo hot-reload (zero process restart, zero active transfer drop!)
+        // Apply winning general tier pool via mihomo hot-reload
+        // (zero process restart, zero active transfer drop, zero direct traffic!)
         let reload_info = {
             let guard = match owner.process.lock() {
                 Ok(g) => g,
@@ -631,7 +634,17 @@ impl RouteLease {
         downloader
             .download(request, token, progress)
             .await
-            .map_err(|_| "managed transfer failed")
+            .map_err(|err| match err {
+                http_transfer::Error::DestinationExists => "目标文件已存在，已保留原文件",
+                http_transfer::Error::Retryable { .. } => "源站暂时限流或繁忙，请稍后重试",
+                http_transfer::Error::HttpStatus(403 | 404 | 410) => {
+                    "源站拒绝访问或文件链接已失效"
+                }
+                http_transfer::Error::SizeMismatch { .. }
+                | http_transfer::Error::Md5Mismatch { .. } => "文件大小或完整性校验不一致，请重试",
+                http_transfer::Error::Io(_) => "本地磁盘写入失败，请检查目录权限与剩余空间",
+                _ => "加速节点连接源站超时或中断，请点击「优化连接」后重试",
+            })
     }
 }
 #[derive(Debug, PartialEq, Eq)]

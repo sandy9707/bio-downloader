@@ -27,7 +27,8 @@ pub struct Preferences {
     #[serde(default)]
     pub show_advanced_download_options: bool,
 }
-fn default_concurrency() -> usize { 3 }
+const MAX_CONCURRENT_FILES: usize = 32;
+fn default_concurrency() -> usize { 5 }
 impl Default for Preferences {
     fn default() -> Self {
         Self {
@@ -99,7 +100,7 @@ impl PreferencesService {
         if request.expected_revision >= MAX_REVISION {
             return Err("设置修订号超出范围".into());
         }
-        if !(1..=5).contains(&request.preferences.max_concurrent_files) { return Err("同时下载文件数须为 1 至 5".into()); }
+        if !(1..=MAX_CONCURRENT_FILES).contains(&request.preferences.max_concurrent_files) { return Err(format!("同时下载文件数须为 1 至 {MAX_CONCURRENT_FILES}")); }
         validate_directory(&request.preferences)?;
         let exists = self.exists()?;
         if !exists && request.expected_revision != 0 {
@@ -170,7 +171,7 @@ fn read_snapshot(db: &Connection) -> Result<Snapshot, String> {
         return Err(STORAGE_ERROR.into());
     }
     let preferences: Preferences = serde_json::from_str(&payload).map_err(|_| STORAGE_ERROR)?;
-    if !(1..=5).contains(&preferences.max_concurrent_files) { return Err(STORAGE_ERROR.into()); }
+    if !(1..=MAX_CONCURRENT_FILES).contains(&preferences.max_concurrent_files) { return Err(STORAGE_ERROR.into()); }
     Ok(Snapshot {
         revision,
         preferences,
@@ -215,17 +216,17 @@ mod tests {
     #[test]
     fn concurrency_upgrade_save_and_reopen() {
         let old: Preferences = serde_json::from_str(r#"{"theme":"system","defaultDownloadDirectory":null,"verifyMd5Default":false}"#).unwrap();
-        assert_eq!(old.max_concurrent_files, 3);
+        assert_eq!(old.max_concurrent_files, 5);
         let root = Temp::new();
         let service = PreferencesService::new(&root.0);
         let mut req = request(0);
-        req.preferences.max_concurrent_files = 5;
+        req.preferences.max_concurrent_files = 12;
         let mut applied = 0;
         service.update_and_apply(req, false, |n| { applied = n; Ok(()) }).unwrap();
-        assert_eq!(applied, 5);
-        assert_eq!(PreferencesService::new(&root.0).get().unwrap().preferences.max_concurrent_files, 5);
+        assert_eq!(applied, 12);
+        assert_eq!(PreferencesService::new(&root.0).get().unwrap().preferences.max_concurrent_files, 12);
         let mut invalid = request(1);
-        invalid.preferences.max_concurrent_files = 6;
+        invalid.preferences.max_concurrent_files = MAX_CONCURRENT_FILES + 1;
         assert!(service.update_and_apply(invalid, false, |_| panic!("invalid value applied")).is_err());
     }
     #[test]

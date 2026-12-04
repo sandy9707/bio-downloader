@@ -8,7 +8,7 @@ let clashToggleBusy = false; // 手动切换加速器期间,阻止 3s 轮询覆�
 let currentQueue = [];
 let defaultDir = '';
 let currentOrderId = null;
-let isDownloading = false;
+let isSubmittingTransfers = false;
 let editingIndex = -1; // 当前正在行内改名的队列下标(-1 表示无)
 
 // HTML 转义:防止文件名中的特殊字符(如 <img onerror>、引号)破坏队列 DOM 或造成注入
@@ -488,11 +488,14 @@ function renderLocalDownloadSources() {
 }
 
 function switchDownloadType(btn, type) {
-  if (isDownloading) {
-    showToast('下载正在进行中，请先取消当前下载或等待其完成再切换', 'warning');
+  if (isSubmittingTransfers) {
+    showToast('正在提交任务，请稍后切换；下载进度请在传输列表管理', 'info');
     return;
   }
 
+  // Invalidate only the preparation callback; existing transfers stay owned
+  // by the transfer list and continue while another source is inspected.
+  cancelHubCheck();
   // 1. 保存当前 Tab 状态
   saveCurrentTabState();
 
@@ -1262,7 +1265,7 @@ function projectQueueKey(task) {
 
 function adoptBioProjectRuns(column = '') {
   const view = projectView;
-  if (!view || view.terminal || view.loading || currentDownloadType !== 'bioproject' || isDownloading) return;
+  if (!view || view.terminal || view.loading || currentDownloadType !== 'bioproject' || isSubmittingTransfers) return;
   const selections = [];
   let skipped = 0;
   for (const row of BioProjectView.selected(view)) {
@@ -1327,7 +1330,19 @@ async function queryBioSample() {
   }
 }
 
+let hubCheckGeneration = 0;
+let hubCheckActive = false;
+function cancelHubCheck() {
+  hubCheckGeneration++;
+  hubCheckActive = false;
+  const check = document.getElementById('checkSizeBtn');
+  if (check) { check.disabled = false; check.innerText = '检验下载大小'; }
+  const cancel = document.getElementById('cancelBtn');
+  if (cancel) cancel.style.display = 'none';
+}
 async function checkSizes() {
+  if (hubCheckActive) return;
+  const generation = ++hubCheckGeneration;
   const type = currentDownloadType;
   const input = document.getElementById('accInput-' + type);
   if (window.campusNotice && !(await window.campusNotice.beforeUse())) return;
@@ -1340,8 +1355,11 @@ async function checkSizes() {
 
   const checkBtn = document.getElementById('checkSizeBtn');
   
+  if (generation !== hubCheckGeneration) return;
+  hubCheckActive = true;
   checkBtn.disabled = true;
   checkBtn.innerText = '正在核对校验中...';
+  document.getElementById('cancelBtn').style.display = 'block';
   
   try {
     // 自动判断并提前开启 Clash 代理以支持校验
@@ -1353,8 +1371,9 @@ async function checkSizes() {
       }
     }
 
+    if (generation !== hubCheckGeneration) return;
     const allFiles = await window.api.checkSize(type, inputVal);
-    if (type !== currentDownloadType) return;
+    if (generation !== hubCheckGeneration || type !== currentDownloadType) return;
     const blockedLinks = allFiles.filter(file => file.blocked);
     const found = allFiles.filter(file => !file.blocked);
     const key = file => JSON.stringify([file.folder || '', file.sourceName || file.name, file.url]);
@@ -1379,10 +1398,9 @@ async function checkSizes() {
       showSessionLinkModal(blockedLinks.map((b) => b.url));
     }
   } catch (err) {
-    showToast('校验失败: ' + err.message, 'error');
+    if (generation === hubCheckGeneration) showToast('校验失败: ' + err.message, 'error');
   } finally {
-    checkBtn.disabled = false;
-    checkBtn.innerText = '检验下载大小';
+    if (generation === hubCheckGeneration) cancelHubCheck();
   }
 }
 
@@ -1403,10 +1421,10 @@ const queueExcluded = new WeakSet();
 function selectedQueueFiles() { return currentQueue.filter(file => !queueExcluded.has(file)); }
 function syncQueueActions() {
   const count = selectedQueueFiles().length;
-  for (const [id, label] of [['downloadBtn','加速下载'], ['directDownloadBtn','直连下载']]) {
+  for (const [id, label] of [['downloadBtn','加速入队'], ['directDownloadBtn','直连入队']]) {
     const button = document.getElementById(id);
     if (!button) continue;
-    button.disabled = isDownloading || count === 0;
+    button.disabled = isSubmittingTransfers || count === 0;
     button.textContent = `${label}已选 ${count} 项`;
   }
 }
@@ -1492,19 +1510,10 @@ function renderQueue() {
         <div style="display:flex; gap:0.5rem; flex-shrink:0; align-items:center;">
           <button class="btn btn-secondary" style="font-size:0.75rem; padding: 2px 6px;" onclick="renameFile(${index})">改名</button>
           <button class="btn btn-secondary" style="font-size:0.75rem; padding: 2px 6px;" onclick="removeFromQueue(${index})">移除</button>
-          <button class="btn btn-primary" id="btn-single-dl-${index}" style="font-size:0.75rem; padding: 2px 6px;" onclick="downloadSingle(${index})">单项下载</button>
+          <button class="btn btn-primary" id="btn-single-dl-${index}" style="font-size:0.75rem; padding: 2px 6px;" onclick="downloadSingle(${index})">加入传输列表</button>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:1rem;margin-top:0.25rem;">
-        <div class="item-progress-bar" style="flex-grow:1;">
-          <div class="item-progress-fill" id="progress-fill-${index}" style="width: 0%"></div>
-        </div>
-        <span id="progress-pct-${index}" style="font-size:0.8rem;width:35px;text-align:right;">0%</span>
-      </div>
-      <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--text-muted);">
-        <span id="speed-text-${index}">-</span>
-        <span>${threadHint}</span>
-      </div>
+      <div style="font-size:0.75rem;color:var(--text-muted);">${threadHint}</div>
     `;
     listEl.appendChild(itemEl);
   });
@@ -1514,8 +1523,8 @@ function renderQueue() {
 // ==========================================
 // 【加速下载调度逻辑】
 // ==========================================
-async function startDownload(direct = false) {
-  if (isDownloading) return;
+async function startDownload(direct = false, selectedFiles = null) {
+  if (isSubmittingTransfers) return;
   if (!currentUser) {
     showToast('请登录账户后开始下载，未登录无法连接代理加速', 'error');
     switchTab('profile-tab');
@@ -1527,7 +1536,7 @@ async function startDownload(direct = false) {
   // Capture before any asynchronous connection work or navigation. Keep unique
   // transfer IDs so old pause/cancel flags cannot affect a new batch.
   const dir = defaultDir, token = currentUser.token;
-  const selected = selectedQueueFiles();
+  const selected = selectedFiles || selectedQueueFiles();
   if (!selected.length) return showToast('请先勾选需要下载的文件', 'info');
   const queue = selected.filter(file => !activeDownloads.some(task =>
     task.name === file.name && task.targetDir === dir && (task.folder || '') === (file.folder || '') &&
@@ -1541,27 +1550,36 @@ async function startDownload(direct = false) {
     return;
   }
 
-  isDownloading = true;
+  isSubmittingTransfers = true;
   const batch = [];
-  let startupError = null, batchCancelled = false;
+  let startupError = null, batchCancelled = false, handedOffToTransfers = false;
   const errorBox = document.getElementById('transferBatchError');
   if (errorBox) { errorBox.hidden = true; errorBox.textContent = ''; }
   try {
-    document.getElementById('checkSizeBtn').disabled = true;
     syncQueueActions();
     if (!direct && !(await ensureTransferConnection())) return;
     for (const file of queue) {
-      file.originalIndex = allocateTransferId();
-      const task = { ...file, networkMode: direct ? 'direct' : 'accelerated', targetDir: dir, percentage: 0, status: 'waiting', speed: direct ? '直连排队中（不扣加速流量）' : '排队中...' };
+      const task = { ...file, originalIndex: allocateTransferId(), networkMode: direct ? 'direct' : 'accelerated', targetDir: dir, percentage: 0, status: 'waiting', speed: direct ? '直连排队中（不扣加速流量）' : '排队中...' };
       batch.push(task);
     }
     activeDownloads.push(...batch);
     renderDownloadingList(); updateTransferCounts();
-    document.getElementById('downloadBtn').style.display = 'none';
-    document.getElementById('cancelBtn').style.display = 'block';
+    syncTransfersToStorage();
+    const completion = window.api.startDownload(batch, dir, token, maxConcurrentDownloadsSetting);
+    // Transfer snapshots now own the lifecycle. Remove only this submission's
+    // drafts; a later batch and its query controls must never be reset by done.
+    const handedOff = new Set(queue);
+    currentQueue = currentQueue.filter(file => !handedOff.has(file));
+    // End this preparation round without sending any transfer cancellation.
+    cancelHubCheck();
+    if (typeof projectView !== 'undefined' && projectView?.loading) cancelProjectCheck();
+    saveCurrentTabState();
+    handedOffToTransfers = true;
+    isSubmittingTransfers = false;
+    renderQueue();
     switchTab('transfers-tab'); switchTransferSubTab('downloading');
-    showToast(`已加入 ${batch.length} 个任务，正在启动下载...`, 'info');
-    const result = await window.api.startDownload(batch, dir, token, maxConcurrentDownloadsSetting);
+    showToast(`已提交 ${batch.length} 个任务，请在传输列表管理；可继续查询下一批`, 'info');
+    const result = await completion;
     batchCancelled = Boolean(result?.cancelled);
     // Electron's invoke reply can arrive before queued status notifications.
     // Reconcile authoritative outcomes first; the handler is idempotent.
@@ -1586,29 +1604,28 @@ async function startDownload(direct = false) {
         if (startupError) task.startupError = startupError.message;
       }
     }
-    isDownloading = false;
+    if (!handedOffToTransfers) { isSubmittingTransfers = false; syncQueueActions(); }
+    syncTransfersToStorage();
     renderDownloadingList(); updateTransferCounts();
-    document.getElementById('checkSizeBtn').disabled = false;
-    document.getElementById('downloadBtn').style.display = 'block';
-    document.getElementById('cancelBtn').style.display = 'none';
-    syncQueueActions();
     try { await refreshUserInfo(); } catch (_) {}
   }
 }
 
 let desktopSubmission = null;
 function desktopCommandStatus() {
-  return { busy: isDownloading || desktopSubmission?.state === 'preparing', submission: desktopSubmission, active: activeDownloads.map(item => ({ id: item.originalIndex, name: item.name, status: item.status, speed: item.speed, percentage: item.percentage, savePath: item.savePath })), completed: completedDownloads.length, failed: failedDownloads.length };
+  return { busy: isSubmittingTransfers || desktopSubmission?.state === 'preparing', submission: desktopSubmission, active: activeDownloads.map(item => ({ id: item.originalIndex, name: item.name, status: item.status, speed: item.speed, percentage: item.percentage, savePath: item.savePath })), completed: completedDownloads.length, failed: failedDownloads.length };
 }
 function acceptDesktopCommand(request) {
   if (!['ebi','sra','geo','links'].includes(request.type) || typeof request.accession!=='string' || request.accession.length>12000 || typeof request.output!=='string' || !request.output.trim()) throw new Error('无效远程下载任务');
   if (!/^(?:[A-Za-z]:[\\/]|\/|\\\\)/.test(request.output)) throw new Error('请指定绝对保存路径');
   if (!currentUser?.token) throw new Error('请先在GUI登录');
-  if (isDownloading || desktopSubmission?.state === 'preparing') throw new Error('GUI正在处理一批任务，请等待或先暂停');
+  if (isSubmittingTransfers || desktopSubmission?.state === 'preparing') throw new Error('GUI正在处理一批任务，请等待或先暂停');
   const id = 'cli-' + Date.now();
-  desktopSubmission = { id, state: 'preparing', type: request.type, accession: request.accession, output: request.output };
+  const submission = { id, state: 'preparing', type: request.type, accession: request.accession, output: request.output };
+  desktopSubmission = submission;
+  let handedOff = false;
   const token = currentUser.token;
-  isDownloading = true;
+  isSubmittingTransfers = true;
   const batch = [];
   (async () => {
     try {
@@ -1620,24 +1637,29 @@ function acceptDesktopCommand(request) {
       activeDownloads.push(...batch);
       syncTransfersToStorage();
       renderDownloadingList();updateTransferCounts();switchTab('transfers-tab');switchTransferSubTab('downloading');
-      desktopSubmission.state = 'downloading';
-      const result = await window.api.startDownload(batch, request.output, token, maxConcurrentDownloadsSetting);
+      submission.state = 'downloading';
+      const completion = window.api.startDownload(batch, request.output, token, maxConcurrentDownloadsSetting);
+      handedOff = true;
+      isSubmittingTransfers = false;
+      syncQueueActions();
+      const result = await completion;
       for (const outcome of result?.outcomes || []) handleDownloadStatus(outcome);
-      desktopSubmission.state = result?.cancelled ? 'cancelled' : 'finished';
+      submission.state = result?.cancelled ? 'cancelled' : 'finished';
     } catch (error) {
-      desktopSubmission.state = 'failed';desktopSubmission.error = error.message;
+      submission.state = 'failed';submission.error = error.message;
       for (const task of batch) if (activeDownloads.includes(task) && task.status === 'waiting') { task.status = 'paused';task.startupError = error.message; }
       showToast('CLI提交失败：' + error.message, 'error');
     } finally {
-      isDownloading = false;syncTransfersToStorage();renderDownloadingList();updateTransferCounts();
+      if (!handedOff) { isSubmittingTransfers = false; syncQueueActions(); }
+      syncTransfersToStorage();renderDownloadingList();updateTransferCounts();
     }
   })();
   return { accepted: true, id, message: '已交给GUI处理；用gui-status查询解析或下载结果' };
 }
 
 async function cancelDownload() {
-  showToast('正在发送全局取消下载信号...');
-  window.api.cancelAllDownloadsSignal();
+  // Compatibility entry point for old inline handlers: never cancel transfers.
+  cancelHubCheck();
 }
 
 // ==========================================
@@ -2714,87 +2736,10 @@ function removeFromQueue(index) {
 
 // 单个文件独立加速下载
 async function downloadSingle(index) {
-  if (window.campusNotice && !(await window.campusNotice.beforeUse())) return;
   const file = currentQueue[index];
-  if (!file) return;
-
-  if (!currentUser) {
-    showToast('请登录账户后开始下载，未登录无法连接代理加速', 'error');
-    switchTab('profile-tab');
-    return;
-  }
-
-  if (!defaultDir) {
-    showToast('请先选择下载的保存目标路径', 'error');
-    return;
-  }
-
-  const isClashRunning = await window.api.getClashStatus();
-  if (!isClashRunning) {
-    try {
-      showToast('正在自动建立高速下载加速通道...');
-      await window.api.startClash(currentUser.token);
-      updateClashUIState();
-    } catch (e) {
-      showToast(e.message, 'error');
-      return;
-    }
-  }
-
-  // 校验当前流量剩余额度是否充足
-  const totalBytes = file.size || 0;
-  const remaining = currentUser.trafficLimit - currentUser.trafficConsumed;
-  
-  if (remaining < totalBytes) {
-    showToast(`您的额度不足！剩余流量: ${formatBytes(remaining)}，所需流量: ${formatBytes(totalBytes)}，请充值后下载`, 'error');
-    switchTab('store-tab');
-    return;
-  }
-
-  // 初始化属性
-  file.originalIndex = allocateTransferId();
-  const fileId = file.originalIndex;
-  file.targetDir = defaultDir;
-  file.networkMode = 'accelerated';
-  file.percentage = 0;
-  file.status = 'waiting';
-  file.speed = '排队中...';
-
-  // 加入正在下载列表
-  if (!activeDownloads.find(d => d.originalIndex === fileId)) {
-    activeDownloads.push(file);
-    renderDownloadingList();
-    updateTransferCounts();
-  }
-
-  // 锁定相关按钮防止二次并发操作
-  const singleBtn = document.getElementById(`btn-single-dl-${index}`);
-  if (singleBtn) singleBtn.disabled = true;
-  document.getElementById('checkSizeBtn').disabled = true;
-  document.getElementById('downloadBtn').disabled = true;
-
-  try {
-    showToast(`文件 ${file.name} 独立多线程加速下载已启动，请在「传输列表」查看进度...`);
-    const result = await window.api.startDownload([file], defaultDir, currentUser.token, maxConcurrentDownloadsSetting);
-    for (const outcome of result?.outcomes || []) handleDownloadStatus(outcome);
-    showToast(`文件 ${file.name} 下载任务运行完毕！`, 'info');
-  } catch (e) {
-    file.status = 'paused'; file.startupError = e.message;
-    showToast('启动失败，任务已保留：' + e.message, 'error');
-  } finally {
-    if (singleBtn) singleBtn.disabled = false;
-    document.getElementById('checkSizeBtn').disabled = false;
-    syncQueueActions();
-    
-    // 刷新(已暂停的任务须保留卡片与断点,等待用户恢复,不能移除)
-    const still = activeDownloads.find(d => d.originalIndex === fileId);
-    if (!still || still.status !== 'paused') {
-      activeDownloads = activeDownloads.filter(d => d.originalIndex !== fileId);
-    }
-    renderDownloadingList();
-    updateTransferCounts();
-    await refreshUserInfo();
-  }
+  if (!file || isSubmittingTransfers) return;
+  if (window.campusNotice && !(await window.campusNotice.beforeUse())) return;
+  return startDownload(false, [file]);
 }
 
 // ==========================================
@@ -4305,40 +4250,6 @@ function handleDownloadStatus(data) {
     runtimeItem.runtimeInstanceId = data.runtimeInstanceId;
   }
   
-  const queueIndex = currentQueue.findIndex(file => file.originalIndex === index);
-  // 1. 更新下载中心的队列 UI
-  const fill = document.getElementById(`progress-fill-${queueIndex}`);
-  const pct = document.getElementById(`progress-pct-${queueIndex}`);
-  const txt = document.getElementById(`status-text-${queueIndex}`);
-  
-  if (txt) {
-    if (status === 'downloading') {
-      txt.className = 'item-status status-downloading';
-      txt.innerText = data.phase === 'verifying' ? '正在校验文件' : data.phase === 'preparing' ? '正在准备下载' : data.phase === 'connecting' ? '正在连接下载源' : '正在高速下载';
-      if (data.speed) {
-        const speedEl = document.getElementById(`speed-text-${queueIndex}`);
-        if (speedEl) speedEl.innerText = data.speed;
-      }
-    } else if (status === 'completed') {
-      txt.className = 'item-status status-completed';
-      txt.innerText = data.verification && data.verification.status === 'mismatch' ? '已保存 · MD5 待核对' : data.verification?.method === 'md5' && data.verification.status === 'unavailable' ? '已保存 · 本次 MD5 校验未完成' : '下载完成';
-      if (fill) fill.style.width = '100%';
-      if (pct) pct.innerText = '100%';
-      const speedEl = document.getElementById(`speed-text-${queueIndex}`);
-      if (speedEl) speedEl.innerText = data.speed || '已保存';
-    } else if (status === 'failed') {
-      txt.className = 'item-status status-failed';
-      txt.innerText = '下载失败';
-      const speedEl = document.getElementById(`speed-text-${queueIndex}`);
-      if (speedEl) speedEl.innerText = data.speed || '下载失败';
-    } else if (status === 'cancelled') {
-      txt.className = 'item-status status-failed';
-      txt.innerText = '已取消';
-      const speedEl = document.getElementById(`speed-text-${queueIndex}`);
-      if (speedEl) speedEl.innerText = '已取消';
-    }
-  }
-
   // 2. 更新传输中心的正在下载/已完成任务状态
   const activeItem = activeDownloads.find(d => d.originalIndex === index);
   if (activeItem) {
@@ -4426,23 +4337,6 @@ function handleDownloadProgress(data) {
     if (runtimeItem.runtimeInstanceId && runtimeItem.runtimeInstanceId !== data.runtimeInstanceId) return;
     runtimeItem.runtimeInstanceId = data.runtimeInstanceId;
   }
-  const queueIndex = currentQueue.findIndex(file => file.originalIndex === index);
-
-  // 1. 更新下载中心的队列 UI
-  if (percentage != null) {
-    const fill = document.getElementById(`progress-fill-${queueIndex}`);
-    const pct = document.getElementById(`progress-pct-${queueIndex}`);
-    if (fill) fill.style.width = percentage + '%';
-    if (pct) pct.innerText = percentage + '%';
-  }
-  if (speed != null) {
-    const speedEl = document.getElementById(`speed-text-${queueIndex}`);
-    if (speedEl) speedEl.innerText = '当前速度: ' + speed;
-  }
-
-  const queueStatus = document.getElementById(`status-text-${queueIndex}`);
-  if (queueStatus) queueStatus.innerText = '正在高速下载';
-
   // 2. 更新传输中心 UI
   const activeItem = activeDownloads.find(d => d.originalIndex === index);
   if (activeItem) {

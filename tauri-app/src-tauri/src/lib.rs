@@ -213,7 +213,7 @@ pub fn run() {
             let preferences = Arc::new(preferences::PreferencesService::new(&directory));
             if let Ok(saved) = preferences.get() {
                 let maximum = saved.preferences.max_concurrent_files;
-                if maximum != 3 { transfers.set_max_running(maximum).map_err(std::io::Error::other)?; }
+                if maximum != 5 { transfers.set_max_running(maximum).map_err(std::io::Error::other)?; }
             }
             app.manage(transfers);
             app.manage(Arc::new(fastq_repair::Owner::default()));
@@ -247,6 +247,8 @@ pub fn run() {
             transfer_summary,
             external_engine::external_choose_tool,
             external_engine::external_tool_paths,
+            external_engine::external_inspect_tools,
+            external_engine::external_open_download,
             external_engine::external_engine_assignments,
             external_engine::external_set_engine_assignment,
             external_engine::external_direct,
@@ -270,7 +272,11 @@ pub fn run() {
             commands::get_compatibility_imported_history,
             commands::get_legacy_compatibility_commit_status,
             commands::update_preferences,
+            commands::open_external_url,
             commands::resolve_accession,
+            commands::resolve_project_index,
+            commands::check_run_source,
+            commands::fetch_hra_md5,
             commands::probe_source,
             commands::account_action,
             commands::account_logout,

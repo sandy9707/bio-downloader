@@ -31,7 +31,9 @@ pub(crate) const PARALLEL_MIN_SIZE: u64 = 4 * 1024 * 1024;
 const CHUNK_SIZE: u64 = 4 * 1024 * 1024;
 const WORKERS_DIRECT: usize = 6;
 const WORKERS_PROXY: usize = 10;
-const CHUNK_MAX_ATTEMPTS: usize = 4;
+const CHUNK_MAX_ATTEMPTS_DIRECT: usize = 4;
+const CHUNK_MAX_ATTEMPTS_PROXY: usize = 20;
+const HEAD_MAX_ATTEMPTS_PROXY: usize = 20;
 
 #[derive(Clone, Serialize, Deserialize)]
 struct SegMeta {
@@ -100,35 +102,66 @@ impl Downloader {
         let has_seg_meta = tokio::fs::symlink_metadata(&seg_meta_path)
             .await
             .is_ok_and(|m| m.is_file());
-        // Avoid an extra HEAD round-trip for small files or unknown-size direct requests
-        // (including single-request test servers); always probe when size >= 4 MiB,
-        // when resuming a segmented partial, or when downloading via the proxy pool.
+        // Avoid an extra HEAD round-trip for small known-size files (< 4 MiB);
+        // always probe when size >= 4 MiB, resuming a segmented partial, or proxied with unknown size.
         let eligible_to_probe = has_seg_meta
-            || self.is_proxied
-            || request.size.is_some_and(|s| s >= PARALLEL_MIN_SIZE);
+            || request.size.is_some_and(|s| s >= PARALLEL_MIN_SIZE)
+            || (self.is_proxied && request.size.is_none());
         if !eligible_to_probe {
             return Ok(ParallelOutcome::NotEligible);
         }
         let source_identity = format!("{:x}", Sha256::digest(request.url.as_bytes()));
 
+        let is_cncb_dl = matches!(
+            url.host_str().map(|h| h.to_ascii_lowercase()).as_deref(),
+            Some("download.cncb.ac.cn" | "download2.cncb.ac.cn")
+        );
         // Probe HEAD to check Accept-Ranges + exact Content-Length.
-        let head_res = tokio::select! {
-            biased;
-            _ = token.cancelled() => return Err(Error::Cancelled { bytes: 0 }),
-            res = self
-                .client
-                .head(url.clone())
-                .header(ACCEPT_ENCODING, "identity")
-                .timeout(Duration::from_secs(12))
-                .send() => res,
-        };
-        let head = match head_res {
-            Ok(r) => r,
-            Err(_) => return Ok(ParallelOutcome::NotEligible),
-        };
-        if head.status().as_u16() != 200 {
-            return Ok(ParallelOutcome::NotEligible);
+        // Over a round-robin proxy pool, retry across fresh sockets so a single flaky or
+        // warming-up node never causes a premature fallback or 0-byte failure.
+        let head_attempts = if self.is_proxied { HEAD_MAX_ATTEMPTS_PROXY } else if is_cncb_dl { 4 } else { 1 };
+        let head_client = if self.is_proxied { &self.chunk_client } else { &self.client };
+        let mut head_opt = None;
+        for attempt in 0..head_attempts {
+            let head_res = tokio::select! {
+                biased;
+                _ = token.cancelled() => return Err(Error::Cancelled { bytes: 0 }),
+                res = head_client
+                    .head(url.clone())
+                    .header(ACCEPT_ENCODING, "identity")
+                    .timeout(Duration::from_secs(12))
+                    .send() => res,
+            };
+            match head_res {
+                Ok(r) if r.status().as_u16() == 200 => {
+                    head_opt = Some(r);
+                    break;
+                }
+                Ok(r) if (matches!(r.status().as_u16(), 408 | 429 | 500..=599)
+                    || (is_cncb_dl && r.status().as_u16() == 404))
+                    && attempt + 1 < head_attempts =>
+                {
+                    let pause = if is_cncb_dl && r.status().as_u16() == 404 { 300 } else { 120 };
+                    tokio::select! {
+                        biased;
+                        _ = token.cancelled() => return Err(Error::Cancelled { bytes: 0 }),
+                        _ = tokio::time::sleep(Duration::from_millis(pause)) => {}
+                    }
+                }
+                Ok(_) => return Ok(ParallelOutcome::NotEligible),
+                Err(_) if attempt + 1 < head_attempts => {
+                    tokio::select! {
+                        biased;
+                        _ = token.cancelled() => return Err(Error::Cancelled { bytes: 0 }),
+                        _ = tokio::time::sleep(Duration::from_millis(60)) => {}
+                    }
+                }
+                Err(_) => return Ok(ParallelOutcome::NotEligible),
+            }
         }
+        let Some(head) = head_opt else {
+            return Ok(ParallelOutcome::NotEligible);
+        };
         if head
             .headers()
             .get(CONTENT_ENCODING)
@@ -313,7 +346,12 @@ impl Downloader {
                         let mut last_err: Option<Error> = None;
                         let mut succeeded = false;
 
-                        for attempt in 0..CHUNK_MAX_ATTEMPTS {
+                        let chunk_attempts = if self.is_proxied {
+                            CHUNK_MAX_ATTEMPTS_PROXY
+                        } else {
+                            CHUNK_MAX_ATTEMPTS_DIRECT
+                        };
+                        for attempt in 0..chunk_attempts {
                             if token.is_cancelled() || abort_flag.load(Ordering::SeqCst) {
                                 break;
                             }
@@ -398,9 +436,15 @@ impl Downloader {
                                 Err(ChunkError::Retryable(err)) => {
                                     live_bytes.fetch_sub(added, Ordering::Relaxed);
                                     last_err = Some(err);
-                                    if attempt + 1 < CHUNK_MAX_ATTEMPTS {
-                                        let backoff =
-                                            Duration::from_millis(350 * (attempt as u64 + 1));
+                                    if attempt + 1 < chunk_attempts {
+                                        let is_transport = matches!(last_err, Some(Error::Transport(_)));
+                                        let backoff = if self.is_proxied && is_transport {
+                                            // Immediately rotate to the next round-robin proxy node when
+                                            // the current node cannot reach the target host.
+                                            Duration::from_millis(60)
+                                        } else {
+                                            Duration::from_millis(250 * ((attempt as u64).min(3) + 1))
+                                        };
                                         tokio::select! {
                                             biased;
                                             _ = token.cancelled() => return,
@@ -556,7 +600,11 @@ impl Downloader {
                 retry_after: parse_retry_after(response.headers()),
             }));
         }
-        if (500..600).contains(&status) {
+        let is_cncb_dl = matches!(
+            url.host_str().map(|h| h.to_ascii_lowercase()).as_deref(),
+            Some("download.cncb.ac.cn" | "download2.cncb.ac.cn")
+        );
+        if (500..600).contains(&status) || (is_cncb_dl && status == 404) {
             return Err(ChunkError::Retryable(Error::HttpStatus(status)));
         }
         if status != 206 {

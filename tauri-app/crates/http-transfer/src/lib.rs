@@ -189,6 +189,7 @@ impl Downloader {
         let is_proxied = matches!(route, NetworkRoute::Proxy(_));
         let builder = reqwest::Client::builder()
             .no_proxy()
+            .user_agent("BioDownloader-Pro/3.0")
             // The scheduler owns retry attempts and waits, including protocol NACKs.
             // This does not disable TCP address attempts or unstarted pool recovery.
             .retry(reqwest::retry::never())
@@ -197,6 +198,7 @@ impl Downloader {
             .read_timeout(Duration::from_secs(60));
         let chunk_builder = reqwest::Client::builder()
             .no_proxy()
+            .user_agent("BioDownloader-Pro/3.0")
             .retry(reqwest::retry::never())
             .redirect(hf_redirect::policy())
             .pool_max_idle_per_host(0)
@@ -449,24 +451,69 @@ impl Downloader {
         offset: u64,
         has_journal: bool,
     ) -> Result<reqwest::Response, Error> {
-        let mut get = self.client.get(url).header(ACCEPT_ENCODING, "identity");
-        if offset > 0 {
-            let validator = journal
-                .strong_etag
-                .as_ref()
-                .ok_or_else(|| rejected("no strong ETag; automatic resume forbidden"))?;
-            if journal.total.is_none() {
-                return Err(rejected("unknown original total"));
-            }
-            get = get
-                .header(RANGE, format!("bytes={offset}-"))
-                .header(IF_RANGE, validator);
-        }
-        let response = tokio::select! {
-            biased;
-            _ = token.cancelled() => return Err(Error::Cancelled { bytes: offset }),
-            result = get.send() => result?,
+        let is_cncb_dl = matches!(
+            url.host_str().map(|h| h.to_ascii_lowercase()).as_deref(),
+            Some("download.cncb.ac.cn" | "download2.cncb.ac.cn")
+        );
+        let max_attempts = if self.is_proxied && offset == 0 {
+            12
+        } else if is_cncb_dl && offset == 0 {
+            4
+        } else {
+            1
         };
+        let req_client = if self.is_proxied && offset == 0 {
+            &self.chunk_client
+        } else {
+            &self.client
+        };
+        let mut response_opt = None;
+        for attempt in 0..max_attempts {
+            let mut get = req_client.get(url.clone()).header(ACCEPT_ENCODING, "identity");
+            if offset > 0 {
+                let validator = journal
+                    .strong_etag
+                    .as_ref()
+                    .ok_or_else(|| rejected("no strong ETag; automatic resume forbidden"))?;
+                if journal.total.is_none() {
+                    return Err(rejected("unknown original total"));
+                }
+                get = get
+                    .header(RANGE, format!("bytes={offset}-"))
+                    .header(IF_RANGE, validator);
+            }
+            let send_res = tokio::select! {
+                biased;
+                _ = token.cancelled() => return Err(Error::Cancelled { bytes: offset }),
+                result = get.send() => result,
+            };
+            match send_res {
+                Ok(r) if (matches!(r.status().as_u16(), 429 | 503)
+                    || (is_cncb_dl && r.status().as_u16() == 404))
+                    && attempt + 1 < max_attempts =>
+                {
+                    let pause = if is_cncb_dl && r.status().as_u16() == 404 { 300 } else { 200 };
+                    tokio::select! {
+                        biased;
+                        _ = token.cancelled() => return Err(Error::Cancelled { bytes: offset }),
+                        _ = tokio::time::sleep(Duration::from_millis(pause)) => {}
+                    }
+                }
+                Ok(r) => {
+                    response_opt = Some(r);
+                    break;
+                }
+                Err(_) if attempt + 1 < max_attempts => {
+                    tokio::select! {
+                        biased;
+                        _ = token.cancelled() => return Err(Error::Cancelled { bytes: offset }),
+                        _ = tokio::time::sleep(Duration::from_millis(80)) => {}
+                    }
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        let response = response_opt.expect("at least one attempt");
         let status = response.status().as_u16();
         if status == 429 || status == 503 {
             let retry_after = response.headers().get(RETRY_AFTER).map(|v| {

@@ -434,38 +434,14 @@ pub async fn disable_acceleration(service: Service<'_>) -> Result<(), String> {
     Ok(())
 }
 
-fn is_domestic_accession(accession: &str) -> bool {
-    ["HRA", "CRA", "CRR", "PRJCA"]
-        .iter()
-        .any(|prefix| accession.starts_with(prefix))
-}
-
-fn is_domestic_probe_url(raw: &str) -> bool {
-    reqwest::Url::parse(raw)
-        .ok()
-        .and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase()))
-        .is_some_and(|host| {
-            matches!(
-                host.as_str(),
-                "download.cncb.ac.cn"
-                    | "download2.cncb.ac.cn"
-                    | "download.big.ac.cn"
-                    | "ngdc.cncb.ac.cn"
-            )
-        })
-}
-
 /// Query cancellation is UI generation invalidation; it never controls transfers.
+/// Pro ALWAYS routes through the active accelerator proxy when enabled (including CNCB/GSA).
 #[tauri::command]
 pub async fn resolve_accession(
     route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
     accession: String,
 ) -> Result<source_resolver::Manifest, String> {
-    let proxy_url = if is_domestic_accession(&accession) {
-        None
-    } else {
-        route_owner.active_proxy_url()
-    };
+    let proxy_url = route_owner.active_proxy_url();
     resolve_accession_with_proxy(accession, proxy_url).await
 }
 
@@ -694,6 +670,31 @@ mod safe_resolve_error_tests {
     }
 }
 
+/// Open a validated public HTTP(S) URL (e.g. official NCBI/EBI/CNCB dataset page)
+/// in the system default browser.
+#[tauri::command]
+pub async fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 2048
+        || trimmed.chars().any(char::is_control)
+    {
+        return Err("链接格式无效".into());
+    }
+    let parsed = reqwest::Url::parse(trimmed).map_err(|_| "链接格式无效".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err("仅支持打开公开的 HTTP(S) 网页链接".into());
+    }
+    let safe = parsed.to_string();
+    tauri::async_runtime::spawn_blocking(move || crate::account_portal::open_validated_url(&safe))
+        .await
+        .map_err(|_| "无法打开系统浏览器".to_string())?
+}
+
 /// One explicit candidate only; caller isolates stale results by query generation
 /// and must stop the query on stopQuery. This never changes transfer state.
 #[tauri::command]
@@ -701,12 +702,69 @@ pub async fn probe_source(
     route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
     request: source_resolver::ProbeRequest,
 ) -> Result<source_resolver::ProbeResult, String> {
-    let proxy_url = if is_domestic_probe_url(&request.url) {
-        None
-    } else {
-        route_owner.active_proxy_url()
-    };
+    let proxy_url = route_owner.active_proxy_url();
     Ok(source_resolver::probe_source_with_proxy(request, proxy_url.as_deref()).await)
+}
+
+/// Stage 1 lightweight index lookup: returns Run-ID list or HRA/GSA/GEO file skeleton immediately
+/// without per-Run directory crawling or blocking HEAD probes.
+#[tauri::command]
+pub async fn resolve_project_index(
+    route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
+    accession: String,
+) -> Result<source_resolver::Manifest, String> {
+    let trimmed = accession.trim().to_owned();
+    let hf = trimmed.starts_with("HF:") && trimmed.len() <= 220;
+    if !hf && (trimmed.len() > 32 || !trimmed.bytes().all(|b| b.is_ascii_alphanumeric())) {
+        return Err("请输入有效的项目、样本、实验、Run 或数据记录编号".into());
+    }
+    let proxy_url = route_owner.active_proxy_url();
+    let timeout = std::time::Duration::from_secs(20);
+    let network = if let Some(proxy) = proxy_url {
+        source_resolver::NetworkConfig::proxy(proxy, timeout)
+    } else if hf {
+        source_resolver::NetworkConfig::system(timeout)
+    } else {
+        source_resolver::NetworkConfig::direct(timeout)
+    };
+    let resolver = source_resolver::Resolver::new(network).map_err(|e| safe_resolve_error(&e))?;
+    resolver
+        .resolve_index(&trimmed)
+        .await
+        .map_err(|e| safe_resolve_error(&e))
+}
+
+/// Stage 2 on-demand per-Run, per-column probe respecting strict SRA vs FASTQ separation.
+/// In Pro, ALL columns including CNCB ALWAYS route through the active accelerator proxy pool.
+#[tauri::command]
+pub async fn check_run_source(
+    route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
+    run: String,
+    source_col: String,
+    format_mode: String,
+) -> Result<source_resolver::RunSourceCheckResult, String> {
+    let col = source_col.trim().to_ascii_lowercase();
+    let proxy_url = route_owner.active_proxy_url();
+    Ok(source_resolver::check_run_source(&run, &col, &format_mode, proxy_url.as_deref()).await)
+}
+
+/// On-demand official MD5 manifest fetch for HRA projects when starting full-column verification.
+#[tauri::command]
+pub async fn fetch_hra_md5(
+    route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
+    accession: String,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let timeout = std::time::Duration::from_secs(15);
+    let network = match route_owner.active_proxy_url() {
+        Some(proxy) => source_resolver::NetworkConfig::proxy(proxy, timeout),
+        None => source_resolver::NetworkConfig::direct(timeout),
+    };
+    let resolver = source_resolver::Resolver::new(network)
+        .map_err(|e| safe_resolve_error(&e))?;
+    resolver
+        .fetch_hra_md5(&accession)
+        .await
+        .map_err(|e| safe_resolve_error(&e))
 }
 
 #[tauri::command]

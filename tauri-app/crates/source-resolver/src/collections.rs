@@ -9,7 +9,7 @@ use std::collections::HashSet;
 fn bad() -> Error {
     Error::Schema("collection identity or metadata".into())
 }
-fn digits(id: &str, prefix: &str) -> bool {
+pub(crate) fn digits(id: &str, prefix: &str) -> bool {
     id.strip_prefix(prefix)
         .is_some_and(|n| !n.is_empty() && n.len() <= 16 && n.bytes().all(|b| b.is_ascii_digit()))
 }
@@ -35,7 +35,7 @@ fn safe_name(s: &str) -> bool {
             .chars()
             .any(|c| c.is_control() || r#"/\:<>"|?*"#.contains(c))
 }
-fn classify(id: &str) -> bool {
+pub(crate) fn classify(id: &str) -> bool {
     [
         "PRJNA", "PRJEB", "PRJDB", "SRP", "ERP", "DRP", "SRS", "ERS", "DRS", "SRX", "ERX", "DRX",
         "SAMN", "SAMD", "SAMEA",

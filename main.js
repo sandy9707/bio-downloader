@@ -24,6 +24,15 @@ const EventEmitter = require('events');
 const { createEnaResolver, verifyFile } = require('./src/main/download-integrity');
 const { bioSource, createBioTransferGuard } = require('./src/main/bio-transfer-guard');
 const downloadFiles = require('./src/main/download-files');
+const transferScheduler = require('./src/main/transfer-scheduler').createTransferScheduler();
+const transferControlWaiters = new Map();
+async function waitForTransferControl(id) {
+  while (pausedAxelFiles.has(id) && !cancelledFiles.has(id)) {
+    await new Promise(resolve => transferControlWaiters.set(id, resolve));
+    transferControlWaiters.delete(id);
+  }
+  if (cancelledFiles.has(id)) throw new Error('Cancelled');
+}
 const { errorDetails, formatDiagnostic, redact: redactDiagnostic } = require('./src/main/download-diagnostics');
 const { selectEngine, runAria, ariaEnvironment, migrateEngineSettings, storeEngineSettings } = require('./src/main/download-engines');
 const enaIntegrity = createEnaResolver(async (accession) => {
@@ -2561,6 +2570,43 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
   if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true });
   const staging = getSettings().stagingEnabled ? getSettings().stagingDir : null;
   if (getSettings().stagingEnabled && !staging) throw new Error('请在设置中指定中转目录');
+  const outcomes = new Map();
+  function sendTransferEvent(channel, data) {
+    const sender = event.sender;
+    if (sender.isDestroyed?.()) return;
+    try { sender.send(channel, data); }
+    catch (error) {
+      // WebContents can disappear between the check and send. Only ignore that
+      // lifecycle race, not unrelated IPC/test-listener or transfer failures.
+      if (!sender.isDestroyed?.()) throw error;
+    }
+  }
+  const sendProgress = data => sendTransferEvent('download-progress', data);
+  function sendStatus(data) {
+    if (['completed', 'failed', 'cancelled', 'paused'].includes(data.status)) outcomes.set(data.index, data);
+    sendTransferEvent('download-status', data);
+  }
+  const maxConcurrentCount = staging ? 1 : Math.max(1, parseInt(maxConcurrent, 10) || 3);
+  const cancelTokens = new Map();
+  const cancelled = false; // Cancellation is task-scoped, never a mutable batch/global flag.
+  const batch = transferScheduler.reserve(files.map((file, i) => {
+    const id = file.originalIndex !== undefined ? file.originalIndex : i;
+    return { id, run: () => downloadSingleFile(file, id),
+      cancel: () => cancelRunningTransfer(id, cancelTokens.get(id)),
+      onQueuedCancel: () => {
+        pausedAxelFiles.delete(id);
+        cancelledFiles.delete(id);
+        sendStatus({ index: id, fileName: file.name, status: 'cancelled', percentage: 0, speed: '已取消' });
+      }
+    };
+  }), maxConcurrentCount);
+  // Legacy headless callers emit on eventBus; Electron uses ipcMain below.
+  if (!isElectron && !eventBus.listenerCount('cancel-all-downloads-signal')) eventBus.on('cancel-all-downloads-signal', cancelAllTransfersSignal);
+  for (const [i, file] of files.entries()) {
+    const id = file.originalIndex !== undefined ? file.originalIndex : i;
+    if (cancelledFiles.has(id)) void transferScheduler.cancel(id);
+  }
+  try {
   if (staging) {
     fs.mkdirSync(staging, { recursive: true });
     const available = await require('./src/main/staging-delivery').available(staging);
@@ -2588,24 +2634,17 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
   }
 
 
-  const outcomes = new Map();
-  function sendStatus(data) {
-    if (['completed', 'failed', 'cancelled', 'paused'].includes(data.status)) outcomes.set(data.index, data);
-    event.sender.send('download-status', data);
+  } catch (error) {
+    batch.fail(error);
+    if (!isElectron && !transferScheduler.ids().length) eventBus.removeListener('cancel-all-downloads-signal', cancelAllTransfersSignal);
+    throw error;
   }
   const MAX_RETRIES = 4; // initial attempt plus at most three network retries
-  const maxConcurrentCount = staging ? 1 : Math.max(1, parseInt(maxConcurrent, 10) || 3);
   const actualConcurrentCount = Math.max(1, Math.min(maxConcurrentCount, files.length));
   const lowPowerMode = Boolean(getSettings().lowPowerMode);
   const stableMode = Boolean(getSettings().stableMode);
   const deepIntegrityCheck = Boolean(getSettings().deepIntegrityCheck);
 
-  let activeCount = 0;
-  let fileIndexInQueue = 0;
-  let cancelled = false;
-
-  // 保存每个正在下载的文件的取消控制器函数（防止中途取消）
-  const cancelTokens = new Map();
 
   async function downloadSingleFile(file, fileIndex) {
     if (cancelled) return;
@@ -2897,7 +2936,7 @@ ipcMain.handle('start-download', async (event, { files, targetDir, token, maxCon
             if (finalTotalSize > 0 && downloadedBytes > finalTotalSize) throw new Error('下载数据超过预期大小');
             const now = Date.now();
             if (now - lastEmitTime >= 500) {
-              mainWindow.webContents.send('download-progress', {
+              sendProgress({
                 index: fileIndex,
                 percentage: finalTotalSize > 0 ? Math.min(99, Math.floor(downloadedBytes * 100 / finalTotalSize)) : null,
                 speed: ((downloadedBytes - lastBytes) / (now - lastEmitTime) * 1000 / 1024).toFixed(1) + ' KB/s',
@@ -2930,7 +2969,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
   for (const key of Object.keys(cleanEnv)) if (/^(http|https|ftp|all|no)_proxy$/i.test(key)) delete cleanEnv[key];
   // 2) 针对 aria2 未就绪时，降级使用 curl 兜底断点续传
   return new Promise((resolve, reject) => {
-    if (cancelled) return reject(new Error('Cancelled'));
+    if (cancelled || cancelledFiles.has(fileIndex)) return reject(new Error('Cancelled'));
     const curlArgs = ['--fail', '-sL', '-C', '-', '--noproxy', '*'];
 
     curlArgs.push('-o', savePath, file.url);
@@ -2967,7 +3006,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       else speedStr = Math.round(speedBps) + ' B/s';
 
       const pct = file.size > 0 ? Math.min(99, Math.floor((curBytes / file.size) * 100)) : 50;
-      mainWindow.webContents.send('download-progress', {
+      sendProgress({
         index: fileIndex,
         percentage: pct,
         speed: speedStr,
@@ -2980,7 +3019,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       clearInterval(timer);
       activeAxelProcesses.delete(fileIndex);
       if (code === 0) {
-        mainWindow.webContents.send('download-progress', {
+        sendProgress({
           index: fileIndex,
           percentage: 100,
           speed: '0 B/s',
@@ -3002,7 +3041,8 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
 }
 
     while (attempt < MAX_RETRIES && !downloadSuccess && !cancelled) {
-      if (pausedAxelFiles.has(fileIndex)) break; // 重试间隙收到暂停请求:不再起新尝试,等待用户恢复
+      try { await waitForTransferControl(fileIndex); }
+      catch (_) { lastErrorMsg = 'Cancelled'; break; }
       attempt++;
 
       if (attempt > 1) {
@@ -3017,23 +3057,16 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
           savePath
         });
 
-        // 等待重试或被取消
-        let sleepFinished = false;
-        await Promise.race([
-          new Promise(resolve => setTimeout(() => { sleepFinished = true; resolve(); }, backoffTime)),
-          new Promise((resolve, reject) => {
-            cancelTokens.set(fileIndex, () => {
-              reject(new Error('Cancelled'));
-            });
-          })
-        ]).catch(() => {
-          lastErrorMsg = '任务已取消';
+        // Wake immediately on cancel; do not leave a retry timer or spawn behind.
+        await new Promise(resolve => {
+          const timer = setTimeout(resolve, backoffTime);
+          cancelTokens.set(fileIndex, () => { clearTimeout(timer); resolve(); });
+          if (cancelledFiles.has(fileIndex)) { clearTimeout(timer); resolve(); }
         });
-
-        if (!sleepFinished) {
-          break; // 已经被取消
-        }
+        cancelTokens.delete(fileIndex);
       }
+      try { await waitForTransferControl(fileIndex); }
+      catch (_) { lastErrorMsg = 'Cancelled'; break; }
 
       if (attempt === 1 && !['curl', 'native'].includes(engineForFile) && fs.existsSync(savePath) && fs.statSync(savePath).size > 0 && !downloadFiles.hasResume(savePath)) {
         preservePartialFile = true;
@@ -3107,6 +3140,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       }
 
       try {
+        await waitForTransferControl(fileIndex);
         const isFtpProtocol = (!route.selected && file.isFtp) || String(file.url).startsWith('ftp://') || String(file.url).startsWith('ftps://');
         const isSftpProtocol = (!route.selected && file.isSftp) || String(file.url).startsWith('sftp://');
 
@@ -3114,7 +3148,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
           const task = startNativeDownload({ url: file.url, filename: savePath, connections: Math.min(16, threads),
             expectedSize: file.size || undefined,
             proxy }, data => {
-            if (data.type === 'progress') event.sender.send('download-progress', { index: fileIndex, engine: 'native', ...data, connectionLimit: Math.min(16, threads), speed: (data.speedBps / 1024).toFixed(1) + ' KB/s' });
+            if (data.type === 'progress') sendProgress({ index: fileIndex, engine: 'native', ...data, connectionLimit: Math.min(16, threads), speed: (data.speedBps / 1024).toFixed(1) + ' KB/s' });
             if (data.type === 'state' && data.phase !== 'paused') sendStatus({ index: fileIndex, status: 'downloading', phase: data.phase === 'checking-local' ? 'verifying' : 'connecting', savePath,
               speed: data.phase === 'checking-local' ? '正在核对本地断点分块…' : data.phase === 'waiting-lock' ? '正在等待上次下载释放文件锁…' : '正在连接下载源…' });
             if (data.type === 'retry') sendStatus({ index: fileIndex, status: 'downloading', phase: 'connecting', savePath, speed: `连接中断，保留已完成分块，${Math.ceil(data.waitMs / 1000)} 秒后重试…` });
@@ -3128,6 +3162,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
           if (looksLikeHtmlError(savePath)) throw new Error('服务器返回网页(错误页/需登录会话),非可下载文件');
         } else if (engineForFile === 'aria2') {
           const binary = await ensureAria2Plugin();
+          await waitForTransferControl(fileIndex);
           const ariaEnv = { ...env };
           if (process.platform === 'linux') ariaEnv.LD_LIBRARY_PATH = [path.join(path.dirname(binary), 'lib'), ariaEnv.LD_LIBRARY_PATH].filter(Boolean).join(':');
           let lastAriaProgressLog = 0;
@@ -3139,7 +3174,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
               cancelTokens.set(fileIndex, () => { killProcess(proc); });
             },
             onProgress: data => {
-              mainWindow.webContents.send('download-progress', { index: fileIndex, engine: 'aria2', ...data });
+              sendProgress({ index: fileIndex, engine: 'aria2', ...data });
               if (logStream && !logStream.writableEnded && Date.now() - lastAriaProgressLog >= 5000) {
                 lastAriaProgressLog = Date.now();
                 logStream.write(`[aria2] received=${data.receivedBytes} total=${data.totalBytes} percentage=${data.percentage} speed=${data.speed}\n`);
@@ -3154,7 +3189,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
           await downloadFileWithPlugin({ file, fileIndex, savePath, env, logStream, fileDestFolder, safeName, threads, selectedEngine: 'curl' });
         } else {
           await new Promise((resolve, reject) => {
-          if (cancelled) {
+          if (cancelled || cancelledFiles.has(fileIndex)) {
             if (logStream) {
               logStream.write(`\n=== 任务启动前已被取消 ===\n`);
               logStream.end();
@@ -3235,7 +3270,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
               // Its console reports whole percentages, so keep byte/ETA estimates
               // at that same precision instead of reading the sparse file length.
               const axelReceivedBytes = percentage !== null && file.size > 0 ? Math.floor(file.size * percentage / 100) : null;
-              mainWindow.webContents.send('download-progress', {
+              sendProgress({
                 index: fileIndex, engine: 'axel',
                 percentage,
                 speed,
@@ -3494,80 +3529,42 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
     }
   }
 
-  // 开始并行执行队列池
-  return new Promise((resolve) => {
-    let completedCount = 0;
-    function finish(result) {
-      event.sender.removeListener('cancel-all-downloads-signal', cancelAll);
-      resolve({ ...result, outcomes: [...outcomes.values()] });
-    }
-
-    async function startNext() {
-      if (cancelled) return;
-      
-      if (fileIndexInQueue >= files.length) {
-        if (activeCount === 0) {
-          finish({ success: true, completed: completedCount });
-        }
-        return;
-      }
-
-      const fileIdx = fileIndexInQueue++;
-      const file = files[fileIdx];
-      const fileIndex = file.originalIndex !== undefined ? file.originalIndex : fileIdx;
-
-      activeCount++;
-      try {
-        await downloadSingleFile(file, fileIndex);
-        completedCount++;
-      } catch (err) {
-        console.error(`Task execution for ${file.name} finished:`, err.message);
-      } finally {
-        activeCount--;
-        startNext();
-      }
-    }
-
-    // 注册全局取消钩子
-    async function cancelAll() {
-      cancelled = true;
-      // 确保被杀进程不再触发重试/保底;清除暂停标记,避免被挂起的任务取消后误报 paused
-      for (const idx of [...activeAxelProcesses.keys(), ...activeNativeTransfers.keys()]) { cancelledFiles.add(idx); pausedAxelFiles.delete(idx); }
-      for (const check of activeIntegrityChecks.values()) { check.abort?.(); check.wake(); }
-      await Promise.all([...activeNativeTransfers.values()].map(task => task.cancel()));
-      killAllAxelProcesses();
-      finish({ success: true, cancelled: true });
-    }
-    event.sender.on('cancel-all-downloads-signal', cancelAll);
-
-    for (let w = 0; w < Math.min(maxConcurrentCount, files.length); w++) {
-      startNext();
-    }
-  });
+  try {
+  batch.start();
+  await batch.promise; // Preserve the existing full-batch IPC completion contract.
+  return { success: true, completed: files.length, outcomes: [...outcomes.values()] };
+  } finally {
+    if (!isElectron && !transferScheduler.ids().length) eventBus.removeListener('cancel-all-downloads-signal', cancelAllTransfersSignal);
+  }
 });
 
-ipcMain.handle('cancel-download', async (event, fileIndex) => {
-  if (fileIndex !== undefined && fileIndex !== null) {
-    // 标记取消:无论进程是否正在跑(排队中同样生效),重试循环与保底引擎见到标记立即终止
-    pausedAxelFiles.delete(fileIndex);
-    cancelledFiles.add(fileIndex);
-    if (activeIntegrityChecks.has(fileIndex)) { const check = activeIntegrityChecks.get(fileIndex); check.abort?.(); check.wake(); }
-    if (activeNativeTransfers.has(fileIndex)) await activeNativeTransfers.get(fileIndex).cancel();
-    const proc = activeAxelProcesses.get(fileIndex);
-    if (proc) {
-      console.log(`Cancelling single task at index: ${fileIndex}`);
-      killProcess(proc);
-      activeAxelProcesses.delete(fileIndex);
-    }
-    return true;
+async function cancelRunningTransfer(id, cancelToken) {
+  cancelledFiles.add(id);
+  pausedAxelFiles.delete(id);
+  transferControlWaiters.get(id)?.();
+  const check = activeIntegrityChecks.get(id);
+  check?.abort?.(); check?.wake();
+  if (cancelToken) await cancelToken();
+  else if (activeNativeTransfers.has(id)) await activeNativeTransfers.get(id).cancel();
+  const proc = activeAxelProcesses.get(id);
+  if (proc) killProcess(proc);
+}
+function cancelAllTransfersSignal() {
+  // Snapshot synchronously: later submissions are not part of this command.
+  return transferScheduler.cancelSnapshot().catch(error => console.warn('取消传输失败:', error.message));
+}
+ipcMain.on('cancel-all-downloads-signal', () => { void cancelAllTransfersSignal(); });
+ipcMain.handle('cancel-all-downloads-signal', () => cancelAllTransfersSignal());
+ipcMain.handle('cancel-download', async (_event, fileIndex) => {
+  if (fileIndex === undefined || fileIndex === null) {
+    await transferScheduler.cancelSnapshot();
+  } else if (transferScheduler.has(fileIndex)) {
+    await transferScheduler.cancel(fileIndex);
   } else {
-    console.log('Cancelling all active downloads...');
-    for (const idx of [...activeAxelProcesses.keys(), ...activeIntegrityChecks.keys(), ...activeNativeTransfers.keys()]) cancelledFiles.add(idx);
-    for (const check of activeIntegrityChecks.values()) { check.abort?.(); check.wake(); }
-    await Promise.all([...activeNativeTransfers.values()].map(task => task.cancel()));
-    killAllAxelProcesses();
-    return true;
+    // A cancel arriving before registration/preflight must survive until start.
+    await cancelRunningTransfer(fileIndex);
   }
+  return true;
 });
 
 // Confirm the operating-system pause/resume operation before updating the UI.
@@ -3581,9 +3578,10 @@ async function resumeProcess(proc) {
   catch (e) { console.warn('恢复进程失败:', e.message); return false; }
 }
 
-// 暂停单个下载任务:挂起 axel 进程(原地冻结,断点/连接全保留);排队/重试间隙的任务打标记,由重试循环检查点退出
+// 排队暂停不启动 worker；running 暂停保守占用原 slot，直到恢复/取消/清理完成。
 ipcMain.handle('pause-download', async (event, fileIndex) => {
   if (cancelledFiles.has(fileIndex)) return { success: false, error: '该任务正在取消' };
+  if (transferScheduler.pause(fileIndex)) return { success: true, suspended: true, queued: true };
   if (activeNativeTransfers.has(fileIndex)) {
     pausedAxelFiles.add(fileIndex);
     await activeNativeTransfers.get(fileIndex).pause();
@@ -3596,16 +3594,19 @@ ipcMain.handle('pause-download', async (event, fileIndex) => {
   const proc = activeAxelProcesses.get(fileIndex);
   if (proc && !proc.killed) {
     if (!(await pauseProcess(proc))) return { success:false, error:'无法暂停下载进程，请重试' };
+    if (activeAxelProcesses.get(fileIndex) !== proc || cancelledFiles.has(fileIndex)) return { success: false, error: '任务已结束或正在取消' };
     pausedAxelFiles.add(fileIndex);
     return { success: true, suspended: true };
   }
-  // 无运行中的进程(排队中或重试退避间隙):标记暂停,重试循环顶部检测到后回传 paused
+  // 准备/退避期间保留原任务，由启动检查点等待恢复，不能再提交同 ID。
   pausedAxelFiles.add(fileIndex);
-  return { success: true, suspended: false };
+  return { success: true, suspended: transferScheduler.has(fileIndex) };
 });
 
 // 恢复单个下载任务:优先唤醒被挂起的进程(原任务原地继续);无挂起进程时由渲染层重新发起下载走断点续传
 ipcMain.handle('resume-download', async (event, fileIndex) => {
+  if (cancelledFiles.has(fileIndex)) return { success: false, resumed: false, error: '该任务正在取消' };
+  if (transferScheduler.isQueued(fileIndex)) return { success: true, resumed: transferScheduler.resume(fileIndex), queued: true };
   if (activeNativeTransfers.has(fileIndex)) {
     const resumed = activeNativeTransfers.get(fileIndex).resume();
     if (resumed) pausedAxelFiles.delete(fileIndex);
@@ -3619,11 +3620,13 @@ ipcMain.handle('resume-download', async (event, fileIndex) => {
   const proc = activeAxelProcesses.get(fileIndex);
   if (proc && !proc.killed) {
     if (!(await resumeProcess(proc))) return { success:false, error:'无法恢复下载进程，请重试' };
+    if (activeAxelProcesses.get(fileIndex) !== proc || cancelledFiles.has(fileIndex)) return { success: false, resumed: false, error: '任务已结束或正在取消' };
     pausedAxelFiles.delete(fileIndex);
     return { success: true, resumed: true };
   }
   pausedAxelFiles.delete(fileIndex);
-  return { success: true, resumed: false };
+  transferControlWaiters.get(fileIndex)?.();
+  return { success: true, resumed: transferScheduler.resume(fileIndex) };
 });
 
 const manualMd5 = require('./src/main/manual-md5').createManualMd5(enaIntegrity.reference, {

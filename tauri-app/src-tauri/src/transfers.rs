@@ -334,7 +334,7 @@ impl TransferService {
         };
         let publication = persistence.is_publication();
         let mut scheduler = Scheduler::new(Limits {
-            max_running: 3,
+            max_running: 5,
             per_host: 2,
         })
         .unwrap();
@@ -1476,7 +1476,7 @@ impl TransferService {
         let Some(managed) = managed else {
             self.finish(
                 lease,
-                WorkerOutcome::Failed("加速授权已失效；未转为直连".into()),
+                WorkerOutcome::Failed("加速通道授权已失效，请重新开启加速器后重试".into()),
             );
             return;
         };
@@ -1558,12 +1558,12 @@ impl TransferService {
                     self.emit(snapshot);
                 }
             }
-            Err(_) => {
+            Err(reason) => {
                 let control = lock(self.registry.get()).worker_control(lease);
                 let outcome = match control {
                     Ok(ControlRequest::Pause) => WorkerOutcome::Paused,
                     Ok(ControlRequest::Cancel) => WorkerOutcome::Cancelled,
-                    _ => WorkerOutcome::Failed("加速下载失败；未转为直连，原文件保留".into()),
+                    _ => WorkerOutcome::Failed(reason),
                 };
                 self.finish(lease, outcome);
             }

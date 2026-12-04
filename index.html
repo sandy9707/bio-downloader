@@ -1553,14 +1553,14 @@
           <button class="btn btn-primary" id="checkSizeBtn" onclick="checkSizes()">检验下载大小</button>
           <button class="btn btn-success" id="downloadBtn" onclick="startDownload()" disabled>加速下载已选 0 项</button>
           <button class="btn btn-secondary" id="directDownloadBtn" onclick="startDownload(true)" title="直连按本地网络和源站的速度下载，免加速流量" disabled>直连下载已选 0 项</button>
-          <button class="btn btn-danger" id="cancelBtn" onclick="cancelDownload()" style="display:none;">取消下载</button>
+          <button class="btn btn-danger" id="cancelBtn" onclick="cancelDownload()" style="display:none;" title="停止等待本轮校验结果，不影响传输列表中的任务">取消本次校验</button>
         </div>
       </div>
 
       <!-- 待下载文件列表 -->
       <div class="queue-container">
         <div class="queue-header">
-          <span>文件队列</span>
+          <span>待加入传输列表</span>
           <span id="totalQueueSize" style="font-size: 0.9rem; color: var(--text-muted);">共 0 字节</span>
         </div>
         <div class="queue-list" id="queueList">

@@ -65,6 +65,7 @@ impl Resolver {
                 .into_iter()
                 .filter(|u| official(u) && rx.is_match(u.path()))
                 .collect();
+            let mut referer = entry.clone();
             if hits.is_empty() {
                 let confirmed = Html::parse_document(&search)
                     .select(&select("#search[data-db='GSA']"))
@@ -74,7 +75,9 @@ impl Resolver {
                     return Err(invalid());
                 }
                 let cra = options.first().unwrap();
-                let body = self.get(&format!("{ORIGIN}/gsa/browse/{cra}")).await?;
+                let cra_url = format!("{ORIGIN}/gsa/browse/{cra}");
+                let body = self.get_with_referer(&cra_url, &entry).await?;
+                referer = cra_url;
                 hits = links(&body)
                     .into_iter()
                     .filter(|u| official(u) && u.path() == format!("/gsa/browse/{cra}/{id}"))
@@ -84,7 +87,7 @@ impl Resolver {
                 return Err(invalid());
             }
             let u = hits.first().unwrap();
-            let detail = self.get(u.as_str()).await?;
+            let detail = self.get_with_referer(u.as_str(), &referer).await?;
             detail_paths = links(&detail)
                 .into_iter()
                 .filter(|u| u.scheme() == "https" && u.host_str() == Some("download.cncb.ac.cn"))
@@ -92,7 +95,9 @@ impl Resolver {
                 .collect();
             vec![rx.captures(u.path()).unwrap()[1].to_owned()]
         } else if project {
-            let body = self.get(&entry).await?;
+            let body = self
+                .get_with_referer(&entry, &format!("{ORIGIN}/bioproject/browse/"))
+                .await?;
             let cras = archives(&body);
             let text = Html::parse_document(&body)
                 .root_element()
@@ -111,7 +116,9 @@ impl Resolver {
         };
         for cra in cras {
             let page = format!("{ORIGIN}/gsa/browse/{cra}");
-            let body = self.get(&page).await?;
+            let body = self
+                .get_with_referer(&page, &format!("{ORIGIN}/gsa/browse/"))
+                .await?;
             let confirmed = {
                 let d = Html::parse_document(&body);
                 d.select(&select("form[name='download']")).any(|f| {
@@ -121,39 +128,76 @@ impl Resolver {
                             .any(|n| n.attr("value") == Some("3"))
                 })
             };
-            if !confirmed || !body.contains("/gsa/file/exportExcelFile") {
-                return Err(invalid());
-            }
-            let endpoint = format!("{ORIGIN}/gsa/file/exportExcelFile");
-            let args = format!("type=3&dlAcession={cra}");
-            let bytes = match self
-                .bytes(
-                    self.client
-                        .get(format!("{endpoint}?{args}"))
-                        .header("Referer", &page),
-                )
-                .await
-            {
-                Err(Error::Status(405)) | Err(Error::Denied { status: 405, .. }) => {
-                    self.bytes(
+            let mut workbook_ok = false;
+            if confirmed && body.contains("/gsa/file/exportExcelFile") {
+                let endpoint = format!("{ORIGIN}/gsa/file/exportExcelFile");
+                let args = format!("type=3&dlAcession={cra}");
+                let bytes_res = match self
+                    .bytes(
                         self.client
-                            .post(&endpoint)
-                            .header("Referer", &page)
-                            .header("Content-Type", "application/x-www-form-urlencoded")
-                            .body(args),
+                            .get(format!("{endpoint}?{args}"))
+                            .header("Referer", &page),
                     )
-                    .await?
+                    .await
+                {
+                    Err(Error::Status(405)) | Err(Error::Denied { status: 405, .. }) => {
+                        self.bytes(
+                            self.client
+                                .post(&endpoint)
+                                .header("Referer", &page)
+                                .header("Content-Type", "application/x-www-form-urlencoded")
+                                .body(args),
+                        )
+                        .await
+                    }
+                    r => r,
+                };
+                if let Ok(bytes) = bytes_res {
+                    let before = m.files.len();
+                    if append_workbook(
+                        &bytes,
+                        &cra,
+                        if is_run { Some(id) } else { None },
+                        if project { Some(id) } else { None },
+                        &detail_paths,
+                        &mut m,
+                    )
+                    .is_ok()
+                        && m.files.len() > before
+                    {
+                        workbook_ok = true;
+                    }
                 }
-                r => r?,
-            };
-            append_workbook(
-                &bytes,
-                &cra,
-                if is_run { Some(id) } else { None },
-                if project { Some(id) } else { None },
-                &detail_paths,
-                &mut m,
-            )?;
+            }
+            if !workbook_ok {
+                // Single-request fallback via CNCB's authoritative root md5sum.txt
+                // (e.g. https://download.cncb.ac.cn/gsa3/CRA002390/md5sum.txt).
+                let archive_rx = Regex::new(&format!(r"^/(gsa\d*)/{cra}/?$")).unwrap();
+                let archive_dir = links(&body)
+                    .into_iter()
+                    .find_map(|u| {
+                        if matches!(
+                            u.host_str(),
+                            Some("download.cncb.ac.cn" | "download.big.ac.cn")
+                        ) {
+                            archive_rx.captures(u.path()).map(|c| c[1].to_owned())
+                        } else {
+                            None
+                        }
+                    });
+                let Some(archive_seg) = archive_dir else {
+                    return Err(invalid());
+                };
+                let md5_url = format!("https://download.cncb.ac.cn/{archive_seg}/{cra}/md5sum.txt");
+                let md5_body = self.get(&md5_url).await?;
+                append_cra_md5sum(
+                    &md5_body,
+                    &archive_seg,
+                    &cra,
+                    if is_run { Some(id) } else { None },
+                    &mut m,
+                )?;
+            }
         }
         if m.files.is_empty() {
             return Err(invalid());
@@ -250,10 +294,13 @@ fn append_workbook(
                 let mut f = file(&run, name, "CNCB GSA");
                 f.size = Some(cap[2].parse().map_err(|_| invalid())?);
                 f.md5 = Some(checksum.to_ascii_lowercase());
-                f.sources.push(source(
+                let mut src = source(
                     &format!("https://download.cncb.ac.cn{}", parsed.path()),
                     "CNCB GSA",
-                ));
+                );
+                src.pending = false;
+                src.available = true;
+                f.sources.push(src);
                 group.push(f);
             }
             if group.is_empty()
@@ -267,6 +314,48 @@ fn append_workbook(
             }
             m.files.extend(group);
         }
+    }
+    Ok(())
+}
+
+fn append_cra_md5sum(
+    body: &str,
+    archive_seg: &str,
+    cra: &str,
+    selected: Option<&str>,
+    m: &mut Manifest,
+) -> Result<()> {
+    let rx = Regex::new(r"(?i)^([a-f\d]{32})\s+\*?/?(CRA\d+)/(CRR\d+)/([\w.-]+)\s*$").unwrap();
+    let mut seen_runs: BTreeSet<_> = m.runs.iter().cloned().collect();
+    let mut seen_files = BTreeSet::new();
+    for line in body.lines().filter(|s| !s.trim().is_empty()) {
+        let Some(c) = rx.captures(line.trim()) else {
+            continue;
+        };
+        if !c[2].eq_ignore_ascii_case(cra) {
+            continue;
+        }
+        let run = c[3].to_uppercase();
+        if selected.is_some_and(|want| want != run) {
+            continue;
+        }
+        let name = c[4].to_owned();
+        if !seen_files.insert((run.clone(), name.clone())) {
+            continue;
+        }
+        if seen_runs.insert(run.clone()) {
+            m.runs.push(run.clone());
+        }
+        let mut f = file(&run, &name, "CNCB GSA");
+        f.md5 = Some(c[1].to_ascii_lowercase());
+        let mut src = source(
+            &format!("https://download.cncb.ac.cn/{archive_seg}/{cra}/{run}/{name}"),
+            "CNCB GSA",
+        );
+        src.pending = false;
+        src.available = true;
+        f.sources.push(src);
+        m.files.push(f);
     }
     Ok(())
 }

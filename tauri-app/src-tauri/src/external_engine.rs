@@ -375,6 +375,180 @@ fn stop() {
         }
     }
 }
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineToolStatus {
+    pub kind: String,
+    pub available: bool,
+    pub source: String,
+    pub version: Option<String>,
+    pub path: Option<String>,
+    pub detail: String,
+}
+
+fn probe_binary_version(path: &Path, kind: &str) -> Option<String> {
+    if !path.is_file() {
+        return None;
+    }
+    let mut cmd = Command::new(path);
+    cmd.arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = cmd.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let first = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+    if first.is_empty() {
+        return Some(format!("{kind} 就绪"));
+    }
+    Some(first.chars().take(64).collect())
+}
+
+fn find_in_path(exe: &str) -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH")?;
+    let candidates: Vec<String> = if cfg!(windows) {
+        vec![format!("{exe}.exe"), exe.to_owned()]
+    } else {
+        vec![exe.to_owned()]
+    };
+    for dir in std::env::split_paths(&path_var) {
+        for name in &candidates {
+            let full = dir.join(name);
+            if full.is_file() {
+                return Some(full);
+            }
+        }
+    }
+    None
+}
+
+#[tauri::command]
+pub async fn external_inspect_tools(app: tauri::AppHandle) -> Answer<Vec<EngineToolStatus>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let saved: std::collections::BTreeMap<String, String> = database(&app)
+            .and_then(|db| {
+                let mut stmt = db
+                    .prepare("SELECT kind,path FROM tools")
+                    .map_err(|_| "无法读取程序路径".to_string())?;
+                let rows = stmt
+                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                    .map_err(|_| "读取失败".to_string())?;
+                rows.collect::<Result<_, _>>()
+                    .map_err(|_| "读取程序路径失败".to_string())
+            })
+            .unwrap_or_default();
+        let resource_dir = app.path().resource_dir().ok();
+        let mut out = Vec::new();
+        for (kind, exe) in [
+            ("biodl-fetch", "biodl-fetch"),
+            ("aria2", "aria2c"),
+            ("axel", "axel"),
+            ("curl", "curl"),
+        ] {
+            if let Some(custom) = saved.get(kind) {
+                let p = PathBuf::from(custom);
+                if let Some(ver) = probe_binary_version(&p, kind) {
+                    out.push(EngineToolStatus {
+                        kind: kind.into(),
+                        available: true,
+                        source: "custom".into(),
+                        version: Some(ver.clone()),
+                        path: Some(custom.clone()),
+                        detail: format!("已指定本机程序 · {ver}"),
+                    });
+                    continue;
+                }
+            }
+            if kind == "aria2" {
+                if let Some(root) = resource_dir.as_deref() {
+                    if crate::legacy_aria2::verify_bundled_binary(root) {
+                        let bundled = root.join("legacy-aria2").join(if cfg!(windows) {
+                            "aria2c.exe"
+                        } else {
+                            "bin/aria2c"
+                        });
+                        let ver = probe_binary_version(&bundled, kind)
+                            .unwrap_or_else(|| "随包内置 aria2c".into());
+                        out.push(EngineToolStatus {
+                            kind: kind.into(),
+                            available: true,
+                            source: "bundled".into(),
+                            version: Some(ver.clone()),
+                            path: Some(bundled.display().to_string()),
+                            detail: format!("软件随包内置 · {ver}"),
+                        });
+                        continue;
+                    }
+                }
+            }
+            if let Some(found) = find_in_path(exe) {
+                if let Some(ver) = probe_binary_version(&found, kind) {
+                    out.push(EngineToolStatus {
+                        kind: kind.into(),
+                        available: true,
+                        source: "system".into(),
+                        version: Some(ver.clone()),
+                        path: Some(found.display().to_string()),
+                        detail: format!("系统环境已就绪 · {ver}"),
+                    });
+                    continue;
+                }
+            }
+            if kind == "biodl-fetch" {
+                out.push(EngineToolStatus {
+                    kind: kind.into(),
+                    available: true,
+                    source: "builtin".into(),
+                    version: Some("v0.1.0 (内置)".into()),
+                    path: None,
+                    detail: "软件已内置高速多分段传输与局部坏块修复能力，亦可下载/指定独立 biodl-fetch".into(),
+                });
+                continue;
+            }
+            out.push(EngineToolStatus {
+                kind: kind.into(),
+                available: false,
+                source: "missing".into(),
+                version: None,
+                path: None,
+                detail: format!("未检测到本机 {exe}，可点击右侧「下载」获取或「选择」指定路径"),
+            });
+        }
+        Ok(out)
+    })
+    .await
+    .map_err(|_| "组件状态检测中断".to_string())?
+}
+
+#[tauri::command]
+pub async fn external_open_download(kind: String) -> Answer<String> {
+    let url = match kind.as_str() {
+        "biodl-fetch" => "https://github.com/sandy9707/BioDownloader-Engine/releases",
+        "aria2" => "https://github.com/aria2/aria2/releases",
+        "axel" => "https://github.com/axel-download-accelerator/axel/releases",
+        "curl" => "https://curl.se/download.html",
+        _ => return Err("未知的下载引擎".into()),
+    };
+    let href = url.to_owned();
+    tauri::async_runtime::spawn_blocking(move || crate::account_portal::open_validated_url(&href))
+        .await
+        .map_err(|_| "无法打开下载页".to_string())??;
+    Ok(url.into())
+}
+
 #[tauri::command]
 pub fn external_stop() {
     stop()

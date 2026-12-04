@@ -62,7 +62,7 @@ function panel() {
   const context = vm.createContext({ URL, document: { createElement: tag => new Element(tag), getElementById: el },
     window: { api: { queryBioProject: project => f.ipc('query-bioproject', { project }), probeProjectPage: (queryId, page) => f.ipc('probe-project-page', { queryId, page }), openExternalUrl() {} } },
     BioDownloadSources: require('../shared/download-sources'), BioProjectSources: policy,
-    currentDownloadType: 'bioproject', currentQueue: [initial], isDownloading: false, renderQueue() {}, formatBytes: String, showToast() {} });
+    currentDownloadType: 'bioproject', currentQueue: [initial], isSubmittingTransfers: false, renderQueue() {}, formatBytes: String, showToast() {} });
   vm.runInContext(read('shared/project-view-model.js'), context);
   vm.runInContext(read('shared/project-view-table.js'), context);
   const renderer = read('renderer.js');

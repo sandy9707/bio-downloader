@@ -85,8 +85,10 @@ mod gsa;
 mod huggingface;
 mod http;
 mod probe;
+mod project_probe;
 pub use probe::{
     probe_source, probe_source_with_proxy, ProbeError, ProbeRequest, ProbeResult, ProbeValidator,
 };
+pub use project_probe::{check_run_source, RunSourceCheckResult, RunSourceFile};
 pub mod parse;
 pub use http::{NetworkConfig, Resolver, Route};
