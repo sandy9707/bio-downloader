@@ -36,6 +36,15 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const check = button(controls, 'checkStableUpdate', '检查更新');
   const install = button(controls, 'installStableUpdate', '下载更新并重启');
+  const downloadPage = button(controls, 'openLiteDownloadPage', '前往官网下载页');
+  downloadPage.onclick = async () => {
+    const url = 'https://biodown.ye.aimeals.cn/downloads/lite/download.html';
+    try {
+      await invoke('core_call', { channel: 'open-external-url', payload: { url } });
+    } catch (err) {
+      status.textContent = `无法打开官网下载页：${err}`;
+    }
+  };
   const status = document.createElement('div');
   status.setAttribute('role','status');
   status.style.cssText = 'flex-basis:100%;font-size:.84rem;color:var(--text-muted)';
@@ -62,8 +71,11 @@ document.addEventListener('DOMContentLoaded', () => {
     install.textContent = '下载更新并重启';
     if (offer) {
       const kind = offer.channel === 'preview' ? '预览版' : '正式版';
+      const route = offer.source
+        ? `（${offer.used_fallback ? '已回退至' : '来源：'}${offer.source}${offer.mode ? ` · ${offer.mode}` : ''}）`
+        : '';
       notice.textContent = `${kind} ${offer.version} · 查看更新`;
-      status.textContent = `可更新至${kind} ${offer.version}。${offer.notes || ''}`;
+      status.textContent = `可更新至${kind} ${offer.version}${route}。${offer.notes || ''}`;
     }
   };
   // Only the native updater chooses a candidate. Cached notices are cosmetic and
@@ -100,11 +112,16 @@ document.addEventListener('DOMContentLoaded', () => {
     current = version; loadMode(value); changing = false; buttons();
   }
   const ready = initialize().catch(err => { status.textContent = String(err); });
+  let manualCheckActive = false;
+  window.__TAURI__?.event?.listen?.('stable-update-check-status', ({payload}) => {
+    if (manualCheckActive && payload?.detail) status.textContent = payload.detail;
+  });
   async function checkNow(manual) {
     await ready;
     if (changing || !mode || operation) return;
     const op = operation = {}; buttons();
-    if (manual) status.textContent = mode.advanced ? '正在检查正式版和预览版…' : '正在检查正式版…';
+    manualCheckActive = !!manual;
+    if (manual) status.textContent = mode.advanced ? '正在检查正式版和预览版（首选正常访问）…' : '正在检查正式版（首选正常访问）…';
     cache.checked = Date.now(); persist();
     try {
       const update = await invoke('check_stable_update', {revision:mode.revision});
@@ -113,7 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
       cache.offer = update; persist(); showOffer(update);
       if (!update) status.textContent = '当前已是最新版本';
     } catch (err) { if (operation === op && manual) status.textContent = `${err}。可再次检查。`; }
-    finally { if (operation === op) { operation = null; buttons(); } }
+    finally { if (operation === op) { manualCheckActive = false; operation = null; buttons(); } }
   }
   check.onclick = () => checkNow(true);
   advanced.onchange = async () => {

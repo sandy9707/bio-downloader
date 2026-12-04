@@ -215,6 +215,23 @@ window.addEventListener('DOMContentLoaded', async () => {
   });
 
   if (typeof initUnifiedExampleMenu === 'function') initUnifiedExampleMenu();
+  // 统一输入框快捷键：Enter 直接查询，Shift+Enter 换行（IME 拼字态不误触发）
+  const bioInputEl = document.getElementById('bioProjectInput');
+  if (bioInputEl) {
+    bioInputEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      if (!bioProjectBusy) queryBioProject();
+    });
+  }
+  document.querySelectorAll('textarea[id^="accInput-"]').forEach((ta) => {
+    ta.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      const btn = document.getElementById('checkSizeBtn');
+      if (btn && !btn.disabled && btn.style.display !== 'none') checkSizes();
+    });
+  });
   // 1. 获取本地设置（无自定义路径时用平台默认：Windows 桌面 / Mac Downloads）
   if (settings.defaultDir) {
     defaultDir = settings.defaultDir;
@@ -670,19 +687,19 @@ function showHraProject(response, result, choices, generation) {
   const fileCount = partial && Number.isSafeInteger(response.expectedFileCount) && rows.size < response.expectedFileCount
     ? `已取得 ${rows.size} / ${response.expectedFileCount} 个文件的链接` : `${rows.size} 个文件`;
   result.textContent = `${accession} · ${partial ? '部分清单' : '公开数据'} · ${runCount} 个 Run，${fileCount} · ${counts}。${details}`;
-  if (!rows.size || partial) showHraProjectLink(response, choices, generation);
+  showHraProjectLink(response, choices, generation);
 }
-function showHraProjectLink(response, host, generation) {
-  if (!host || !/^HRA\d+$/.test(response.accession)) return;
-  const projectUrl = `https://ngdc.cncb.ac.cn/gsa-human/browse/${response.accession}`;
-  let url = projectUrl;
-  try {
-    const application = new URL(response.applicationUrl);
-    if (application.href.startsWith('https://ngdc.cncb.ac.cn/gsa-human/')) url = application.href;
-  } catch { /* The project page also contains the official application entry. */ }
+function showOfficialPageLink(url, host, generation, label = '官方数据页') {
+  if (!host || !/^https?:\/\//i.test(String(url || ''))) return;
+  const wrap = document.createElement('span');
+  wrap.style.cssText = 'display:inline-flex;align-items:center;gap:0.25rem;font-size:0.82rem;color:var(--text-muted);flex-wrap:wrap;';
+  const prefix = document.createElement('span');
+  prefix.textContent = `${label}：`;
   const link = document.createElement('a');
   link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-  link.textContent = url === projectUrl ? '打开 GSA-Human 项目页' : '打开官方数据申请页';
+  link.textContent = url;
+  link.title = '点击在默认浏览器中打开';
+  link.style.cssText = 'color:var(--primary,#0058cc);text-decoration:underline;text-underline-offset:2px;cursor:pointer;word-break:break-all;';
   link.onclick = async event => {
     event.preventDefault();
     if (generation !== bioProjectGeneration) return;
@@ -691,7 +708,19 @@ function showHraProjectLink(response, host, generation) {
       if (reply?.success === false) throw Error();
     } catch { showToast(`请在浏览器中打开 ${url}`, 'info'); }
   };
-  host.appendChild(link);
+  wrap.append(prefix, link);
+  host.appendChild(wrap);
+}
+function showHraProjectLink(response, host, generation) {
+  if (!host || !/^HRA\d+$/.test(response.accession)) return;
+  const projectUrl = `https://ngdc.cncb.ac.cn/gsa-human/browse/${response.accession}`;
+  showOfficialPageLink(projectUrl, host, generation, '官方数据页');
+  try {
+    const application = new URL(response.applicationUrl);
+    if (application.href.startsWith('https://ngdc.cncb.ac.cn/gsa-human/') && application.href !== projectUrl) {
+      showOfficialPageLink(application.href, host, generation, '受控申请入口');
+    }
+  } catch { /* The project page also contains the official application entry. */ }
 }
 function renderHraFiles(host) {
   const {rows, keys} = hraProject;
@@ -829,20 +858,93 @@ function adoptHraFiles(protocol, generation = bioProjectGeneration) {
 
 function initUnifiedExampleMenu() {
   const menu = document.getElementById('bioProjectExampleMenu');
-  if (!menu || !window.BioDownloadSources?.unifiedExamples) return;
-  const head = menu.querySelector('.example-picker-head');
-  menu.replaceChildren();
-  if (head) menu.appendChild(head);
-  for (const item of window.BioDownloadSources.unifiedExamples) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'example-picker-item';
-    btn.setAttribute('role', 'menuitem');
-    btn.innerHTML = `<span class="example-picker-left"><span class="example-picker-tag">${escapeHtml(item.tag)}</span><span class="example-picker-code">${escapeHtml(item.id)}</span></span><span class="example-picker-desc">${escapeHtml(item.desc)}</span>`;
-    btn.onclick = () => fillUnifiedExample(item.id);
-    menu.appendChild(btn);
+  const wrap = document.getElementById('bioProjectExampleWrap');
+  const list = window.BioDownloadSources?.sourceExampleMenus?.bioproject || window.BioDownloadSources?.unifiedExamples || [];
+  if (menu && list.length) {
+    wrap?.classList.add('has-menu');
+    const head = menu.querySelector('.example-picker-head');
+    menu.replaceChildren();
+    if (head) menu.appendChild(head);
+    for (const item of list) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'example-picker-item';
+      btn.setAttribute('role', 'menuitem');
+      btn.innerHTML = `<span class="example-picker-left"><span class="example-picker-tag">${escapeHtml(item.tag)}</span><span class="example-picker-code">${escapeHtml(item.id)}</span></span><span class="example-picker-desc">${escapeHtml(item.desc)}</span>`;
+      btn.onclick = () => fillUnifiedExample(item.id);
+      menu.appendChild(btn);
+    }
+  }
+  initSingleSourceExampleMenus();
+}
+
+function initSingleSourceExampleMenus() {
+  if (!window.BioDownloadSources?.all) return;
+  const menus = window.BioDownloadSources.sourceExampleMenus || {};
+  for (const source of window.BioDownloadSources.all.filter(s => !s.project)) {
+    const group = document.getElementById('group-' + source.id);
+    const input = document.getElementById('accInput-' + source.id);
+    if (!group || !input) continue;
+    let labelRow = group.querySelector(':scope > .label-row');
+    if (!labelRow) {
+      const label = group.querySelector(':scope > label');
+      if (!label) continue;
+      labelRow = document.createElement('div');
+      labelRow.className = 'label-row';
+      group.insertBefore(labelRow, label);
+      labelRow.appendChild(label);
+    }
+    const existingWrap = labelRow.querySelector('.example-picker-wrap');
+    if (existingWrap) existingWrap.remove();
+
+    const items = menus[source.id] || [];
+    const hasMenu = items.length > 1;
+    const defaultEx = source.example || '';
+    const shortEx = defaultEx.length > 24 ? defaultEx.slice(0, 22) + '…' : defaultEx;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'example-picker-wrap' + (hasMenu ? ' has-menu' : '');
+
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'example-chip';
+    chip.title = hasMenu ? '点击填入默认示例；悬停可选更多代表性编号' : '点击填入示例';
+    chip.textContent = hasMenu ? `填入示例：${shortEx} ▾` : `填入示例：${shortEx}`;
+    chip.onclick = () => {
+      input.value = defaultEx;
+      input.focus();
+      wrap.classList.remove('open');
+    };
+    wrap.appendChild(chip);
+
+    if (hasMenu) {
+      const menu = document.createElement('div');
+      menu.className = 'example-picker-menu';
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('aria-label', `${source.label} 示例编号`);
+      const head = document.createElement('div');
+      head.className = 'example-picker-head';
+      head.textContent = '点击填入 · 悬停切换代表性编号';
+      menu.appendChild(head);
+      for (const item of items) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'example-picker-item';
+        btn.setAttribute('role', 'menuitem');
+        btn.innerHTML = `<span class="example-picker-left"><span class="example-picker-tag">${escapeHtml(item.tag)}</span><span class="example-picker-code">${escapeHtml(item.id)}</span></span><span class="example-picker-desc">${escapeHtml(item.desc)}</span>`;
+        btn.onclick = () => {
+          input.value = item.id;
+          input.focus();
+          wrap.classList.remove('open');
+        };
+        menu.appendChild(btn);
+      }
+      wrap.appendChild(menu);
+    }
+    labelRow.appendChild(wrap);
   }
 }
+
 function fillUnifiedExample(accession) {
   const input = document.getElementById('bioProjectInput');
   if (!input) return;
@@ -996,6 +1098,7 @@ async function queryBioProject(selectedProject) {
     if (generation !== bioProjectGeneration) return;
     if (response.kind === 'geo') {
       renderGeoUnifiedResults(response, result, choices, generation);
+      showOfficialPageLink(`https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=${encodeURIComponent(project)}`, choices, generation, '官方数据页');
       return;
     }
     if (response.kind === 'hra') {
@@ -1020,6 +1123,7 @@ async function queryBioProject(selectedProject) {
       return;
     }
     const scope = response.kind === 'study' ? `${project}（${response.projects.join('、')}）` : response.project || project;
+    showOfficialPageLink(`https://www.ebi.ac.uk/ena/browser/view/${encodeURIComponent(response.project || project)}`, choices, generation, '官方数据页');
     window.bioProjectRuns = BioDownloadSources.applyRuns(runsInput, response.runs);
     selectedProjectKeys = new Set(window.bioProjectRuns);
     bioProjectSourceRows = bioProjectSources.map(source => ({ ...source, results: new Map() }));
@@ -3937,8 +4041,18 @@ window.deleteLocalLog = deleteLocalLog;
 // 【扩展插件生态管理】
 // ==========================================
 const pluginCatalog = [
-  ['aria2','Aria2c'], ['native','BioDownloader 专属内核'], ['axel','Axel'], ['curl','curl'], ['ssh','SSH 远程连接']
+  ['native','高速传输内核（BioDownloader-Engine / biodl-fetch）'],
+  ['aria2','aria2c 下载引擎'],
+  ['axel','Axel 多线程下载引擎'],
+  ['curl','curl 传输引擎'],
+  ['ssh','SSH 远程连接']
 ];
+const PLUGIN_DOWNLOAD_URLS = {
+  native: 'https://github.com/sandy9707/BioDownloader-Engine/releases',
+  aria2: 'https://github.com/aria2/aria2/releases',
+  axel: 'https://github.com/axel-download-accelerator/axel/releases',
+  curl: 'https://curl.se/download.html'
+};
 let pluginRefreshId = 0;
 function pluginPlaceholders(container, status) {
   container.innerHTML = pluginCatalog.map(([id,name]) => `<div data-plugin-id="${id}" style="border:1px solid var(--border-color);border-radius:10px;padding:1.1rem 1.25rem"><strong>${name}</strong> <span role="status">${status}</span></div>`).join('');
@@ -3955,48 +4069,42 @@ async function refreshPluginsList() {
     const plugins = pluginCatalog.map(([id,name]) => res.plugins.find(p => p.id === id) || {id,name,unknown:true});
     container.innerHTML = plugins.map(p => {
       if (p.unknown) return `<div data-plugin-id="${p.id}"><strong>${p.name}</strong> · 本地状态无法检测</div>`;
-      const isOk = p.installed && p.usable;
+      const isOk = Boolean(p.installed && p.usable);
       const isSsh = p.id === 'ssh';
-      const statusBadge = isOk
-        ? `<span style="background:rgba(16, 185, 129, 0.15); color:var(--status-success); border:1px solid rgba(16, 185, 129, 0.3); padding:0.25rem 0.6rem; border-radius:6px; font-size:0.8rem; font-weight:700; display:flex; align-items:center; gap:0.25rem;">✅ 已就绪 (v${escapeHtml(p.version)})</span>`
-        : (p.installed
-            ? `<span style="background:rgba(239, 68, 68, 0.15); color:var(--status-error); border:1px solid rgba(239, 68, 68, 0.3); padding:0.25rem 0.6rem; border-radius:6px; font-size:0.8rem; font-weight:700; display:flex; align-items:center; gap:0.25rem;">⚠️ 依赖缺失或异常</span>`
-            : `<span style="background:rgba(156, 163, 175, 0.15); color:var(--text-muted); border:1px solid var(--border-color); padding:0.25rem 0.6rem; border-radius:6px; font-size:0.8rem; font-weight:600; display:flex; align-items:center; gap:0.25rem;">⭕ ${isSsh ? '未安装启用' : '未安装'}</span>`);
+      const versionTag = isOk && p.version ? `<span style="font-size:0.76rem; color:var(--text-muted); font-family:var(--font-mono);">v${escapeHtml(p.version)}</span>` : '';
+      const primaryBtn = !isSsh && ['native','aria2','axel'].includes(p.id)
+        ? `<button class="btn ${res.defaultEngine === p.id ? 'btn-secondary' : 'btn-primary'}" data-primary-engine="${p.id}" onclick="setPrimaryDownloader('${p.id}')" style="font-size:0.74rem; padding:0.18rem 0.55rem;" ${res.defaultEngine === p.id || !isOk ? 'disabled' : ''}>${res.defaultEngine === p.id ? '当前主力' : '设为主力'}</button>`
+        : '';
 
-      const actionBtn = isSsh
+      const rightControls = isSsh
         ? (isOk
-            ? `<button class="btn btn-primary" id="sshPluginOpenBtn" onclick="openSshPanel()" style="font-size:0.8rem; padding:0.35rem 0.85rem;">⚙️ 配置 SSH 连接 →</button>
-               <button class="btn btn-secondary" onclick="refreshPluginsList()" style="font-size:0.8rem; padding:0.35rem 0.8rem;">🔄 重新检测</button>`
-            : `<button class="btn btn-primary" id="sshPluginInstallBtn" onclick="handleInstallPlugin('ssh', this)" style="font-size:0.8rem; padding:0.35rem 0.85rem;">➕ 安装并启用扩展</button>`)
-        : (isOk
-            ? `<button class="btn btn-secondary" onclick="refreshPluginsList()" style="font-size:0.8rem; padding:0.35rem 0.8rem;">🔄 重新检测</button>`
-            : (p.installed
-                ? `<button class="btn btn-primary" onclick="handleInstallPlugin('${escapeHtml(p.id)}', this)" style="font-size:0.8rem; padding:0.35rem 0.8rem; background:var(--warning-fill); border:none;">🛠️ 修复并覆盖更新</button>`
-                : `<button class="btn btn-primary" onclick="handleInstallPlugin('${escapeHtml(p.id)}', this)" style="font-size:0.8rem; padding:0.35rem 0.8rem;">📥 立即下载并安装</button>`));
+            ? `<button type="button" class="engine-status-btn is-ok" onclick="refreshPluginsList()" title="点击重新检测"><span class="status-dot"></span><span>可用</span></button>
+               <button class="btn btn-primary" id="sshPluginOpenBtn" onclick="openSshPanel()" style="font-size:0.8rem; padding:0.36rem 0.85rem;">配置连接 →</button>`
+            : `<button type="button" class="engine-status-btn is-missing" onclick="refreshPluginsList()" title="点击重新检测"><span class="status-dot"></span><span>不可用</span></button>
+               <button class="btn btn-primary" id="sshPluginInstallBtn" onclick="handleInstallPlugin('ssh', this)" style="font-size:0.8rem; padding:0.36rem 0.85rem;">启用扩展</button>`)
+        : `<button type="button" class="engine-status-btn ${isOk ? 'is-ok' : 'is-missing'}" onclick="refreshPluginsList()" title="点击重新检测状态"><span class="status-dot"></span><span>${isOk ? '可用' : '不可用'}</span></button>
+           <button type="button" class="btn btn-secondary" onclick="handleDownloadPlugin('${escapeHtml(p.id)}', this)" style="font-size:0.8rem; padding:0.36rem 0.78rem;">下载</button>
+           <button type="button" class="btn btn-secondary" onclick="handleChoosePluginFile('${escapeHtml(p.id)}', this)" style="font-size:0.8rem; padding:0.36rem 0.78rem;">选择</button>`;
 
       return `
-        <div data-plugin-id="${escapeHtml(p.id)}" style="background:var(--bg-input); border:1px solid var(--border-color); border-radius:10px; padding:1.1rem 1.25rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+        <div data-plugin-id="${escapeHtml(p.id)}" style="background:var(--bg-input); border:1px solid var(--border-color); border-radius:10px; padding:1.05rem 1.2rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
           <div style="flex:1; min-width:240px;">
-            <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.4rem; flex-wrap:wrap;">
-              <span style="font-weight:700; font-size:0.95rem; color:var(--text-primary);">${escapeHtml(p.name)}</span>
-              ${statusBadge}
-              <span data-plugin-online="${p.id}" style="font-size:0.8rem;color:var(--text-muted);" role="status">正在查询线上版本…</span>
+            <div style="display:flex; align-items:center; gap:0.55rem; margin-bottom:0.35rem; flex-wrap:wrap;">
+              <span style="font-weight:700; font-size:0.94rem; color:var(--text-primary);">${escapeHtml(p.name)}</span>
+              ${versionTag}
+              ${primaryBtn}
+              <span data-plugin-online="${p.id}" style="font-size:0.76rem;color:var(--text-muted);" role="status"></span>
             </div>
-            <div style="font-size:0.82rem; color:var(--text-muted); line-height:1.45; margin-bottom:0.4rem;">${escapeHtml(p.description)}</div>
-            <div style="font-size:0.75rem; color:var(--text-muted); font-family:monospace; overflow-wrap:anywhere;">
+            <div style="font-size:0.82rem; color:var(--text-muted); line-height:1.45; margin-bottom:0.35rem;">${escapeHtml(p.description)}</div>
+            <div style="font-size:0.74rem; color:var(--text-muted); font-family:monospace; overflow-wrap:anywhere;">
               <span>平台: ${escapeHtml(p.platform)}</span>
               ${p.source ? `<span style="margin-left:0.8rem;">来源: ${escapeHtml({bundled:'软件内置',system:'系统 PATH',custom:'用户指定'}[p.source] || p.source)}</span>` : ''}
               ${p.path ? `<span style="margin-left:0.8rem;">路径: ${escapeHtml(p.path)}</span>` : ''}
             </div>
             ${p.errorDetail ? `<div style="margin-top:0.4rem; padding:0.4rem 0.6rem; background:rgba(239, 68, 68, 0.1); border-radius:4px; font-size:0.75rem; color:var(--status-error); font-family:monospace; word-break:break-all;">报错原因: ${escapeHtml(p.errorDetail)}</div>` : ''}
-            ${p.internal || p.noCustomPath ? '' : `<div style="display:flex; gap:0.5rem; margin-top:0.7rem; align-items:center; flex-wrap:wrap;">
-              <input id="pluginPath-${escapeHtml(p.id)}" type="text" placeholder="填写 ${escapeHtml(p.id === 'axel' ? 'axel' : p.id === 'curl' ? 'curl' : 'aria2c')} 可执行文件绝对路径" style="flex:1; min-width:260px; padding:0.5rem 0.65rem; font-size:0.78rem;">
-              <button class="btn btn-secondary" onclick="handleSetPluginPath('${escapeHtml(p.id)}', this)" style="font-size:0.78rem; padding:0.4rem 0.7rem;">使用此路径</button>
-            </div>`}
           </div>
-          <div style="display:flex; align-items:center; gap:0.5rem;flex-wrap:wrap;">
-            ${['native','aria2','axel'].includes(p.id) ? `<button class="btn ${res.defaultEngine === p.id ? 'btn-secondary' : 'btn-primary'}" data-primary-engine="${p.id}" onclick="setPrimaryDownloader('${p.id}')" ${res.defaultEngine === p.id || !isOk ? 'disabled' : ''}>${res.defaultEngine === p.id ? '当前主力下载器' : '设为主力下载器'}</button>` : ''}
-            ${p.internal ? '' : actionBtn}
+          <div class="plugin-actions">
+            ${rightControls}
           </div>
         </div>
       `;
@@ -4007,14 +4115,56 @@ async function refreshPluginsList() {
       const label = container.querySelector(`[data-plugin-online="${plugin.id}"]`);
       if (!label) continue;
       const latest = versions?.[plugin.id];
-      if (!latest) { label.textContent = '线上版本无法检测'; continue; }
+      if (!latest) { label.textContent = ''; continue; }
       const newer = plugin.version && String(plugin.version).localeCompare(latest, 'en', {numeric:true}) < 0;
-      label.textContent = (newer && plugin.usable ? '有更新 · ' : '') + '线上版本 ' + latest;
+      label.textContent = (newer && plugin.usable ? '有更新 · ' : '') + '线上 ' + latest;
     }
   } catch (err) {
     if (generation !== pluginRefreshId) return;
     pluginPlaceholders(container, '本地状态无法检测');
     container.insertAdjacentHTML('beforeend','<button class="btn btn-secondary" onclick="refreshPluginsList()">重新检测</button>');
+  }
+}
+
+async function handleDownloadPlugin(pluginId, btnEl) {
+  const url = PLUGIN_DOWNLOAD_URLS[pluginId];
+  if (!url) return handleInstallPlugin(pluginId, btnEl);
+  if (btnEl) btnEl.disabled = true;
+  try {
+    if (window.api?.openExternalUrl) {
+      await window.api.openExternalUrl(url);
+    } else {
+      window.open(url, '_blank');
+    }
+    showToast(`已打开官方下载页：${url}`, 'info');
+  } catch (e) {
+    showToast('打开下载页失败: ' + e.message, 'error');
+  } finally {
+    if (btnEl) btnEl.disabled = false;
+  }
+}
+
+async function handleChoosePluginFile(pluginId, btnEl) {
+  if (pluginId === 'native') {
+    showToast('高速传输内核（BioDownloader-Engine / biodl-fetch）已随软件内置就绪，无需手动指定本地路径。', 'info');
+    return;
+  }
+  if (btnEl) btnEl.disabled = true;
+  try {
+    let chosen = null;
+    if (window.api?.selectPluginFile) {
+      chosen = await window.api.selectPluginFile();
+    } else {
+      chosen = window.prompt(`请输入 ${pluginId} 可执行文件绝对路径：`) || null;
+    }
+    if (!chosen) return;
+    const res = await window.api.setPluginPath(pluginId, chosen);
+    showToast(`路径已生效${res.version ? ` (v${res.version})` : ''}`, 'success');
+    await refreshPluginsList();
+  } catch (e) {
+    showToast('路径验证失败: ' + e.message, 'error');
+  } finally {
+    if (btnEl) btnEl.disabled = false;
   }
 }
 
@@ -4024,19 +4174,19 @@ async function handleInstallPlugin(pluginId, btnEl) {
   const originalText = btnEl ? btnEl.innerHTML : '';
   if (btnEl) {
     btnEl.disabled = true;
-    btnEl.innerHTML = isSsh ? '⏳ 正在启用扩展...' : '⏳ 正在下载安装...';
+    btnEl.textContent = isSsh ? '正在启用…' : '正在检测…';
   }
-  showToast(isSsh ? '正在校验内置 SSH 组件并启用扩展...' : '正在下载并配置插件...', 'info');
+  showToast(isSsh ? '正在校验内置 SSH 组件并启用扩展…' : '正在检测并配置插件…', 'info');
   try {
     const res = await window.api.installPlugin(pluginId);
     if (res && res.success) {
-      showToast(isSsh ? 'SSH 远程连接扩展已启用，可点击配置使用！' : '插件安装就绪并校验通过！', 'success');
+      showToast(isSsh ? 'SSH 远程连接扩展已启用，可点击配置使用！' : '插件已就绪！', 'success');
       await refreshPluginsList();
     } else {
-      showToast('安装失败', 'error');
+      showToast('启用失败', 'error');
     }
   } catch (e) {
-    showToast('插件安装出错: ' + e.message, 'error');
+    showToast('操作失败: ' + e.message, 'error');
   } finally {
     if (btnEl) {
       btnEl.disabled = false;

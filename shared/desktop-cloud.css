@@ -1,5 +1,5 @@
 /* Lite 桌面端内置云下载工作台样式（亮/暗主题自适应 · 紧凑高密度布局） */
-#cloud-tab:not([hidden]) {
+#cloud-tab.active {
   display: flex;
   flex-direction: column;
   gap: 0.65rem !important;

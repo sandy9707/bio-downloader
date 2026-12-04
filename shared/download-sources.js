@@ -14,18 +14,42 @@
   const unifiedExamples = Object.freeze([
     { id:'PRJNA727404', tag:'BioProject', desc:'NCBI 项目（8 个 Run）' },
     { id:'SRP318499', tag:'SRP', desc:'SRA Study 编号' },
-    { id:'SRR390728', tag:'SRR', desc:'单个 SRA Run' },
-    { id:'HRA006275', tag:'HRA', desc:'CNCB GSA-Human 人类组学' },
+    { id:'SRR390728', tag:'SRR', desc:'NCBI 单个 Run' },
+    { id:'ERR164407', tag:'ERR', desc:'ENA 欧洲库 Run' },
+    { id:'DRR000001', tag:'DRR', desc:'DDBJ 日本库 Run' },
+    { id:'CRR077958', tag:'CRR', desc:'CNCB GSA 国内 Run' },
+    { id:'HRA006275', tag:'HRA', desc:'CNCB GSA-Human 项目（含 HRR）' },
     { id:'CRA002390', tag:'CRA', desc:'CNCB GSA 国内项目' },
     { id:'GSE13575', tag:'GSE', desc:'GEO 系列（Matrix + 补充文件）' },
-    { id:'GPL570', tag:'GPL', desc:'GEO 平台（Annot + Table）' },
-    { id:'GSM461177', tag:'GSM', desc:'GEO 样本（补充文件 + 关联 SRA）' }
+    { id:'GSM461177', tag:'GSM', desc:'GEO 样本（补充文件 + 关联 SRA）' },
+    { id:'GPL570', tag:'GPL', desc:'GEO 平台（Annot + Table）' }
   ]);
+  const sourceExampleMenus = Object.freeze({
+    bioproject: unifiedExamples,
+    sra_raw: Object.freeze([
+      { id:'SRR390728', tag:'SRR', desc:'默认 · NCBI SRA Run' },
+      { id:'ERR164407', tag:'ERR', desc:'ENA 欧洲库 Run' },
+      { id:'DRR000001', tag:'DRR', desc:'DDBJ 日本库 Run' },
+      { id:'CRR077958', tag:'CRR', desc:'CNCB GSA 国内 Run' }
+    ]),
+    ebi_raw: Object.freeze([
+      { id:'ERR164407', tag:'ERR', desc:'默认 · ENA 单端 FASTQ' },
+      { id:'SRR390728', tag:'SRR', desc:'NCBI 双端 FASTQ' },
+      { id:'DRR000001', tag:'DRR', desc:'DDBJ 双端 FASTQ' },
+      { id:'CRR077958', tag:'CRR', desc:'CNCB GSA FASTQ' }
+    ]),
+    geo_suppl: Object.freeze([
+      { id:'GSE13575', tag:'GSE', desc:'默认 · Series Matrix + 补充文件' },
+      { id:'GSM461177', tag:'GSM', desc:'Sample 样本补充 + 关联 SRA' },
+      { id:'GPL570', tag:'GPL', desc:'Platform 注释 + Table 数据表' }
+    ])
+  });
   const cloudUnifiedExamples = Object.freeze([
     { id:'PRJNA727404', tag:'BioProject', desc:'NCBI 项目（8 个 Run）' },
     { id:'SRP318499', tag:'SRP', desc:'SRA Study 编号' },
     { id:'SRR390728', tag:'SRR', desc:'单个 SRA Run' },
     { id:'ERR164407', tag:'ERR', desc:'EBI FASTQ Run' },
+    { id:'DRR000001', tag:'DRR', desc:'DDBJ FASTQ Run' },
     { id:'GSE13575', tag:'GSE', desc:'GEO 系列补充文件' }
   ]);
   const extras = [
@@ -88,5 +112,5 @@
     if (within('singlecell.broadinstitute.org')) return 'broad';
     return 'unknown';
   }
-  return { sources, extras, all, byId, unifiedExamples, cloudUnifiedExamples, accessionTypes, aliases, canonicalType, normalizeValue, normalizeList, applyRuns, renderPrimaryButtons, actualProvider, providerLabels };
+  return { sources, extras, all, byId, unifiedExamples, sourceExampleMenus, cloudUnifiedExamples, accessionTypes, aliases, canonicalType, normalizeValue, normalizeList, applyRuns, renderPrimaryButtons, actualProvider, providerLabels };
 });

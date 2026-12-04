@@ -818,6 +818,10 @@ ipcMain.handle('ssh-select-key', async () => {
   const result = await dialog.showOpenDialog(mainWindow, { title: '选择 SSH 私钥（仅本机使用）', properties: ['openFile'] });
   return result.canceled ? null : result.filePaths[0];
 });
+ipcMain.handle('select-plugin-file', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, { title: '选择本地下载引擎可执行程序', properties: ['openFile'] });
+  return result.canceled ? null : result.filePaths[0];
+});
 ipcMain.handle('ssh-tunnel-start', async (event, options) => {
   const tunnel = desktopTunnel();
   const hostId = JSON.stringify([String(options.host || '').trim(), Number(options.port || 22)]);
@@ -898,22 +902,22 @@ ipcMain.handle('plugin-get-status', async () => {
   return {
     defaultEngine: settings.downloadEngines.http,
     plugins: [
-      { id: 'native', name: 'BioDownloader 专属内核（可选）', description: '分块下载、持久断点和相邻分块重叠核对。适用于支持 Range 与强 ETag 的 HTTP/HTTPS 文件。', platform, installed: true, usable: true, version: app.getVersion(), source: 'bundled', internal: true },
-      {
-        id: 'axel',
-        name: 'Axel（可选引擎）',
-        description: '用于 HTTP/HTTPS 及旧 .st 断点续传。优先使用用户指定路径。',
-        platform,
-        ...axel
-      },
+      { id: 'native', name: '高速传输内核（BioDownloader-Engine / biodl-fetch）', description: '支持 curl-range 动态分段加速、持久断点与 BGZF / GZIP / SRA 原地局部坏块修复。', platform, installed: true, usable: true, version: app.getVersion(), source: 'bundled', internal: true },
       {
         id: 'aria2',
-        name: 'Aria2c',
+        name: 'aria2c 下载引擎',
         description: '用于 HTTP/HTTPS、EBI/NCBI、FTP/SFTP，支持多连接与断点续传。可在设置中按协议切换。',
         platform,
         ...aria2
       },
-      { id: 'curl', name: 'curl（FTPS / 可选 FTP、SFTP）', description: '使用系统安装的 curl，或指定支持相应协议的版本。', platform, ...curl },
+      {
+        id: 'axel',
+        name: 'Axel 多线程下载引擎',
+        description: '用于 HTTP/HTTPS 及旧 .st 断点续传。优先使用用户指定路径。',
+        platform,
+        ...axel
+      },
+      { id: 'curl', name: 'curl 传输引擎', description: '使用系统安装的 curl，或指定支持 FTPS / FTP / SFTP 的版本。', platform, ...curl },
       {
         id: 'ssh',
         name: 'SSH 远程连接（连接 Linux Web）',

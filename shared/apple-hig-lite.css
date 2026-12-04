@@ -156,6 +156,32 @@ body.sidebar-collapsed .sidebar {
   gap: 0.45rem;
 }
 
+.speed-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: var(--bg-card);
+  border: 1px solid var(--hig-hairline);
+  border-radius: 9px;
+  padding: 0.5rem 0.72rem;
+  margin-bottom: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.speed-panel strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--primary-color);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+body.dark-mode .speed-panel strong {
+  color: #60a5fa;
+}
+
 .theme-toggle-btn {
   min-height: 32px;
   padding: 0.4rem 0.7rem;
@@ -580,10 +606,51 @@ input:checked + .switch-slider {
   min-width: 0;
   max-width: 100%;
 }
+.label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.45rem;
+}
+.label-row > label {
+  margin-bottom: 0 !important;
+  font-size: 0.94rem;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+.example-chip {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  padding: 0.24rem 0.68rem;
+  border-radius: 999px;
+  color: var(--primary-color);
+  background: var(--card-bg-selected);
+  border: 1px solid rgba(0, 88, 204, 0.18);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.example-chip:hover {
+  border-color: var(--primary-color);
+}
+body.dark-mode .example-chip {
+  background: rgba(56, 152, 255, 0.18);
+  border-color: rgba(125, 190, 255, 0.28);
+  color: #93c5fd;
+}
+.project-search {
+  max-width: 100% !important;
+}
 .example-picker-wrap {
   position: relative;
   display: inline-flex;
-  align-items: stretch;
+  align-items: center;
   flex-shrink: 0;
 }
 .example-picker-btn {
@@ -597,7 +664,7 @@ input:checked + .switch-slider {
   top: calc(100% + 6px);
   right: 0;
   z-index: 90;
-  min-width: 280px;
+  min-width: 300px;
   padding: 6px;
   border-radius: 10px;
   background: var(--bg-card);
@@ -611,9 +678,9 @@ input:checked + .switch-slider {
 body.dark-mode .example-picker-menu {
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
 }
-.example-picker-wrap:hover .example-picker-menu,
-.example-picker-wrap:focus-within .example-picker-menu,
-.example-picker-wrap.open .example-picker-menu {
+.example-picker-wrap.has-menu:hover .example-picker-menu,
+.example-picker-wrap.has-menu:focus-within .example-picker-menu,
+.example-picker-wrap.has-menu.open .example-picker-menu {
   opacity: 1;
   visibility: visible;
   transform: translateY(0);
@@ -682,6 +749,55 @@ body.dark-mode .example-picker-menu {
   background: var(--card-bg-selected);
   color: var(--primary-color);
   white-space: nowrap;
+}
+.plugin-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.engine-status-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 74px;
+  padding: 0.36rem 0.72rem;
+  border-radius: 7px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-muted);
+}
+.engine-status-btn .status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.engine-status-btn.is-ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.38);
+}
+.engine-status-btn.is-missing {
+  background: rgba(239, 68, 68, 0.14);
+  color: #b91c1c;
+  border-color: rgba(239, 68, 68, 0.38);
+}
+body.dark-mode .engine-status-btn.is-ok {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.4);
+}
+body.dark-mode .engine-status-btn.is-missing {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.42);
 }
 @media (prefers-reduced-motion: reduce) {
   .example-picker-menu { transition: none; transform: none; }

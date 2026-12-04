@@ -1365,6 +1365,11 @@
     </div>
 
     <div class="sidebar-footer">
+      <!-- 实时总速度（与 Pro 左下角位置统一） -->
+      <div class="speed-panel" title="当前全局实时下载速率">
+        <span>实时总速度</span>
+        <strong id="globalTotalSpeed">0 B/s</strong>
+      </div>
       <!-- 外观切换（默认跟随系统，支持手动覆盖） -->
       <button class="theme-toggle-btn" id="themeToggleBtn" type="button" onclick="toggleDarkMode()">
         <span id="themeIcon" aria-hidden="true"><svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg></span>
@@ -1385,10 +1390,6 @@
         <div class="page-title" id="tabTitle">下载中心</div>
       </div>
       <div class="header-bar-right">
-        <div class="toolbar-telemetry" title="当前全局实时下载速率">
-          <span>速率</span>
-          <span id="globalTotalSpeed" class="toolbar-telemetry__value">0 B/s</span>
-        </div>
         <button class="btn btn-secondary btn-sm" id="openFirstRunGuide" type="button">使用指引</button>
         <button class="btn btn-secondary btn-sm" type="button" onclick="if(window.api&&window.api.openSpeedtestPage){window.api.openSpeedtestPage();}else{window.open('speedtest.html','_blank');}" style="white-space:nowrap;">
           <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
@@ -1406,18 +1407,17 @@
 
       <div class="card">
         <div class="form-group" id="bioProjectPanel">
-          <label for="bioProjectInput">综合查询（支持 BioProject / SRP / SRR / HRA / CRA / GSE / GPL / GSM）</label>
-          <div class="dir-select-group project-search">
-            <input type="text" id="bioProjectInput" placeholder="输入项目、Run、GSA 或 GEO 编号，例如 PRJNA727404、GSE13575、GPL570" oninput="this.value=BioDownloadSources.normalizeValue('bioproject',this.value)">
-            <div class="example-picker-wrap" id="bioProjectExampleWrap">
-              <button class="btn btn-secondary example-picker-btn" type="button" id="bioProjectExampleBtn" onclick="fillUnifiedExample('PRJNA727404')" title="点击填入默认 BioProject 示例；悬停选择更多编号类型">
-                <span>填入示例</span>
-                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-              </button>
+          <div class="label-row">
+            <label for="bioProjectInput">综合查询（支持 BioProject / SRP / SRR / HRA / CRA / GSE / GPL / GSM）</label>
+            <div class="example-picker-wrap has-menu" id="bioProjectExampleWrap">
+              <button class="example-chip" type="button" id="bioProjectExampleBtn" onclick="fillUnifiedExample('PRJNA727404')" title="点击填入默认项目示例；悬停可选更多代表性编号">填入示例：PRJNA727404 ▾</button>
               <div class="example-picker-menu" id="bioProjectExampleMenu" role="menu" aria-label="综合查询编号示例">
                 <div class="example-picker-head">点击填入 · 悬停切换代表性编号</div>
               </div>
             </div>
+          </div>
+          <div class="dir-select-group project-search">
+            <input type="text" id="bioProjectInput" placeholder="输入项目、Run、GSA 或 GEO 编号，例如 PRJNA727404、GSE13575、GPL570" oninput="this.value=BioDownloadSources.normalizeValue('bioproject',this.value)">
             <button class="btn btn-primary" id="bioProjectQueryBtn" onclick="queryBioProject()">查询编号</button>
             <button class="btn btn-secondary" id="bioProjectCancelBtn" hidden onclick="cancelBioProjectCheck()">取消</button>
           </div>
@@ -1811,15 +1811,17 @@
 
         <!-- 客户支持 -->
         <div class="form-group" style="margin-top:1.5rem;">
-          <label style="font-weight:600;">客户支持</label>
-          <div style="display: flex; align-items: center; gap: 1.5rem; margin-top:0.5rem; padding: 1rem; background:var(--bg-input); border-radius: 10px; border: 1px solid var(--border-color); flex-wrap: wrap;">
-            <div style="flex-shrink:0;">
-              <img src="img/group_qrcode.jpg?v=1" alt="客户支持群二维码" style="width:auto; height:auto; max-width:160px; border-radius:8px; border:1px solid var(--border-color); cursor:zoom-in;" onclick="openQrLightbox(this.src)">
+          <label style="font-weight:600;">客户支持与官方渠道</label>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-top:0.5rem; padding: 1rem 1.15rem; background:var(--bg-input); border-radius: 10px; border: 1px solid var(--border-color); flex-wrap: wrap;">
+            <div style="flex:1; min-width:230px; font-size:0.9rem; color:var(--text-muted); line-height:1.65;">
+              <p style="margin:0 0 0.45rem 0;">在使用过程中遇到任何问题，欢迎扫码或搜索群号加入官方技术支持交流群：</p>
+              <p style="margin:0; font-weight:600; color:var(--text-primary);">官方支持 QQ 群：1102855142</p>
+              <p style="margin:0.3rem 0 0 0; font-size:0.82rem;">工作时间：周一至周五 9:00–21:00</p>
+              <p style="margin:0.3rem 0 0 0; font-size:0.82rem;">Lite 官网与下载页：<code>https://biodown.ye.aimeals.cn/downloads/lite/download.html</code></p>
             </div>
-            <div style="font-size:0.9rem; color:var(--text-muted); line-height:1.6;">
-              <p style="margin:0 0 0.5rem 0;">在使用过程中遇到任何问题，欢迎加入我们的用户支持群交流：</p>
-              <p style="margin:0; font-weight:600; color:var(--text-primary);">官方支持群：1102855142</p>
-              <p style="margin:0.35rem 0 0 0; font-size:0.82rem;">工作时间：周一至周五 9:00–21:00</p>
+            <div style="flex-shrink:0; display:flex; flex-direction:column; align-items:center; gap:0.3rem; padding:0.5rem; background:#ffffff; border-radius:12px; border:1px solid var(--border-color); box-shadow:0 2px 8px rgba(15,23,42,0.06); cursor:zoom-in;" onclick="openQrLightbox('img/support-qq-qr.png')" title="点击放大二维码，QQ 扫码加入 1102855142">
+              <img src="img/support-qq-qr.png" alt="官方支持 QQ 群二维码（1102855142）" style="width:108px; height:108px; display:block; border-radius:6px;">
+              <span style="font-size:0.72rem; font-weight:600; color:#475569;">QQ 扫码加群</span>
             </div>
           </div>
         </div>

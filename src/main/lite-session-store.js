@@ -29,9 +29,10 @@ function createLiteSessionStore({ directory, filename = 'lite-session.json' } = 
   }
   function save(record) {
     if (!record || typeof record.accountId !== 'string' || typeof record.token !== 'string') return;
+    let tmp = null;
     try {
       fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-      const tmp = path.join(directory, `.lite-session-${crypto.randomUUID()}.tmp`);
+      tmp = path.join(directory, `.lite-session-${crypto.randomUUID()}.tmp`);
       const payload = JSON.stringify({
         version: 1,
         accountId: record.accountId,
@@ -41,10 +42,21 @@ function createLiteSessionStore({ directory, filename = 'lite-session.json' } = 
       });
       fs.writeFileSync(tmp, payload, { mode: 0o600, encoding: 'utf8' });
       try { fs.chmodSync(tmp, 0o600); } catch (_) {}
-      fs.renameSync(tmp, filePath);
+      try {
+        fs.renameSync(tmp, filePath);
+        tmp = null;
+      } catch (err) {
+        if (process.platform === 'win32' && (err?.code === 'EPERM' || err?.code === 'EACCES' || err?.code === 'EEXIST')) {
+          fs.writeFileSync(filePath, payload, { mode: 0o600, encoding: 'utf8' });
+        } else {
+          throw err;
+        }
+      }
       try { fs.chmodSync(filePath, 0o600); } catch (_) {}
     } catch (_) {
       // Persistence is best-effort; never fail an active sign-in on restricted disk.
+    } finally {
+      if (tmp) { try { fs.unlinkSync(tmp); } catch (_) {} }
     }
   }
   function clear() {

@@ -117,7 +117,16 @@ function createHraProbe({https=(url,options)=>require('axios').head(url,options)
               current();requestController.signal.throwIfAborted();
               if(enrichMetadata && entry.available.has(fileKey+':'+protocol))return {...entry.available.get(fileKey+':'+protocol),cached:true};
               if(!url || !url.startsWith(protocol+':'))return {status:404,missingOfficialUrl:true};
-              return (protocol==='https'?https:ftp)(url,{signal:requestController.signal,timeout:timeoutMs,method:'HEAD',proxy:false,maxRedirects:0,maxContentLength:0,decompress:false,headers:{'Accept-Encoding':'identity'},validateStatus:()=>true});
+              const probeOnce=()=> (protocol==='https'?https:ftp)(url,{signal:requestController.signal,timeout:timeoutMs,method:'HEAD',proxy:false,maxRedirects:0,maxContentLength:0,decompress:false,headers:{'Accept-Encoding':'identity'},validateStatus:()=>true});
+              let res=await probeOnce();
+              if(protocol==='https' && /^https:\/\/download2?\.cncb\.ac\.cn\//i.test(url)){
+                for(let retry=0; retry<3 && res?.status===404 && /text\/html/i.test(res.headers?.['content-type']||''); retry++){
+                  await new Promise(r=>setTimeout(r,350));
+                  current();requestController.signal.throwIfAborted();
+                  res=await probeOnce();
+                }
+              }
+              return res;
             }),
             new Promise((_,reject)=>{const fail=()=>reject(requestController.signal.reason);removeAbort=()=>requestController.signal.removeEventListener('abort',fail);requestController.signal.addEventListener('abort',fail,{once:true});if(requestController.signal.aborted)fail();})
           ]).catch(error=>{if(error.response)return error.response;throw error;});

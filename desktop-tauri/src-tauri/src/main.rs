@@ -37,6 +37,7 @@ async fn core_call(app:AppHandle,window:WebviewWindow,bridge:State<'_,Bridge>,ch
  match channel.as_str(){
   "open-speedtest-page"=>{if let Some(w)=app.get_webview_window("speedtest"){w.set_focus().map_err(|e|e.to_string())?;}else{make_window(&app,"speedtest","speedtest.html","网络测速",900.,650.).map_err(|e|e.to_string())?;}Ok(json!({"success":true}))},
   "ssh-select-key"=>Ok(json!(app.dialog().file().blocking_pick_file().and_then(|p|p.into_path().ok()).map(|p|p.to_string_lossy().into_owned()))),
+  "select-plugin-file"=>Ok(json!(app.dialog().file().blocking_pick_file().and_then(|p|p.into_path().ok()).map(|p|p.to_string_lossy().into_owned()))),
   "ssh-tunnel-open"=>{let state=bridge.call(channel,payload).await?;let u=tauri::Url::parse(state["url"].as_str().unwrap_or("")).map_err(|_|"SSH 隧道未连接".to_owned())?;if u.scheme()!="http" || u.host_str()!=Some("127.0.0.1"){return Err("转发地址无效".into())}open::that(u.as_str()).map_err(|e|e.to_string())?;Ok(json!({"success":true}))},
   "select-directory"=>Ok(json!(app.dialog().file().blocking_pick_folder().and_then(|p|p.into_path().ok()).map(|p|p.to_string_lossy().into_owned()))),
   "open-downloads-folder"=>{let path=payload.as_str().or_else(||payload.get("folderPath").and_then(Value::as_str)).unwrap_or("");let folder=shell_path::folder_for_location(std::path::Path::new(path))?;open::that(&folder).map_err(|e|e.to_string())?;Ok(json!({"success":true}))},

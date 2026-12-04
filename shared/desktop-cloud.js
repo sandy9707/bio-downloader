@@ -107,13 +107,13 @@ window.addEventListener('DOMContentLoaded', () => {
       if (accountLabel) accountLabel.textContent = '未登录账号';
       if (quotaEl) quotaEl.textContent = '登录后查看';
       if (balanceEl) balanceEl.textContent = '—';
-      if (loginBtn) loginBtn.hidden = false;
+      if (loginBtn) { loginBtn.hidden = false; loginBtn.style.display = ''; }
       busyQuota = false;
       updateStartButton();
       return;
     }
 
-    if (loginBtn) loginBtn.hidden = true;
+    if (loginBtn) { loginBtn.hidden = true; loginBtn.style.display = 'none'; }
     if (accountLabel) accountLabel.textContent = 'UID ' + currentAuth.accountId;
 
     if (!cloudAvailable()) {
