@@ -94,6 +94,7 @@ mod tests {
                     show_advanced_download_options: baseline
                         .preferences
                         .show_advanced_download_options,
+                    ..Preferences::default()
                 },
             })
             .unwrap();

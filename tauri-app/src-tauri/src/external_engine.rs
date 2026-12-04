@@ -5,19 +5,22 @@ use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::Read,
+    io::{Read, Write},
+    net::TcpListener,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Mutex,
+        Mutex, OnceLock,
     },
     time::Duration,
 };
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 type Answer<T> = Result<T, String>;
 static CHILD: Mutex<Option<Child>> = Mutex::new(None);
+static BROWSER_CHILD: Mutex<Option<Child>> = Mutex::new(None);
+static BROWSER_BRIDGE: OnceLock<(u16, String)> = OnceLock::new();
 static CANCEL_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static EXITING: AtomicBool = AtomicBool::new(false);
 static BUSY: Mutex<()> = Mutex::new(());
@@ -35,7 +38,8 @@ fn tool_name(kind: &str) -> Answer<&str> {
         "axel" => Ok("axel"),
         "curl" => Ok("curl"),
         "biodl-fetch" => Ok("biodl-fetch"),
-        _ => Err("未知的下载引擎".into()),
+        "biodl-browser" => Ok("biodl-browser"),
+        _ => Err("未知的下载引擎或插件".into()),
     }
 }
 fn digest<D: Digest>(p: &Path) -> Answer<Vec<u8>> {
@@ -365,6 +369,12 @@ pub async fn external_direct(
 pub fn shutdown() {
     EXITING.store(true, Ordering::SeqCst);
     stop();
+    if let Ok(mut g) = BROWSER_CHILD.lock() {
+        if let Some(mut ch) = g.take() {
+            let _ = ch.kill();
+            let _ = ch.wait();
+        }
+    }
 }
 fn stop() {
     if let Ok(mut g) = CHILD.lock() {
@@ -452,7 +462,13 @@ pub async fn external_inspect_tools(app: tauri::AppHandle) -> Answer<Vec<EngineT
             .unwrap_or_default();
         let resource_dir = app.path().resource_dir().ok();
         let mut out = Vec::new();
+        let plugins_root = app
+            .path()
+            .app_data_dir()
+            .ok()
+            .map(|d| d.join("plugins"));
         for (kind, exe) in [
+            ("biodl-browser", "biodl-browser"),
             ("biodl-fetch", "biodl-fetch"),
             ("aria2", "aria2c"),
             ("axel", "axel"),
@@ -460,16 +476,43 @@ pub async fn external_inspect_tools(app: tauri::AppHandle) -> Answer<Vec<EngineT
         ] {
             if let Some(custom) = saved.get(kind) {
                 let p = PathBuf::from(custom);
-                if let Some(ver) = probe_binary_version(&p, kind) {
-                    out.push(EngineToolStatus {
-                        kind: kind.into(),
-                        available: true,
-                        source: "custom".into(),
-                        version: Some(ver.clone()),
-                        path: Some(custom.clone()),
-                        detail: format!("已指定本机程序 · {ver}"),
-                    });
-                    continue;
+                if p.is_file() {
+                    let ver = if kind == "biodl-browser" {
+                        Some("已安装（独立浏览器插件）".into())
+                    } else {
+                        probe_binary_version(&p, kind)
+                    };
+                    if let Some(ver) = ver {
+                        out.push(EngineToolStatus {
+                            kind: kind.into(),
+                            available: true,
+                            source: "custom".into(),
+                            version: Some(ver.clone()),
+                            path: Some(custom.clone()),
+                            detail: format!("已安装插件 · {ver}"),
+                        });
+                        continue;
+                    }
+                }
+            }
+            if let Some(root) = plugins_root.as_deref() {
+                if let Some(installed) = find_installed_plugin_binary(root, kind, exe) {
+                    let ver = if kind == "biodl-browser" {
+                        Some("v1.0.0（插件中心已安装）".into())
+                    } else {
+                        probe_binary_version(&installed, kind).or_else(|| Some("插件中心已安装".into()))
+                    };
+                    if let Some(ver) = ver {
+                        out.push(EngineToolStatus {
+                            kind: kind.into(),
+                            available: true,
+                            source: "plugin".into(),
+                            version: Some(ver.clone()),
+                            path: Some(installed.display().to_string()),
+                            detail: format!("已从插件中心安装 · {ver}"),
+                        });
+                        continue;
+                    }
                 }
             }
             if kind == "aria2" {
@@ -518,6 +561,17 @@ pub async fn external_inspect_tools(app: tauri::AppHandle) -> Answer<Vec<EngineT
                 });
                 continue;
             }
+            if kind == "biodl-browser" {
+                out.push(EngineToolStatus {
+                    kind: kind.into(),
+                    available: false,
+                    source: "missing".into(),
+                    version: None,
+                    path: None,
+                    detail: "可选独立真实浏览器插件（不占安装包体积），点击右侧「下载」经软件内免流量高速下载并安装".into(),
+                });
+                continue;
+            }
             out.push(EngineToolStatus {
                 kind: kind.into(),
                 available: false,
@@ -533,9 +587,371 @@ pub async fn external_inspect_tools(app: tauri::AppHandle) -> Answer<Vec<EngineT
     .map_err(|_| "组件状态检测中断".to_string())?
 }
 
+fn find_installed_plugin_binary(plugins_root: &Path, kind: &str, exe: &str) -> Option<PathBuf> {
+    let dir = plugins_root.join(kind);
+    if !dir.is_dir() {
+        return None;
+    }
+    let names: Vec<String> = if cfg!(windows) {
+        vec![format!("{exe}.exe"), exe.to_owned()]
+    } else {
+        vec![exe.to_owned()]
+    };
+    let mut stack = vec![dir];
+    let mut visited = 0usize;
+    while let Some(cur) = stack.pop() {
+        visited += 1;
+        if visited > 128 {
+            break;
+        }
+        let Ok(entries) = fs::read_dir(&cur) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.is_file() {
+                if let Some(fname) = path.file_name().and_then(|s| s.to_str()) {
+                    if names.iter().any(|n| fname.eq_ignore_ascii_case(n)) {
+                        return Some(path);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginDownloadSpec {
+    pub kind: String,
+    pub file_name: String,
+    pub url: String,
+    pub mirror_url: String,
+    pub download_dir: String,
+    pub auto_install: bool,
+}
+
+#[tauri::command]
+pub async fn external_plugin_download_spec(
+    app: tauri::AppHandle,
+    kind: String,
+) -> Answer<PluginDownloadSpec> {
+    let download_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| "应用目录不可用".to_string())?
+        .join("plugin-downloads");
+    fs::create_dir_all(&download_dir).map_err(|_| "无法创建插件下载目录".to_string())?;
+    let is_win = cfg!(windows);
+    let (file_name, url, mirror_url, auto_install) = match (kind.as_str(), is_win) {
+        ("biodl-browser", true) => (
+            "biodl-browser-v1.0.0-windows-x64.zip",
+            "https://biodown-pro.ye.aimeals.cn/downloads/plugins/biodl-browser-v1.0.0-windows-x64.zip",
+            "https://biodown-pro.ye.aimeals.cn/downloads/plugins/biodl-browser-v1.0.0-windows-x64.zip",
+            true,
+        ),
+        ("biodl-browser", false) => (
+            "biodl-browser-v1.0.0-macos-arm64.tar.gz",
+            "https://biodown-pro.ye.aimeals.cn/downloads/plugins/biodl-browser-v1.0.0-macos-arm64.tar.gz",
+            "https://biodown-pro.ye.aimeals.cn/downloads/plugins/biodl-browser-v1.0.0-macos-arm64.tar.gz",
+            true,
+        ),
+        ("aria2", true) => (
+            "aria2-1.37.0-win-64bit-build1.zip",
+            "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip",
+            "https://gh-proxy.org/https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip",
+            true,
+        ),
+        ("aria2", false) => (
+            "aria2-macos-arm64.tar.gz",
+            "https://biodown-pro.ye.aimeals.cn/downloads/plugins/aria2-macos-arm64.tar.gz",
+            "https://biodown-pro.ye.aimeals.cn/downloads/plugins/aria2-macos-arm64.tar.gz",
+            true,
+        ),
+        ("axel", true) => (
+            "axel-windows-x64.zip",
+            "https://biodown-pro.ye.aimeals.cn/downloads/plugins/axel-windows-x64.zip",
+            "https://biodown-pro.ye.aimeals.cn/downloads/plugins/axel-windows-x64.zip",
+            true,
+        ),
+        ("axel", false) => (
+            "axel-macos-arm64.tar.gz",
+            "https://biodown-pro.ye.aimeals.cn/downloads/plugins/axel-macos-arm64.tar.gz",
+            "https://biodown-pro.ye.aimeals.cn/downloads/plugins/axel-macos-arm64.tar.gz",
+            true,
+        ),
+        ("biodl-fetch", _) => (
+            "biodl-engine-0.1.0.tgz",
+            "https://github.com/sandy9707/BioDownloader-Engine/releases/download/v0.1.0/biodl-engine-0.1.0.tgz",
+            "https://gh-proxy.org/https://github.com/sandy9707/BioDownloader-Engine/releases/download/v0.1.0/biodl-engine-0.1.0.tgz",
+            true,
+        ),
+        ("curl", true) => (
+            "curl-win64-mingw.zip",
+            "https://curl.se/windows/latest.cgi?p=win64-mingw.zip",
+            "https://curl.se/windows/latest.cgi?p=win64-mingw.zip",
+            true,
+        ),
+        ("curl", false) => (
+            "curl-macos-arm64.tar.gz",
+            "https://biodown-pro.ye.aimeals.cn/downloads/plugins/curl-macos-arm64.tar.gz",
+            "https://biodown-pro.ye.aimeals.cn/downloads/plugins/curl-macos-arm64.tar.gz",
+            false,
+        ),
+        _ => return Err("未知的插件类型".into()),
+    };
+    Ok(PluginDownloadSpec {
+        kind,
+        file_name: file_name.into(),
+        url: url.into(),
+        mirror_url: mirror_url.into(),
+        download_dir: download_dir.display().to_string(),
+        auto_install,
+    })
+}
+
+#[tauri::command]
+pub async fn external_install_downloaded_plugin(
+    app: tauri::AppHandle,
+    kind: String,
+    archive_path: String,
+) -> Answer<String> {
+    let exe_name = tool_name(&kind)?.to_owned();
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let src = PathBuf::from(&archive_path);
+        if !src.is_file() {
+            return Err("下载的插件文件不存在".into());
+        }
+        let plugins_root = app_clone
+            .path()
+            .app_data_dir()
+            .map_err(|_| "应用目录不可用".to_string())?
+            .join("plugins");
+        let target_dir = plugins_root.join(&kind);
+        if target_dir.exists() {
+            let _ = fs::remove_dir_all(&target_dir);
+        }
+        fs::create_dir_all(&target_dir).map_err(|_| "无法创建插件安装目录".to_string())?;
+        let lower = archive_path.to_ascii_lowercase();
+        if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") || lower.ends_with(".tar.bz2") {
+            let mut cmd = Command::new("tar");
+            cmd.args(["-xf", &archive_path, "-C"])
+                .arg(&target_dir)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped());
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x0800_0000);
+            }
+            let out = cmd.output().map_err(|e| format!("解压插件包失败：{e}"))?;
+            if !out.status.success() {
+                return Err(format!(
+                    "解压插件包失败：{}",
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ));
+            }
+        } else if lower.ends_with(".zip") {
+            #[cfg(windows)]
+            let status = {
+                use std::os::windows::process::CommandExt;
+                Command::new("tar")
+                    .args(["-xf", &archive_path, "-C"])
+                    .arg(&target_dir)
+                    .creation_flags(0x0800_0000)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::piped())
+                    .output()
+            };
+            #[cfg(not(windows))]
+            let status = Command::new("unzip")
+                .args(["-o", &archive_path, "-d"])
+                .arg(&target_dir)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .output();
+            let out = status.map_err(|e| format!("解压 ZIP 插件包失败：{e}"))?;
+            if !out.status.success() {
+                return Err(format!(
+                    "解压 ZIP 插件包失败：{}",
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ));
+            }
+        } else {
+            let dst = target_dir.join(if cfg!(windows) {
+                format!("{exe_name}.exe")
+            } else {
+                exe_name.clone()
+            });
+            fs::copy(&src, &dst).map_err(|e| format!("复制插件文件失败：{e}"))?;
+        }
+        let bin = find_installed_plugin_binary(&plugins_root, &kind, &exe_name)
+            .ok_or_else(|| format!("插件包中未找到 {exe_name} 可执行文件"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if let Ok(meta) = fs::metadata(&bin) {
+                let mut perm = meta.permissions();
+                perm.set_mode(perm.mode() | 0o755);
+                let _ = fs::set_permissions(&bin, perm);
+            }
+        }
+        authorize(&database(&app_clone)?, &kind, &bin)?;
+        Ok(bin.display().to_string())
+    })
+    .await
+    .map_err(|_| "插件安装过程被中断".to_string())?
+}
+
+fn ensure_browser_bridge(app: &tauri::AppHandle) -> Answer<(u16, String)> {
+    if let Some(pair) = BROWSER_BRIDGE.get() {
+        return Ok(pair.clone());
+    }
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| format!("无法启动浏览器回调桥接端口：{e}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| format!("读取桥接端口失败：{e}"))?
+        .port();
+    let token = uuid::Uuid::new_v4().to_string();
+    let expected = token.clone();
+    let handle = app.clone();
+    std::thread::Builder::new()
+        .name("biodl-browser-bridge".into())
+        .spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut stream = stream;
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut raw = Vec::new();
+                let mut buf = [0u8; 4096];
+                while raw.len() < 256 * 1024 {
+                    match stream.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            raw.extend_from_slice(&buf[..n]);
+                            if let Some(split) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                                let head = String::from_utf8_lossy(&raw[..split]);
+                                let content_len = head
+                                    .lines()
+                                    .find_map(|l| {
+                                        let (k, v) = l.split_once(':')?;
+                                        k.trim()
+                                            .eq_ignore_ascii_case("content-length")
+                                            .then(|| v.trim().parse::<usize>().ok())
+                                            .flatten()
+                                    })
+                                    .unwrap_or(0);
+                                if raw.len() >= split + 4 + content_len {
+                                    break;
+                                }
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+                let Some(split) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
+                    let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n");
+                    continue;
+                };
+                let head = String::from_utf8_lossy(&raw[..split]);
+                let auth_ok = head.lines().any(|l| {
+                    l.split_once(':').is_some_and(|(k, v)| {
+                        k.trim().eq_ignore_ascii_case("x-biodl-token") && v.trim() == expected
+                    })
+                });
+                if !auth_ok {
+                    let _ = stream.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+                    continue;
+                }
+                let body = &raw[split + 4..];
+                if let Ok(payload) = serde_json::from_slice::<serde_json::Value>(body) {
+                    let _ = handle.emit("browser-enqueue", payload);
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{\"ok\":true}",
+                    );
+                } else {
+                    let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n");
+                }
+            }
+        })
+        .map_err(|_| "无法创建浏览器桥接线程".to_string())?;
+    let _ = BROWSER_BRIDGE.set((port, token.clone()));
+    Ok((port, token))
+}
+
+#[tauri::command]
+pub async fn launch_extraction_browser(
+    app: tauri::AppHandle,
+    transfers: tauri::State<'_, std::sync::Arc<crate::transfers::TransferService>>,
+    theme: Option<String>,
+) -> Answer<serde_json::Value> {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| "应用目录不可用".to_string())?;
+    let plugins_root = data_dir.join("plugins");
+    let bin = database(&app)
+        .ok()
+        .and_then(|db| binary(&db, "biodl-browser").ok())
+        .or_else(|| find_installed_plugin_binary(&plugins_root, "biodl-browser", "biodl-browser"));
+    let Some(bin) = bin else {
+        return Ok(serde_json::json!({
+            "installed": false,
+            "message": "「内置浏览器（引导式提取）」为可选扩展插件，请先在插件中心下载安装（加速下载免流量）"
+        }));
+    };
+    let (port, token) = ensure_browser_bridge(&app)?;
+    let profile_dir = data_dir.join("browser-profile");
+    let _ = fs::create_dir_all(&profile_dir);
+    let proxy_url = transfers.route_owner().active_proxy_url();
+    let mut cmd = Command::new(&bin);
+    cmd.args([
+        "--bridge",
+        &format!("http://127.0.0.1:{port}/enqueue"),
+        "--token",
+        &token,
+        "--profile",
+        &profile_dir.display().to_string(),
+        "--theme",
+        theme.as_deref().unwrap_or("light"),
+    ]);
+    if let Some(proxy) = proxy_url.as_deref().filter(|s| !s.is_empty()) {
+        cmd.args(["--proxy", proxy]);
+    }
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Ok(mut guard) = BROWSER_CHILD.lock() {
+        if let Some(mut prev) = guard.take() {
+            if prev.try_wait().ok().flatten().is_none() {
+                let _ = prev.kill();
+                let _ = prev.wait();
+            }
+        }
+        let child = cmd
+            .spawn()
+            .map_err(|e| format!("启动内置浏览器插件失败：{e}"))?;
+        *guard = Some(child);
+    }
+    Ok(serde_json::json!({
+        "installed": true,
+        "launched": true,
+        "proxyActive": proxy_url.is_some(),
+        "path": bin.display().to_string(),
+    }))
+}
+
 #[tauri::command]
 pub async fn external_open_download(kind: String) -> Answer<String> {
     let url = match kind.as_str() {
+        "biodl-browser" => "https://biodown-pro.ye.aimeals.cn/downloads/plugins/",
         "biodl-fetch" => "https://github.com/sandy9707/BioDownloader-Engine/releases",
         "aria2" => "https://github.com/aria2/aria2/releases",
         "axel" => "https://github.com/axel-download-accelerator/axel/releases",
@@ -574,6 +990,7 @@ mod tests {
                 size: Some(262144),
                 md5: Some(std::env::var("ENGINE_FIXTURE_MD5").unwrap()),
                 network_mode: NetworkMode::Direct,
+                billing_exempt: false,
             };
             let dest = dir.join(&request.name);
             assert_eq!(run(&db, kind, &request, &dest, 0, None).unwrap(), 262144);

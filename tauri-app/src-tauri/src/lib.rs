@@ -22,6 +22,8 @@ mod linux_web;
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
 mod commands;
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
+mod diagnostics_log;
+#[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
 mod directory;
 mod legacy_aria2;
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
@@ -214,6 +216,18 @@ pub fn run() {
             if let Ok(saved) = preferences.get() {
                 let maximum = saved.preferences.max_concurrent_files;
                 if maximum != 5 { transfers.set_max_running(maximum).map_err(std::io::Error::other)?; }
+                diagnostics_log::init(&directory, saved.preferences.logging_enabled);
+                if saved.preferences.staging_enabled {
+                    transfers.set_staging_dir(
+                        saved
+                            .preferences
+                            .staging_dir
+                            .as_deref()
+                            .map(std::path::PathBuf::from),
+                    );
+                }
+            } else {
+                diagnostics_log::init(&directory, false);
             }
             app.manage(transfers);
             app.manage(Arc::new(fastq_repair::Owner::default()));
@@ -249,6 +263,9 @@ pub fn run() {
             external_engine::external_tool_paths,
             external_engine::external_inspect_tools,
             external_engine::external_open_download,
+            external_engine::external_plugin_download_spec,
+            external_engine::external_install_downloaded_plugin,
+            external_engine::launch_extraction_browser,
             external_engine::external_engine_assignments,
             external_engine::external_set_engine_assignment,
             external_engine::external_direct,
@@ -272,6 +289,12 @@ pub fn run() {
             commands::get_compatibility_imported_history,
             commands::get_legacy_compatibility_commit_status,
             commands::update_preferences,
+            commands::reset_local_settings,
+            commands::submit_official_download,
+            diagnostics_log::get_logs_list,
+            diagnostics_log::read_log_content,
+            diagnostics_log::delete_log,
+            diagnostics_log::upload_log_content,
             commands::open_external_url,
             commands::resolve_accession,
             commands::resolve_project_index,
@@ -311,6 +334,7 @@ pub fn run() {
             commands::stop_history_md5,
             commands::redownload_mismatch,
             commands::forget_transfer_history,
+            commands::forget_transfer_history_and_files,
             commands::open_transfer_directory,
             commands::open_directory_path,
             commands::pause_transfer,

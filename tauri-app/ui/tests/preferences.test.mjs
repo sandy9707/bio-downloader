@@ -41,7 +41,7 @@ test('initial defaults are off and saved true can initialize untouched controls'
 test('save failure retains input and never applies theme; reload preserves dirty draft', async () => {
   const calls=[], applied=[]; const p=createPreferences({invoke:async(c,a)=>{calls.push([c,a]); if(c==='update_preferences') throw Error('write failed'); return snapshot();},apply:(p,r)=>applied.push(r)});
   await p.load(); p.edit({theme:'dark',verifyMd5Default:true}); await p.save(); assert.equal(p.state.draft.theme,'dark'); assert.equal(p.dirty(),true); assert.match(p.state.error,/write failed/); assert.deepEqual(applied,['load']);
-  await p.load(); assert.equal(p.state.draft.theme,'dark'); assert.deepEqual(calls[1][1],{request:{expectedRevision:0,preferences:{theme:'dark',defaultDownloadDirectory:null,verifyMd5Default:true,maxConcurrentFiles:5,showAdvancedDownloadOptions:false}}});
+  await p.load(); assert.equal(p.state.draft.theme,'dark'); assert.deepEqual(calls[1][1],{request:{expectedRevision:0,preferences:{...defaultPreferences(),theme:'dark',verifyMd5Default:true}}});
 });
 test('custom concurrency above 5 saves and validates cleanly up to 32', async () => {
   const p=createPreferences({invoke:async(c,a)=>c==='get_preferences'?snapshot():{revision:1,preferences:a.request.preferences}});

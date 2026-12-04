@@ -26,6 +26,14 @@ pub struct Preferences {
     pub max_concurrent_files: usize,
     #[serde(default)]
     pub show_advanced_download_options: bool,
+    #[serde(default)]
+    pub logging_enabled: bool,
+    #[serde(default)]
+    pub staging_enabled: bool,
+    #[serde(default)]
+    pub staging_dir: Option<String>,
+    #[serde(default)]
+    pub preview_channel_enabled: bool,
 }
 const MAX_CONCURRENT_FILES: usize = 32;
 fn default_concurrency() -> usize { 5 }
@@ -37,6 +45,10 @@ impl Default for Preferences {
             verify_md5_default: false,
             max_concurrent_files: default_concurrency(),
             show_advanced_download_options: false,
+            logging_enabled: false,
+            staging_enabled: false,
+            staging_dir: None,
+            preview_channel_enabled: false,
         }
     }
 }
@@ -94,6 +106,13 @@ impl PreferencesService {
     }
     pub fn update(&self, request: UpdateRequest) -> Result<Snapshot, String> {
         self.update_and_apply(request, false, |_| Ok(()))
+    }
+    pub fn reset(&self) -> Result<Snapshot, String> {
+        let _guard = self.lock.lock().map_err(|_| STORAGE_ERROR)?;
+        if self.exists()? {
+            std::fs::remove_file(&self.path).map_err(|_| STORAGE_ERROR)?;
+        }
+        Ok(Snapshot::default())
     }
     pub fn update_and_apply(&self, request: UpdateRequest, fail_write: bool, apply: impl FnOnce(usize) -> Result<(), String>) -> Result<Snapshot, String> {
         let _guard = self.lock.lock().map_err(|_| STORAGE_ERROR)?;
@@ -186,6 +205,19 @@ fn validate_directory(preferences: &Preferences) -> Result<(), String> {
             || !std::fs::metadata(path).is_ok_and(|m| m.is_dir())
         {
             return Err("请选择已存在、可访问的绝对路径文件夹，或明确清除默认目录".into());
+        }
+    }
+    if preferences.staging_enabled && preferences.staging_dir.as_deref().unwrap_or("").is_empty() {
+        return Err("启用中转目录下载前，请先选择已存在的中转目录".into());
+    }
+    if let Some(value) = &preferences.staging_dir {
+        let path = Path::new(value);
+        if value.is_empty()
+            || !path.is_absolute()
+            || value.contains('\0')
+            || !std::fs::metadata(path).is_ok_and(|m| m.is_dir())
+        {
+            return Err("请选择已存在、可访问的绝对路径中转目录，或清除中转目录".into());
         }
     }
     Ok(())

@@ -86,9 +86,11 @@ mod huggingface;
 mod http;
 mod probe;
 mod project_probe;
+pub mod sources;
 pub use probe::{
     probe_source, probe_source_with_proxy, ProbeError, ProbeRequest, ProbeResult, ProbeValidator,
 };
 pub use project_probe::{check_run_source, RunSourceCheckResult, RunSourceFile};
+pub use sources::{check_run_source_with_context, QueryMode};
 pub mod parse;
 pub use http::{NetworkConfig, Resolver, Route};

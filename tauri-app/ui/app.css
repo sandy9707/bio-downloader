@@ -907,6 +907,23 @@ progress::-webkit-progress-value { background: var(--primary); border-radius: 4p
   padding: 0.9rem 0;
   border-bottom: 1px solid var(--border-color);
 }
+.capability-row > div:first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.capability-row > .switch,
+.capability-row > select,
+.capability-row > button,
+.capability-row > .concurrency-controls,
+.capability-row-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.capability-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
 .capability-row:last-child { border-bottom: none; }
 .plugin-item {
   padding: 1rem 1.15rem;

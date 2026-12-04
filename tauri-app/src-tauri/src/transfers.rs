@@ -61,6 +61,40 @@ pub struct SubmitRequest {
     pub size: Option<u64>,
     pub md5: Option<String>,
     pub network_mode: NetworkMode,
+    #[serde(default)]
+    pub billing_exempt: bool,
+}
+
+/// Only verified official BioDownloader installers and plugin archives are eligible for
+/// zero-billing accelerated download. Arbitrary user URLs are NEVER exempt.
+pub fn is_official_free_asset_url(raw: &str) -> bool {
+    let Ok(url) = url::Url::parse(raw.trim()) else {
+        return false;
+    };
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let host = url.host_str().unwrap_or("");
+    let path = url.path();
+    match host {
+        "biodown.ye.aimeals.cn" | "biodown-pro.ye.aimeals.cn" => {
+            path.starts_with("/downloads/")
+        }
+        "github.com" => {
+            path.starts_with("/sandy9707/bio-downloader/releases/download/")
+                || path.starts_with("/sandy9707/BioDownloader-Engine/releases/download/")
+                || path.starts_with("/aria2/aria2/releases/download/")
+                || path.starts_with("/axel-download-accelerator/axel/releases/download/")
+        }
+        "gh-proxy.org" => {
+            path.starts_with("/https://github.com/sandy9707/bio-downloader/releases/download/")
+                || path.starts_with("/https://github.com/sandy9707/BioDownloader-Engine/releases/download/")
+                || path.starts_with("/https://github.com/aria2/aria2/releases/download/")
+                || path.starts_with("/https://github.com/axel-download-accelerator/axel/releases/download/")
+        }
+        "curl.se" => path.starts_with("/windows/"),
+        _ => false,
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TaskKeyDto {
@@ -83,6 +117,15 @@ impl From<&TaskKeyDto> for TaskKey {
         }
     }
 }
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForgetHistoryFilesDto {
+    pub removed_records: usize,
+    pub deleted_files: usize,
+    pub missing_files: usize,
+    pub failed_files: Vec<String>,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct TaskSnapshotDto {
     pub settlement: Option<task_store::Settlement>,
@@ -111,6 +154,7 @@ pub struct TaskSnapshotDto {
     pub rate_sample: Option<RateSampleDto>,
     pub md5_verified: bool,
     pub redownloadable_mismatch: bool,
+    pub billing_exempt: bool,
     pub error: Option<String>,
     pub error_detail: Option<ErrorDetailDto>,
     /// Display-only, process-local; absent in older snapshots, never stored in DB.
@@ -136,6 +180,7 @@ struct ManagedTask {
     route: crate::managed_mihomo::RouteLease,
     account: Arc<account_client::ConsumptionAuthority>,
     binding: String,
+    billing_exempt: bool,
     attempted: std::sync::atomic::AtomicBool,
 }
 #[derive(Clone)]
@@ -152,6 +197,7 @@ struct Record {
     rate: HostRate,
     error_detail: Option<ErrorDetailDto>,
     token: Option<CancellationToken>,
+    last_emit: Option<Instant>,
     source: task_store::StoredSource,
     authorized: bool,
     retry: Option<task_store::StoredRetry>,
@@ -216,6 +262,7 @@ pub enum StartupMode {
 }
 pub struct TransferService {
     repair_profile: Option<PathBuf>,
+    staging_dir: Mutex<Option<PathBuf>>,
     #[cfg(all(unix, feature = "experimental-segmented-publication-host"))]
     segmented_owner: Option<publication_host::SegmentedOwner>,
     // Same owner retained until actual exit. Product scheduler admission remains
@@ -363,8 +410,10 @@ impl TransferService {
                 }
                 _ => "authorization-required".into(),
             };
-            let authorized = source != "authorization-required"
-                && task.network_mode == task_store::NetworkMode::Direct;
+            // Public bio-archive URLs are persisted in task-store and stay bound across restarts
+            // for both Direct and Accelerated modes; Accelerated tasks lazily re-acquire a fresh
+            // live route & billing grant only when the user explicitly clicks Resume or Retry.
+            let authorized = source != "authorization-required";
             let host = url::Url::parse(&source)
                 .ok()
                 .and_then(|u| u.host_str().map(str::to_owned))
@@ -428,6 +477,7 @@ impl TransferService {
                     managed: None,
                     settlement: task.settlement,
                     request: SubmitRequest {
+                        billing_exempt: is_official_free_asset_url(&source),
                         url: source,
                         directory,
                         folder: None,
@@ -436,9 +486,7 @@ impl TransferService {
                         md5: task.expected_md5,
                         network_mode: match task.network_mode {
                             task_store::NetworkMode::Direct => NetworkMode::Direct,
-                            task_store::NetworkMode::Accelerated => {
-                                NetworkMode::Proxy { url: String::new() }
-                            }
+                            task_store::NetworkMode::Accelerated => NetworkMode::Accelerated,
                         },
                     },
                     coverage: task.coverage_bytes,
@@ -454,6 +502,7 @@ impl TransferService {
                     rate: HostRate::default(),
                     error_detail: None,
                     token: None,
+                    last_emit: None,
                     source: task.source,
                     authorized,
                     retry: task.retry,
@@ -492,6 +541,7 @@ impl TransferService {
         ));
         Ok(Arc::new(Self {
             repair_profile: Some(directory.to_owned()),
+            staging_dir: Mutex::new(None),
             #[cfg(all(unix, feature = "experimental-segmented-publication-host"))]
             segmented_owner,
             route_owner: crate::managed_mihomo::RouteOwner::unavailable(),
@@ -526,6 +576,14 @@ impl TransferService {
         } else {
             Ok(())
         }
+    }
+    pub fn set_staging_dir(&self, dir: Option<PathBuf>) {
+        *lock(&self.staging_dir) = dir;
+    }
+    fn active_staging_dir(&self) -> Option<PathBuf> {
+        lock(&self.staging_dir)
+            .clone()
+            .filter(|p| p.is_absolute() && p.is_dir())
     }
     pub fn set_max_running(self: &Arc<Self>, maximum: usize) -> Result<(), String> {
         {
@@ -607,10 +665,13 @@ impl TransferService {
                         managed: if matches!(request.network_mode, NetworkMode::Accelerated) {
                             let (route, binding, account) =
                                 self.route_owner.task_grant().map_err(str::to_owned)?;
+                            let billing_exempt = request.billing_exempt
+                                && is_official_free_asset_url(&request.url);
                             Some(Arc::new(ManagedTask {
                                 route,
                                 account,
                                 binding,
+                                billing_exempt,
                                 attempted: std::sync::atomic::AtomicBool::new(false),
                             }))
                         } else {
@@ -641,6 +702,7 @@ impl TransferService {
                         rate: HostRate::default(),
                         error_detail: None,
                         token: None,
+                        last_emit: None,
                     },
                 );
                 candidate.queue(&key).map_err(|e| e.to_string())?;
@@ -715,6 +777,16 @@ impl TransferService {
         })
     }
     pub fn forget_history(&self, epoch: &str, keys: &[TaskKeyDto]) -> Result<(), String> {
+        let _ = self.forget_history_with_files(epoch, keys, false)?;
+        Ok(())
+    }
+
+    pub fn forget_history_with_files(
+        &self,
+        epoch: &str,
+        keys: &[TaskKeyDto],
+        delete_files: bool,
+    ) -> Result<ForgetHistoryFilesDto, String> {
         self.require_legacy_execution()?;
         if epoch != process_epoch() || keys.is_empty() { return Err("任务身份已变更".into()); }
         let mut state = lock(&self.state);
@@ -722,11 +794,17 @@ impl TransferService {
         let mut scheduler = lock(self.registry.get());
         let mut candidate = scheduler.clone();
         let mut records = state.records.clone();
+        let mut destinations = Vec::new();
         for dto in keys {
             let key = TaskKey::from(dto);
             let r = records.get(&key).ok_or("记录已变更")?;
             if r.settlement.as_ref().is_some_and(|s| !s.confirmed) || state.timers.contains_key(&key) {
                 return Err("存在待结算或仍在调度的任务".into());
+            }
+            if delete_files {
+                if let Ok(task) = candidate.task(&key) {
+                    destinations.push(task.file.destination.clone());
+                }
             }
             candidate.forget_terminal(&key).map_err(|_| "只能清理已结束的任务记录")?;
             records.remove(&key);
@@ -734,7 +812,70 @@ impl TransferService {
         commit_candidate(&mut state, &candidate, &records)?;
         *scheduler = candidate;
         state.records = records;
-        Ok(())
+        drop(scheduler);
+        drop(state);
+
+        let mut report = ForgetHistoryFilesDto {
+            removed_records: keys.len(),
+            deleted_files: 0,
+            missing_files: 0,
+            failed_files: Vec::new(),
+        };
+        if !delete_files {
+            return Ok(report);
+        }
+        let mut seen_paths = std::collections::BTreeSet::new();
+        for dest in destinations {
+            let path = std::path::PathBuf::from(&dest);
+            if !path.is_absolute() || !seen_paths.insert(path.clone()) {
+                continue;
+            }
+            match std::fs::symlink_metadata(&path) {
+                Ok(meta) => {
+                    if meta.is_file() || meta.file_type().is_symlink() {
+                        match std::fs::remove_file(&path) {
+                            Ok(()) => report.deleted_files += 1,
+                            Err(e) => report.failed_files.push(format!("{}: {e}", path.display())),
+                        }
+                    } else {
+                        report.failed_files.push(format!("跳过非普通文件: {}", path.display()));
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    report.missing_files += 1;
+                }
+                Err(e) => {
+                    report.failed_files.push(format!("{}: {e}", path.display()));
+                }
+            }
+            // Remove sibling transfer temporary/metadata files strictly matching `<filename>.<suffix>`
+            if let (Some(parent), Some(fname)) = (path.parent(), path.file_name().and_then(|s| s.to_str())) {
+                if let Ok(entries) = std::fs::read_dir(parent) {
+                    let prefix = format!("{fname}.");
+                    for entry in entries.flatten() {
+                        let name = entry.file_name();
+                        let Some(name_str) = name.to_str() else { continue };
+                        let Some(suffix) = name_str.strip_prefix(&prefix) else { continue };
+                        let is_temp = matches!(
+                            suffix,
+                            "part" | "aria2" | "resume" | "segmeta" | "lock"
+                        ) || suffix.starts_with("http-transfer.")
+                            || suffix.starts_with("segpart")
+                            || suffix.starts_with("biodl-repair");
+                        if !is_temp {
+                            continue;
+                        }
+                        let sibling = entry.path();
+                        if let Ok(sm) = std::fs::symlink_metadata(&sibling) {
+                            if sm.is_file() || sm.file_type().is_symlink() {
+                                let _ = std::fs::remove_file(&sibling);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Ok(report)
     }
 
     pub fn redownload_mismatch(self: &Arc<Self>, epoch: &str, dto: &TaskKeyDto) -> Result<TaskSnapshotDto, String> {
@@ -861,9 +1002,6 @@ impl TransferService {
                 .records
                 .get(&TaskKey::from(key))
                 .ok_or("source authorization rejected; original files retained")?;
-            if !matches!(record.request.network_mode, NetworkMode::Direct) {
-                return Err("source authorization supports Direct only".into());
-            }
             record.request.clone()
         };
         request.url = url;
@@ -894,8 +1032,11 @@ impl TransferService {
         }
         let scheduler = lock(self.registry.get());
         let task = scheduler.task(&key).map_err(|e| e.to_string())?;
-        if task.state != TaskState::Paused {
-            return Err("authorization requires paused task".into());
+        if !matches!(
+            task.state,
+            TaskState::Paused | TaskState::Failed | TaskState::Cancelled
+        ) {
+            return Err("authorization requires paused, failed or cancelled task".into());
         }
         let mut records = state.records.clone();
         let record = records.get_mut(&key).ok_or("unknown service task")?;
@@ -982,6 +1123,20 @@ impl TransferService {
                         == TaskState::RetryWaiting
                     {
                         return Err("retry delay is still active".into());
+                    }
+                    // Refresh live accelerator route & account grant on explicit resume (e.g. after restart).
+                    if matches!(record.request.network_mode, NetworkMode::Accelerated) {
+                        let (route, binding, account) =
+                            self.route_owner.task_grant().map_err(str::to_owned)?;
+                        let billing_exempt = record.request.billing_exempt
+                            && is_official_free_asset_url(&record.request.url);
+                        record.managed = Some(Arc::new(ManagedTask {
+                            route,
+                            account,
+                            binding,
+                            billing_exempt,
+                            attempted: std::sync::atomic::AtomicBool::new(false),
+                        }));
                     }
                     if let Some(reservation) = reservation {
                         if reservation.status == task_store::RetryReservationStatus::Suspended {
@@ -1133,10 +1288,25 @@ impl TransferService {
             let retry = crate::retries::manual(records[&old].retry.clone())?;
             let total = request.size;
             let prior = records.remove(&old).ok_or("unknown service task")?;
+            let managed = if matches!(request.network_mode, NetworkMode::Accelerated) {
+                let (route, binding, account) =
+                    self.route_owner.task_grant().map_err(str::to_owned)?;
+                let billing_exempt =
+                    request.billing_exempt && is_official_free_asset_url(&request.url);
+                Some(Arc::new(ManagedTask {
+                    route,
+                    account,
+                    binding,
+                    billing_exempt,
+                    attempted: std::sync::atomic::AtomicBool::new(false),
+                }))
+            } else {
+                prior.managed
+            };
             records.insert(
                 new.clone(),
                 Record {
-                    managed: prior.managed,
+                    managed,
                     settlement: prior.settlement,
                     source: crate::persistence::classify_source(&request.url),
                     authorized: true,
@@ -1151,6 +1321,7 @@ impl TransferService {
                     rate: HostRate::default(),
                     error_detail: None,
                     token: None,
+                    last_emit: None,
                 },
             );
             candidate.queue(&new).map_err(|e| e.to_string())?;
@@ -1298,9 +1469,23 @@ impl TransferService {
                             };
                             let downloader = Downloader::new(route)
                                 .map_err(|_| "invalid network configuration".to_string())?;
+                            let final_dest = PathBuf::from(&item.file.destination);
+                            let (work_dest, stage_dir) =
+                                service.resolve_stage_path(&lease.key.id, &final_dest)?;
+                            crate::diagnostics_log::record_task_event(
+                                &lease.key.id,
+                                &request.name,
+                                "attempt-start",
+                                &format!(
+                                    "mode=direct url={} dest={} staged={}",
+                                    request.url,
+                                    final_dest.display(),
+                                    stage_dir.is_some()
+                                ),
+                            );
                             let download = DownloadRequest {
                                 url: request.url.clone(),
-                                destination: PathBuf::from(item.file.destination),
+                                destination: work_dest.clone(),
                                 size: request.size,
                                 md5: request.md5.clone(),
                             };
@@ -1313,11 +1498,15 @@ impl TransferService {
                                 "service={} download_invoke task={} generation={} attempt={}",
                                 service.trace_id, lease.key.id, lease.key.generation, lease.attempt
                             ));
-                            Ok::<_, String>(
-                                downloader
-                                    .download(&download, &token, |p| service.progress(&lease, p))
-                                    .await,
-                            )
+                            let res = downloader
+                                .download(&download, &token, |p| service.progress(&lease, p))
+                                .await;
+                            if res.is_ok() {
+                                if let Some(sdir) = stage_dir {
+                                    publish_staged_file(&work_dest, &final_dest, &sdir)?;
+                                }
+                            }
+                            Ok::<_, String>(res)
                         })
                     }));
                     // Runtime/future and all I/O have exited before acknowledging the lease.
@@ -1341,6 +1530,12 @@ impl TransferService {
                                 }
                             }
                             service.completed(&lease, done.bytes, done.md5_verified);
+                            crate::diagnostics_log::record_task_event(
+                                &lease.key.id,
+                                &request.name,
+                                "attempt-completed",
+                                &format!("mode=direct bytes={} md5_verified={}", done.bytes, done.md5_verified),
+                            );
                             WorkerOutcome::Published
                         }
                         Ok(Ok(Err(http_transfer::Error::Cancelled { .. }))) => {
@@ -1368,6 +1563,12 @@ impl TransferService {
                             } else {
                                 safe_error(&error)
                             };
+                            crate::diagnostics_log::record_task_event(
+                                &lease.key.id,
+                                &request.name,
+                                "attempt-failed",
+                                &format!("mode=direct error={message} detail={detail:?}"),
+                            );
                             service.finish_failure(&lease, failure, message, detail);
                             #[cfg(test)]
                             {
@@ -1404,10 +1605,13 @@ impl TransferService {
             let mut state = lock(&self.state);
             let mut scheduler = lock(self.registry.get());
             let fault = state.fault;
+            let durable = state.last_flush.elapsed() >= std::time::Duration::from_millis(250);
             let Some(record) = state.records.get_mut(&lease.key) else {
                 return;
             };
-            if record.attempt != lease.attempt || scheduler.worker_control(lease).is_err() {
+            if record.attempt != lease.attempt
+                || scheduler.worker_control(lease) != Ok(ControlRequest::Continue)
+            {
                 return;
             }
             let received = progress.bytes.saturating_sub(progress.resumed_from);
@@ -1428,10 +1632,22 @@ impl TransferService {
             record.attempt_received = received;
             record.coverage = progress.bytes;
             record.total = progress.total;
+            let should_emit = cfg!(test)
+                || durable
+                || record
+                    .last_emit
+                    .is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(150))
+                || progress.bytes == 0
+                || progress.total.is_some_and(|tot| progress.bytes >= tot);
+            if !should_emit {
+                state.dirty = true;
+                scheduler.drain_events();
+                return;
+            }
+            record.last_emit = Some(Instant::now());
             let mut s = dto(&task, record, fault, now);
             state.dirty = true;
             scheduler.drain_events();
-            let durable = state.last_flush.elapsed() >= std::time::Duration::from_millis(250);
             if durable && !state.fault {
                 let records = state.records.clone();
                 if commit_candidate(&mut state, &scheduler, &records).is_ok() {
@@ -1490,17 +1706,33 @@ impl TransferService {
                 return;
             }
         };
+        let final_dest = PathBuf::from(destination);
         let result = runtime.block_on(async {
             prepare_directory(request).await?;
-            managed
-                .account
-                .ensure_current()
-                .map_err(|_| "加速账户授权已失效".to_owned())?;
-            download_managed(
+            if !managed.billing_exempt {
+                managed
+                    .account
+                    .ensure_current()
+                    .map_err(|_| "加速账户授权已失效".to_owned())?;
+            }
+            let (work_dest, stage_dir) = self.resolve_stage_path(&lease.key.id, &final_dest)?;
+            crate::diagnostics_log::record_task_event(
+                &lease.key.id,
+                &request.name,
+                "attempt-start",
+                &format!(
+                    "mode=accelerated exempt={} url={} dest={} staged={}",
+                    managed.billing_exempt,
+                    request.url,
+                    final_dest.display(),
+                    stage_dir.is_some()
+                ),
+            );
+            let done = download_managed(
                 &managed.route,
                 &DownloadRequest {
                     url: request.url.clone(),
-                    destination: PathBuf::from(destination),
+                    destination: work_dest.clone(),
                     size: request.size,
                     md5: request.md5.clone(),
                 },
@@ -1508,11 +1740,31 @@ impl TransferService {
                 |p| self.progress(lease, p),
             )
             .await
-            .map_err(str::to_owned)
+            .map_err(str::to_owned)?;
+            if let Some(sdir) = stage_dir {
+                publish_staged_file(&work_dest, &final_dest, &sdir)?;
+            }
+            Ok::<_, String>(done)
         });
         match result {
             Ok(done) => {
                 self.completed(lease, done.bytes, done.md5_verified);
+                crate::diagnostics_log::record_task_event(
+                    &lease.key.id,
+                    &request.name,
+                    "attempt-completed",
+                    &format!(
+                        "mode=accelerated exempt={} bytes={} md5_verified={}",
+                        managed.billing_exempt, done.bytes, done.md5_verified
+                    ),
+                );
+                if managed.billing_exempt {
+                    self.finish(lease, WorkerOutcome::Published);
+                    if let Ok(snapshot) = self.snapshot(&TaskKeyDto::from(&lease.key)) {
+                        self.emit(snapshot);
+                    }
+                    return;
+                }
                 {
                     let mut state = lock(&self.state);
                     if let Some(r) = state.records.get_mut(&lease.key) {
@@ -1559,6 +1811,12 @@ impl TransferService {
                 }
             }
             Err(reason) => {
+                crate::diagnostics_log::record_task_event(
+                    &lease.key.id,
+                    &request.name,
+                    "attempt-failed",
+                    &format!("mode=accelerated error={reason}"),
+                );
                 let control = lock(self.registry.get()).worker_control(lease);
                 let outcome = match control {
                     Ok(ControlRequest::Pause) => WorkerOutcome::Paused,
@@ -1568,6 +1826,30 @@ impl TransferService {
                 self.finish(lease, outcome);
             }
         }
+    }
+    fn resolve_stage_path(
+        &self,
+        task_id: &str,
+        final_dest: &std::path::Path,
+    ) -> Result<(PathBuf, Option<PathBuf>), String> {
+        let Some(stage_root) = self.active_staging_dir() else {
+            return Ok((final_dest.to_path_buf(), None));
+        };
+        if final_dest.parent() == Some(stage_root.as_path()) {
+            return Ok((final_dest.to_path_buf(), None));
+        }
+        let stem: String = task_id
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+            .take(24)
+            .collect();
+        let stage_dir = stage_root.join(format!(".biodl-stage-{stem}"));
+        std::fs::create_dir_all(&stage_dir)
+            .map_err(|e| format!("无法创建中转目录：{e}"))?;
+        let fname = final_dest
+            .file_name()
+            .ok_or_else(|| "目标文件名无效".to_string())?;
+        Ok((stage_dir.join(fname), Some(stage_dir)))
     }
     fn completed(&self, lease: &WorkerLease, bytes: u64, verified: bool) {
         let mut state = lock(&self.state);
@@ -2075,7 +2357,7 @@ fn dto(s: &TaskSnapshot, r: &mut Record, fault: bool, now: std::time::Duration) 
         sequence: next_sequence(&SNAPSHOT_SEQUENCE),
         durable: false,
         store_revision: None,
-        needs_authorization: !r.authorized,
+        needs_authorization: !r.authorized && s.state != TaskState::Completed,
         persistence_fault: false,
         retry: r.retry.clone(),
         attempt: r.attempt,
@@ -2090,6 +2372,7 @@ fn dto(s: &TaskSnapshot, r: &mut Record, fault: bool, now: std::time::Duration) 
         rate_sample,
         md5_verified: r.verified,
         redownloadable_mismatch: r.history_mismatch && eligible_redownload(r),
+        billing_exempt: r.request.billing_exempt && is_official_free_asset_url(&r.request.url),
         error: s.error.clone(),
         error_detail: r.error_detail.clone(),
         transfer_phase: if s.control != ControlRequest::Continue {
@@ -2271,6 +2554,81 @@ fn active_destination_conflict<'a>(
             && destination_conflict_key(&t.file.destination) == target
     })
 }
+fn publish_staged_file(
+    staged_file: &std::path::Path,
+    final_dest: &std::path::Path,
+    stage_dir: &std::path::Path,
+) -> Result<(), String> {
+    if let Some(parent) = final_dest.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("无法创建目标目录：{e}"))?;
+    }
+    if final_dest.exists() {
+        return Err("目标文件已存在，中转文件已保留".into());
+    }
+    let expected_len = std::fs::metadata(staged_file)
+        .map_err(|e| format!("无法读取中转文件：{e}"))?
+        .len();
+    match std::fs::rename(staged_file, final_dest) {
+        Ok(()) => {
+            let _ = std::fs::remove_dir_all(stage_dir);
+            return Ok(());
+        }
+        Err(_) => {
+            // Cross-device copy with 4 MiB buffer + size verification + fsync before deleting staged copy.
+            let tmp_dest = final_dest.with_file_name(format!(
+                ".{}.biodl-stage-copy",
+                final_dest
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("file")
+            ));
+            let copy_res = (|| -> Result<(), String> {
+                use std::io::{Read, Write};
+                let mut reader = std::fs::File::open(staged_file)
+                    .map_err(|e| format!("无法打开中转文件：{e}"))?;
+                let mut writer = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&tmp_dest)
+                    .map_err(|e| format!("无法写入目标临时文件：{e}"))?;
+                let mut buf = vec![0u8; 4 * 1024 * 1024];
+                let mut copied = 0u64;
+                loop {
+                    let n = reader
+                        .read(&mut buf)
+                        .map_err(|e| format!("读取中转文件失败：{e}"))?;
+                    if n == 0 {
+                        break;
+                    }
+                    writer
+                        .write_all(&buf[..n])
+                        .map_err(|e| format!("复制到目标目录失败：{e}"))?;
+                    copied += n as u64;
+                }
+                if copied != expected_len {
+                    return Err(format!(
+                        "中转复制字节数不一致（预期 {expected_len}，实写 {copied}），原中转文件已保留"
+                    ));
+                }
+                writer
+                    .sync_all()
+                    .map_err(|e| format!("目标文件落盘校验失败：{e}"))?;
+                drop(writer);
+                std::fs::rename(&tmp_dest, final_dest)
+                    .map_err(|e| format!("移动中转文件至最终目录失败：{e}"))?;
+                Ok(())
+            })();
+            if let Err(err) = copy_res {
+                let _ = std::fs::remove_file(&tmp_dest);
+                return Err(err);
+            }
+            let _ = std::fs::remove_file(staged_file);
+            let _ = std::fs::remove_dir_all(stage_dir);
+            Ok(())
+        }
+    }
+}
+
 pub(crate) async fn prepare_directory(r: &SubmitRequest) -> Result<(), String> {
     // User-selected root must already exist. Reject symlink folder escape, preserve
     // existing output. Directory is user-owned; hostile concurrent filesystem
@@ -2529,6 +2887,7 @@ mod tests {
                 size: Some(1),
                 md5: Some("0cc175b9c0f1b6a831c399e269772661".into()),
                 network_mode: NetworkMode::Direct,
+                billing_exempt: false,
             }
         }
     }
@@ -2642,6 +3001,7 @@ mod tests {
     fn service(cap: usize) -> Arc<TransferService> {
         Arc::new(TransferService {
             repair_profile: None,
+            staging_dir: Mutex::new(None),
             #[cfg(all(unix, feature = "experimental-segmented-publication-host"))]
             segmented_owner: None,
             route_owner: crate::managed_mihomo::RouteOwner::unavailable(),
@@ -2689,6 +3049,7 @@ mod tests {
             size: Some(1024 * 1024),
             md5: Some("7202826a7791073fe2787f0c94603278".into()),
             network_mode: NetworkMode::Direct,
+            billing_exempt: false,
         }
     }
     fn wait(
@@ -3478,6 +3839,69 @@ mod tests {
         .contains("private-marker"));
     }
     #[test]
+    fn public_accelerated_tasks_restore_authorized_without_reentry() {
+        let directory = Directory::new();
+        let data = directory.0.join("store");
+        let service = durable(&directory);
+        drop(service);
+        let mut store = task_store::Store::open(data.join("transfers-v2.sqlite3")).unwrap();
+        let revision = store.snapshot().unwrap().revision;
+        let aws_url = "https://sra-pub-run-odp.s3.amazonaws.com/sra/SRR390728/SRR390728";
+        let cra_url = "https://download.cncb.ac.cn/gsa3/CRA002390/CRR119890/CRR119890_f1.fq.gz";
+        store
+            .commit(
+                revision,
+                &[
+                    task_store::StoredTask {
+                        settlement: None,
+                        id: "pub-aws".into(),
+                        generation: 1,
+                        state: task_store::TaskState::Cancelled,
+                        source: crate::persistence::classify_source(aws_url),
+                        destination: directory.0.join("SRR390728.sra"),
+                        expected_size: Some(195_174_182),
+                        expected_md5: None,
+                        coverage_bytes: 0,
+                        received_network_bytes: 0,
+                        observed_total: Some(195_174_182),
+                        desired_control: task_store::DesiredControl::Cancel,
+                        verification: task_store::Verification::Unchecked,
+                        network_mode: task_store::NetworkMode::Accelerated,
+                        last_error: None,
+                        retry: None,
+                    },
+                    task_store::StoredTask {
+                        settlement: None,
+                        id: "pub-cra".into(),
+                        generation: 1,
+                        state: task_store::TaskState::Failed,
+                        source: crate::persistence::classify_source(cra_url),
+                        destination: directory.0.join("CRR119890_f1.fq.gz"),
+                        expected_size: Some(1024),
+                        expected_md5: None,
+                        coverage_bytes: 0,
+                        received_network_bytes: 0,
+                        observed_total: Some(1024),
+                        desired_control: task_store::DesiredControl::Continue,
+                        verification: task_store::Verification::Unchecked,
+                        network_mode: task_store::NetworkMode::Accelerated,
+                        last_error: Some("timeout".into()),
+                        retry: None,
+                    },
+                ],
+            )
+            .unwrap();
+        drop(store);
+        let service = durable(&directory);
+        let snaps = service.snapshots();
+        assert_eq!(snaps.len(), 2);
+        for snap in &snaps {
+            assert!(!snap.needs_authorization, "public accelerated task {} must not require re-entry", snap.key.id);
+        }
+        // Retrying without an active accelerator must fail cleanly on task_grant rather than silently falling back to direct.
+        assert!(service.retry(&snaps[0].key).is_err());
+    }
+    #[test]
     fn local_http_submit_cancel_pause_resume_and_md5() {
         let server = Server::new();
         let dir = Directory::new();
@@ -3661,6 +4085,7 @@ mod tests {
             size: Some(200),
             md5: None,
             network_mode: NetworkMode::Direct,
+            billing_exempt: false,
         };
         let lease = {
             let mut state = lock(&service.state);
@@ -3697,6 +4122,7 @@ mod tests {
                     rate: HostRate::default(),
                     error_detail: None,
                     token: None,
+                    last_emit: None,
                 },
             );
             lease

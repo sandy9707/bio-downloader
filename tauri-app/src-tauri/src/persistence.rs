@@ -391,13 +391,27 @@ pub fn is_public_source(raw: &str) -> bool {
             )
         })
     }
+    fn gsa_bucket(seg: &str) -> bool {
+        seg == "gsa-human"
+            || seg == "gsa"
+            || seg
+                .strip_prefix("gsa")
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    }
+    fn insdc_bucket(seg: &str) -> bool {
+        seg == "INSDC"
+            || seg
+                .strip_prefix("INSDC")
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    }
     match url.host_str().unwrap_or("") {
-        "download.cncb.ac.cn" | "download.big.ac.cn" => {
-            parts.len() == 4
-                && matches!(parts[0], "gsa-human" | "gsa")
+        "download.cncb.ac.cn" | "download2.cncb.ac.cn" | "download.big.ac.cn" => {
+            (parts.len() == 4
+                && gsa_bucket(parts[0])
                 && accession(parts[1], &["HRA", "CRA"])
                 && accession(parts[2], &["HRR", "CRR"])
-                && fastq(parts[2], parts[3])
+                && !parts[3].is_empty())
+                || (parts.len() >= 5 && insdc_bucket(parts[0]))
         }
         "ftp.sra.ebi.ac.uk" => {
             (parts.len() == 5 || parts.len() == 6)
@@ -417,6 +431,34 @@ pub fn is_public_source(raw: &str) -> bool {
                 && accession(parts[1], &["SRR", "ERR", "DRR"])
                 && parts[2] == parts[1]
         }
+        "ftp.ncbi.nlm.nih.gov" => parts.len() >= 3 && parts[0] == "geo",
+        "zenodo.org" => {
+            (parts.len() >= 4 && parts[0] == "records")
+                || (parts.len() >= 5 && parts[0] == "api" && parts[1] == "records")
+        }
+        "huggingface.co" => parts.len() >= 4 && parts.contains(&"resolve"),
+        "biodown.ye.aimeals.cn" | "biodown-pro.ye.aimeals.cn" => {
+            parts.len() >= 2 && parts[0] == "downloads"
+        }
+        "github.com" => {
+            parts.len() >= 5
+                && parts[2] == "releases"
+                && parts[3] == "download"
+                && matches!(
+                    (parts[0], parts[1]),
+                    ("sandy9707", "bio-downloader")
+                        | ("sandy9707", "BioDownloader-Engine")
+                        | ("aria2", "aria2")
+                        | ("axel-download-accelerator", "axel")
+                )
+        }
+        "gh-proxy.org" => {
+            raw.starts_with("https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/")
+                || raw.starts_with("https://gh-proxy.org/https://github.com/sandy9707/BioDownloader-Engine/releases/download/")
+                || raw.starts_with("https://gh-proxy.org/https://github.com/aria2/aria2/releases/download/")
+                || raw.starts_with("https://gh-proxy.org/https://github.com/axel-download-accelerator/axel/releases/download/")
+        }
+        "curl.se" => parts.len() >= 2 && parts[0] == "windows",
         _ => false,
     }
 }

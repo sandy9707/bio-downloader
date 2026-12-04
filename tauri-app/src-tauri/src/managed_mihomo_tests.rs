@@ -896,6 +896,7 @@ fn round52_normal_worker_success_and_uncertain_consumption() {
                 size: Some(6),
                 md5: None,
                 network_mode: NetworkMode::Accelerated,
+                billing_exempt: false,
             }])
             .unwrap();
         let deadline = std::time::Instant::now() + Duration::from_secs(10);

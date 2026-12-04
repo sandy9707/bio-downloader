@@ -26,6 +26,7 @@ pub fn classify(error: &http_transfer::Error) -> Failure {
                 },
             };
             match status {
+                408 => ErrorClass::Transient(Transient::Timeout),
                 429 => ErrorClass::Http429(after),
                 503 => ErrorClass::Http503(after),
                 _ => ErrorClass::Permanent,

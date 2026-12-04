@@ -2,7 +2,7 @@ use crate::*;
 use regex::Regex;
 use scraper::{ElementRef, Html, Selector};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub const HOME: &str = "https://ngdc.cncb.ac.cn/gsa-human/";
 pub const ARCHIVE: &str = "https://download.cncb.ac.cn/gsa-human/";
@@ -77,19 +77,7 @@ pub fn source(url: &str, name: &str) -> Source {
 fn json(s: &str) -> Result<Value> {
     serde_json::from_str(s).map_err(|e| bad(&e.to_string()))
 }
-pub fn ena_report(run: &str, body: &str) -> Result<Vec<FileMetadata>> {
-    if !is_run(run) {
-        return Err(Error::Unsupported);
-    }
-    let value = json(body)?;
-    let rows = value.as_array().ok_or_else(|| bad("ENA expected array"))?;
-    if rows.is_empty() {
-        return Ok(vec![]);
-    }
-    if rows.len() != 1 || rows[0]["run_accession"] != run {
-        return Err(bad("ENA run identity/count"));
-    }
-    let row = &rows[0];
+fn parse_ena_row(run: &str, row: &Value) -> Result<Vec<FileMetadata>> {
     let paths = row["fastq_ftp"].as_str().unwrap_or("");
     if paths.is_empty() {
         return Ok(vec![]);
@@ -148,6 +136,42 @@ pub fn ena_report(run: &str, body: &str) -> Result<Vec<FileMetadata>> {
         // official HTTP (port 80) is the working resumable FASTQ endpoint.
         f.sources = vec![source(&format!("http://{p}"), "ENA")];
         out.push(f);
+    }
+    Ok(out)
+}
+
+pub fn ena_report(run: &str, body: &str) -> Result<Vec<FileMetadata>> {
+    if !is_run(run) {
+        return Err(Error::Unsupported);
+    }
+    let value = json(body)?;
+    let rows = value.as_array().ok_or_else(|| bad("ENA expected array"))?;
+    if rows.is_empty() {
+        return Ok(vec![]);
+    }
+    if rows.len() != 1 || rows[0]["run_accession"] != run {
+        return Err(bad("ENA run identity/count"));
+    }
+    parse_ena_row(run, &rows[0])
+}
+
+/// Parse a project-level ENA filereport JSON array (up to thousands of runs in ONE HTTP request).
+pub fn ena_report_batch(body: &str) -> Result<HashMap<String, Vec<FileMetadata>>> {
+    let value = json(body)?;
+    let rows = value.as_array().ok_or_else(|| bad("ENA expected array"))?;
+    let mut out = HashMap::with_capacity(rows.len());
+    for row in rows {
+        let Some(run) = row["run_accession"]
+            .as_str()
+            .map(str::trim)
+            .map(str::to_ascii_uppercase)
+            .filter(|r| is_run(r))
+        else {
+            continue;
+        };
+        if let Ok(files) = parse_ena_row(&run, row) {
+            out.insert(run, files);
+        }
     }
     Ok(out)
 }

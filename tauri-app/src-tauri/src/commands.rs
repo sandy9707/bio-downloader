@@ -215,9 +215,52 @@ pub async fn update_preferences(
 ) -> Result<crate::preferences::Snapshot, String> {
     let service = service.inner().clone();
     let transfers = transfers.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.update_and_apply(request, false, |n| transfers.set_max_running(n)))
-        .await
-        .map_err(|_| "设置保存未完成，请重新读取确认".to_string())?
+    let snap = tauri::async_runtime::spawn_blocking(move || {
+        let transfers_for_apply = transfers.clone();
+        let snap = service.update_and_apply(request, false, |n| {
+            transfers_for_apply.set_max_running(n)
+        })?;
+        crate::diagnostics_log::set_enabled(snap.preferences.logging_enabled);
+        let staging = if snap.preferences.staging_enabled {
+            snap.preferences
+                .staging_dir
+                .as_deref()
+                .map(std::path::PathBuf::from)
+        } else {
+            None
+        };
+        transfers.set_staging_dir(staging);
+        Ok::<_, String>(snap)
+    })
+    .await
+    .map_err(|_| "设置保存未完成，请重新读取确认".to_string())??;
+    Ok(snap)
+}
+
+#[tauri::command]
+pub async fn reset_local_settings(
+    account: State<'_, AccountState>,
+    session: State<'_, Arc<SessionPersistence>>,
+    transfers: Service<'_>,
+    prefs: State<'_, Arc<crate::preferences::PreferencesService>>,
+) -> Result<crate::preferences::Snapshot, String> {
+    account.lock().await.logout();
+    session.clear_token();
+    HAS_ACCOUNT_SESSION.store(false, std::sync::atomic::Ordering::SeqCst);
+    transfers.route_owner().revoke();
+    transfers.cancel_accelerated();
+    transfers.route_owner().shutdown();
+    crate::diagnostics_log::set_enabled(false);
+    transfers.set_staging_dir(None);
+    let prefs = prefs.inner().clone();
+    let transfers = transfers.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let snap = prefs.reset()?;
+        let _ = transfers.set_max_running(snap.preferences.max_concurrent_files);
+        Ok::<_, String>(snap)
+    })
+    .await
+    .map_err(|_| "重置本地配置失败".to_string())?
 }
 
 /// User-clicked main-window picker only; no path argument or transfer side effects.
@@ -712,6 +755,7 @@ pub async fn probe_source(
 pub async fn resolve_project_index(
     route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
     accession: String,
+    mode: Option<String>,
 ) -> Result<source_resolver::Manifest, String> {
     let trimmed = accession.trim().to_owned();
     let hf = trimmed.starts_with("HF:") && trimmed.len() <= 220;
@@ -728,8 +772,9 @@ pub async fn resolve_project_index(
         source_resolver::NetworkConfig::direct(timeout)
     };
     let resolver = source_resolver::Resolver::new(network).map_err(|e| safe_resolve_error(&e))?;
+    let query_mode = source_resolver::QueryMode::from_opt(mode.as_deref());
     resolver
-        .resolve_index(&trimmed)
+        .resolve_index_with_mode(&trimmed, query_mode)
         .await
         .map_err(|e| safe_resolve_error(&e))
 }
@@ -742,10 +787,18 @@ pub async fn check_run_source(
     run: String,
     source_col: String,
     format_mode: String,
+    project_accession: Option<String>,
 ) -> Result<source_resolver::RunSourceCheckResult, String> {
     let col = source_col.trim().to_ascii_lowercase();
     let proxy_url = route_owner.active_proxy_url();
-    Ok(source_resolver::check_run_source(&run, &col, &format_mode, proxy_url.as_deref()).await)
+    Ok(source_resolver::check_run_source_with_context(
+        &run,
+        &col,
+        &format_mode,
+        project_accession.as_deref(),
+        proxy_url.as_deref(),
+    )
+    .await)
 }
 
 /// On-demand official MD5 manifest fetch for HRA projects when starting full-column verification.
@@ -828,6 +881,18 @@ pub async fn list_transfer_snapshot(service: Service<'_>) -> Result<TransferSnap
 pub async fn forget_transfer_history(service: Service<'_>, epoch: String, keys: Vec<TaskKeyDto>) -> Result<(), String> {
     let service = service.inner().clone();
     tauri::async_runtime::spawn_blocking(move || service.forget_history(&epoch, &keys)).await.map_err(|_| "清理失败".to_string())?
+}
+
+#[tauri::command]
+pub async fn forget_transfer_history_and_files(
+    service: Service<'_>,
+    epoch: String,
+    keys: Vec<TaskKeyDto>,
+) -> Result<crate::transfers::ForgetHistoryFilesDto, String> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || service.forget_history_with_files(&epoch, &keys, true))
+        .await
+        .map_err(|_| "清理记录和文件失败".to_string())?
 }
 
 #[tauri::command]
@@ -1023,4 +1088,70 @@ pub async fn retry_transfer_persistence(service: Service<'_>) -> Result<(), Stri
     tauri::async_runtime::spawn_blocking(move || service.retry_persistence())
         .await
         .map_err(|_| "transfer command failed".to_string())?
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OfficialDownloadRequest {
+    pub url: String,
+    pub name: String,
+    pub directory: Option<String>,
+    pub folder: Option<String>,
+    pub size: Option<u64>,
+}
+
+/// Submit an official BioDownloader plugin archive or app installer directly through Pro's
+/// transfer queue. Uses the active Mihomo accelerator with ZERO traffic billing when available,
+/// falling back to Direct when the accelerator is off so plugins/updates always work.
+#[tauri::command]
+pub async fn submit_official_download(
+    app: tauri::AppHandle,
+    service: Service<'_>,
+    prefs: State<'_, Arc<crate::preferences::PreferencesService>>,
+    request: OfficialDownloadRequest,
+) -> Result<TaskSnapshotDto, String> {
+    use tauri::Manager;
+    if !crate::transfers::is_official_free_asset_url(&request.url) {
+        return Err("仅允许通过免流量通道下载官方插件或软件安装包".into());
+    }
+    let dir = if let Some(custom) = request.directory.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        std::path::PathBuf::from(custom)
+    } else if let Some(saved) = prefs
+        .get()
+        .ok()
+        .and_then(|s| s.preferences.default_download_directory)
+        .filter(|p| std::path::Path::new(p).is_dir())
+    {
+        std::path::PathBuf::from(saved)
+    } else {
+        app.path()
+            .download_dir()
+            .or_else(|_| app.path().app_cache_dir().map(|d| d.join("downloads")))
+            .map_err(|_| "无法定位默认下载目录".to_string())?
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    let can_accelerate = service.route_owner().task_grant().is_ok();
+    let submit_req = SubmitRequest {
+        url: request.url,
+        directory: dir,
+        folder: request.folder,
+        name: request.name,
+        size: request.size,
+        md5: None,
+        network_mode: if can_accelerate {
+            NetworkMode::Accelerated
+        } else {
+            NetworkMode::Direct
+        },
+        billing_exempt: true,
+    };
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut tasks = service.submit(vec![submit_req])?;
+        tasks
+            .pop()
+            .ok_or_else(|| "未能创建官方组件下载任务".to_string())
+    })
+    .await
+    .map_err(|_| "提交官方组件下载失败".to_string())?
 }

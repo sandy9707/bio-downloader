@@ -119,14 +119,81 @@ pub(crate) fn launch(mut command: Command) -> Result<(), ()> {
     )
 }
 
+#[cfg(target_os = "windows")]
+fn open_url_shell_execute(url: &str) -> Result<(), ()> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut std::ffi::c_void,
+            lp_operation: *const u16,
+            lp_file: *const u16,
+            lp_parameters: *const u16,
+            lp_directory: *const u16,
+            n_show_cmd: i32,
+        ) -> isize;
+    }
+    const SW_SHOWNORMAL: i32 = 1;
+    let op: Vec<u16> = OsStr::new("open")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let target: Vec<u16> = OsStr::new(url)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: null-terminated UTF-16 pointers live across the synchronous ShellExecuteW call.
+    let rc = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            op.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if rc > 32 {
+        Ok(())
+    } else {
+        Err(())
+    }
+}
+
+/// Launch an HTTP(S) URL in the OS default browser.
+/// On Windows, calls Win32 `ShellExecuteW(..., "open", url, ...)` directly instead of
+/// `explorer.exe <url>`, which opens File Explorer ("This PC") on Windows 11.
+fn launch_browser_url(destination: &str) -> Result<(), &'static str> {
+    #[cfg(target_os = "windows")]
+    {
+        if destination.starts_with("https://") || destination.starts_with("http://") {
+            return open_url_shell_execute(destination).map_err(|_| OPEN_FAILED);
+        }
+    }
+    launch(fixed_command(std::env::consts::OS, destination)?).map_err(|_| OPEN_FAILED)
+}
+
+fn guarded_open_url(
+    gate: &Mutex<Option<Instant>>,
+    destination: &str,
+) -> Result<(), &'static str> {
+    let mut last = gate.try_lock().map_err(|_| OPEN_BUSY)?;
+    if last.is_some_and(|time| time.elapsed() < Duration::from_secs(1)) {
+        return Err(OPEN_BUSY);
+    }
+    *last = Some(Instant::now());
+    launch_browser_url(destination)
+}
+
 pub(crate) fn open_validated_url(destination: &str) -> Result<(), String> {
-    guarded_open(&OPEN_GATE, destination, launch).map_err(str::to_string)
+    guarded_open_url(&OPEN_GATE, destination).map_err(str::to_string)
 }
 
 #[tauri::command]
 pub async fn open_account_portal(request: OpenRequest) -> Result<(), String> {
     let _ = request;
-    tauri::async_runtime::spawn_blocking(|| guarded_open(&OPEN_GATE, PORTAL_URL, launch))
+    tauri::async_runtime::spawn_blocking(|| guarded_open_url(&OPEN_GATE, PORTAL_URL))
         .await
         .map_err(|_| OPEN_FAILED.to_string())?
         .map_err(str::to_string)
@@ -135,7 +202,7 @@ pub async fn open_account_portal(request: OpenRequest) -> Result<(), String> {
 #[tauri::command]
 pub async fn open_cloud_workspace(request: OpenRequest) -> Result<(), String> {
     let _ = request;
-    tauri::async_runtime::spawn_blocking(|| guarded_open(&OPEN_GATE, CLOUD_URL, launch))
+    tauri::async_runtime::spawn_blocking(|| guarded_open_url(&OPEN_GATE, CLOUD_URL))
         .await
         .map_err(|_| OPEN_FAILED.to_string())?
         .map_err(str::to_string)
@@ -182,7 +249,7 @@ pub async fn open_order_cashier(
     {
         return Err("收银台地址未确认，请通过官网钱包查看订单".into());
     }
-    tauri::async_runtime::spawn_blocking(move || guarded_open(&OPEN_GATE, url.as_str(), launch))
+    tauri::async_runtime::spawn_blocking(move || guarded_open_url(&OPEN_GATE, url.as_str()))
         .await
         .map_err(|_| OPEN_FAILED.to_string())?
         .map_err(str::to_string)
@@ -203,7 +270,7 @@ const GITHUB_RELEASE_DOWNLOAD_BASE: &str =
 #[tauri::command]
 pub async fn open_pro_downloads(request: OpenRequest) -> Result<(), String> {
     let _ = request;
-    tauri::async_runtime::spawn_blocking(|| guarded_open(&OPEN_GATE, DOWNLOAD_PAGE, launch))
+    tauri::async_runtime::spawn_blocking(|| guarded_open_url(&OPEN_GATE, DOWNLOAD_PAGE))
         .await
         .map_err(|_| OPEN_FAILED.to_string())?
         .map_err(str::to_string)
@@ -702,35 +769,72 @@ fn release_version_from_changelog(body: &str) -> Option<((u64, u64, u64), Option
         .max_by_key(|(triple, _)| *triple)
 }
 
-fn release_version_from_github_releases(
+fn parse_pro_version(version: &str) -> Option<(u64, u64, u64, bool, u64)> {
+    let trimmed = version.trim();
+    if let Some((base, rest)) = trimmed.split_once("-preview.") {
+        let (maj, min, pat) = parse_semver_triple(base)?;
+        let pre: u64 = rest.parse().ok()?;
+        return Some((maj, min, pat, false, pre));
+    }
+    if let Some((base, rest)) = trimmed.split_once("-rc.") {
+        let (maj, min, pat) = parse_semver_triple(base)?;
+        let pre: u64 = rest.parse().ok()?;
+        return Some((maj, min, pat, false, pre));
+    }
+    let (maj, min, pat) = parse_semver_triple(trimmed)?;
+    Some((maj, min, pat, true, 0))
+}
+
+fn format_pro_version(v: (u64, u64, u64, bool, u64)) -> String {
+    if v.3 {
+        format!("{}.{}.{}", v.0, v.1, v.2)
+    } else {
+        format!("{}.{}.{}-preview.{}", v.0, v.1, v.2, v.4)
+    }
+}
+
+fn release_version_from_github_releases_with_channel(
     body: &str,
     suffix: &str,
-) -> Option<((u64, u64, u64), Option<String>)> {
+    include_preview: bool,
+) -> Option<((u64, u64, u64, bool, u64), Option<String>, Option<String>, Option<String>)> {
     let releases: serde_json::Value = serde_json::from_str(body).ok()?;
     let list = releases.as_array()?;
     list.iter()
         .filter_map(|rel| {
-            if rel.get("draft").and_then(|v| v.as_bool()) == Some(true)
-                || rel.get("prerelease").and_then(|v| v.as_bool()) == Some(true)
-            {
+            if rel.get("draft").and_then(|v| v.as_bool()) == Some(true) {
+                return None;
+            }
+            let is_pre = rel.get("prerelease").and_then(|v| v.as_bool()) == Some(true);
+            if is_pre && !include_preview {
                 return None;
             }
             let tag = rel.get("tag_name")?.as_str()?.trim();
-            let version = tag.strip_prefix('v')?;
-            let triple = parse_semver_triple(version)?;
-            if triple.0 < 3 {
+            let version = tag
+                .strip_prefix("pro-v")
+                .or_else(|| tag.strip_prefix('v'))?;
+            let parsed = parse_pro_version(version)?;
+            if parsed.0 < 3 || (!parsed.3 && !include_preview) {
                 return None;
             }
             let expected_installer = format!("BioDownloader-Pro-{version}-{suffix}");
             let assets = rel.get("assets")?.as_array()?;
             let mut has_installer = false;
             let mut has_sha = false;
+            let mut installer_url = None;
+            let mut sha_url = None;
             for asset in assets {
                 if let Some(name) = asset.get("name").and_then(|v| v.as_str()) {
+                    let dl = asset
+                        .get("browser_download_url")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_owned);
                     if name == expected_installer {
                         has_installer = true;
+                        installer_url = dl;
                     } else if name == "SHA256SUMS.txt" {
                         has_sha = true;
+                        sha_url = dl;
                     }
                 }
             }
@@ -753,9 +857,17 @@ fn release_version_from_github_releases(
                         })
                         .map(|s| truncate_chars(s, 110))
                 });
-            Some((triple, summary))
+            Some((parsed, summary, installer_url, sha_url))
         })
-        .max_by_key(|(triple, _)| *triple)
+        .max_by_key(|(v, _, _, _)| *v)
+}
+
+fn release_version_from_github_releases(
+    body: &str,
+    suffix: &str,
+) -> Option<((u64, u64, u64), Option<String>)> {
+    release_version_from_github_releases_with_channel(body, suffix, false)
+        .map(|(v, notes, _, _)| ((v.0, v.1, v.2), notes))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -788,6 +900,7 @@ fn format_failure_summary(stage_title: &str, attempts: &[UpdateAttemptLog]) -> S
 struct ReleaseMeta {
     current: String,
     latest: String,
+    channel: &'static str,
     available: bool,
     file_name: String,
     download_url: String,
@@ -831,9 +944,19 @@ async fn fetch_text_limited(
     String::from_utf8(body).map_err(|_| "响应内容编码无效".into())
 }
 
+fn preview_channel_enabled(app: &tauri::AppHandle, override_flag: Option<bool>) -> bool {
+    if let Some(flag) = override_flag {
+        return flag;
+    }
+    app.try_state::<std::sync::Arc<crate::preferences::PreferencesService>>()
+        .and_then(|svc| svc.get().ok())
+        .is_some_and(|snap| snap.preferences.preview_channel_enabled)
+}
+
 async fn fetch_latest_release(
     app: &tauri::AppHandle,
     silent: bool,
+    include_preview: bool,
 ) -> Result<ReleaseMeta, String> {
     let suffix = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", "aarch64") => "macos-arm64.dmg",
@@ -841,12 +964,27 @@ async fn fetch_latest_release(
         _ => return Err("请在官网确认当前平台支持情况".into()),
     };
     let current = &app.package_info().version;
+    let current_ver = parse_pro_version(&current.to_string())
+        .unwrap_or((current.major, current.minor, current.patch, true, 0));
     let user_agent = format!("BioDownloader-Pro/{current}");
     let proxy_env = detect_proxy_environment();
     let mut attempts: Vec<UpdateAttemptLog> = Vec::new();
     let mut last_failure: Option<String> = None;
+    let mut best_stable: Option<ReleaseMeta> = None;
+    let sources: &[ReleaseSourceKind] = if include_preview {
+        // When preview channel is enabled, check GitHub Releases first so prereleases are found,
+        // and still compare with official stable page.
+        &[
+            ReleaseSourceKind::GhProxyApi,
+            ReleaseSourceKind::GitHubApi,
+            ReleaseSourceKind::ProDownloadPage,
+            ReleaseSourceKind::MainChangelog,
+        ]
+    } else {
+        &ReleaseSourceKind::ALL
+    };
 
-    for (source_idx, source) in ReleaseSourceKind::ALL.iter().copied().enumerate() {
+    for (source_idx, source) in sources.iter().copied().enumerate() {
         let is_primary = source_idx == 0;
         let modes = modes_for_source(is_primary, &proxy_env);
         for mode in modes {
@@ -861,14 +999,15 @@ async fn fetch_latest_release(
                     Some(prev) if used_fallback => format!(
                         "{prev}，正在回退至{role}（{}/{}）：{}（{}）…",
                         source_idx + 1,
-                        ReleaseSourceKind::ALL.len(),
+                        sources.len(),
                         source.label(),
                         mode.label()
                     ),
                     _ => format!(
-                        "正在检查更新（{role} {}/{}）：{}（{}）…",
+                        "正在检查{}更新（{role} {}/{}）：{}（{}）…",
+                        if include_preview { "正式版/预览版" } else { "正式版" },
                         source_idx + 1,
-                        ReleaseSourceKind::ALL.len(),
+                        sources.len(),
                         source.label(),
                         mode.label()
                     ),
@@ -881,7 +1020,7 @@ async fn fetch_latest_release(
                         "mode": mode.label(),
                         "fallback": used_fallback,
                         "step": source_idx + 1,
-                        "totalSteps": ReleaseSourceKind::ALL.len(),
+                        "totalSteps": sources.len(),
                         "detail": detail,
                     }),
                 );
@@ -925,18 +1064,20 @@ async fn fetch_latest_release(
                 }
             };
 
-            let parsed = match source {
+            let parsed: Option<((u64, u64, u64, bool, u64), Option<String>, Option<String>, Option<String>)> = match source {
                 ReleaseSourceKind::ProDownloadPage => {
-                    release_version(&body, suffix).map(|v| (v, None))
+                    release_version(&body, suffix).map(|v| ((v.0, v.1, v.2, true, 0), None, None, None))
                 }
-                ReleaseSourceKind::MainChangelog => release_version_from_changelog(&body),
+                ReleaseSourceKind::MainChangelog => {
+                    release_version_from_changelog(&body).map(|(v, n)| ((v.0, v.1, v.2, true, 0), n, None, None))
+                }
                 ReleaseSourceKind::GhProxyApi | ReleaseSourceKind::GitHubApi => {
-                    release_version_from_github_releases(&body, suffix)
+                    release_version_from_github_releases_with_channel(&body, suffix, include_preview)
                 }
             };
 
-            let Some((latest, notes)) = parsed else {
-                let reason = "未解析到本平台正式安装包".to_string();
+            let Some((latest, notes, gh_installer, gh_sha)) = parsed else {
+                let reason = "未解析到本平台安装包".to_string();
                 attempts.push(UpdateAttemptLog {
                     source: source.label().into(),
                     mode: mode.label().into(),
@@ -953,24 +1094,47 @@ async fn fetch_latest_release(
                 ok: true,
                 reason: "ok".into(),
             });
-            let latest_str = format!("{}.{}.{}", latest.0, latest.1, latest.2);
+            let latest_str = format_pro_version(latest);
             let file_name = format!("BioDownloader-Pro-{latest_str}-{suffix}");
-            return Ok(ReleaseMeta {
+            let is_preview = !latest.3;
+            let (download_url, mirror_url, sha256_url) = if is_preview {
+                let raw_dl = gh_installer.unwrap_or_else(|| AssetChannel::GitHub.installer_url(&latest_str, &file_name));
+                let raw_sha = gh_sha.unwrap_or_else(|| AssetChannel::GitHub.sha256_url(&latest_str));
+                let proxy_dl = format!("https://gh-proxy.org/{raw_dl}");
+                (raw_dl, proxy_dl, raw_sha)
+            } else {
+                (
+                    AssetChannel::Official.installer_url(&latest_str, &file_name),
+                    AssetChannel::GhProxy.installer_url(&latest_str, &file_name),
+                    AssetChannel::Official.sha256_url(&latest_str),
+                )
+            };
+            let meta = ReleaseMeta {
                 current: current.to_string(),
-                available: latest > (current.major, current.minor, current.patch),
-                download_url: AssetChannel::Official.installer_url(&latest_str, &file_name),
-                mirror_url: AssetChannel::GhProxy.installer_url(&latest_str, &file_name),
-                sha256_url: AssetChannel::Official.sha256_url(&latest_str),
+                channel: if is_preview { "preview" } else { "stable" },
+                available: latest > current_ver,
+                download_url,
+                mirror_url,
+                sha256_url,
                 latest: latest_str,
                 file_name,
                 source_label: source.label().into(),
                 access_mode: mode.label().into(),
                 used_fallback,
-                preferred_channel: source.preferred_asset_channel(),
+                preferred_channel: if is_preview { AssetChannel::GhProxy } else { source.preferred_asset_channel() },
                 notes,
-                attempts,
-            });
+                attempts: attempts.clone(),
+            };
+            if !include_preview || is_preview || meta.available {
+                return Ok(meta);
+            }
+            best_stable = Some(meta);
+            break;
         }
+    }
+
+    if let Some(meta) = best_stable {
+        return Ok(meta);
     }
 
     Err(format_failure_summary("所有更新源均连接失败", &attempts))
@@ -1586,8 +1750,9 @@ async fn fetch_expected_sha256(
 async fn ensure_verified_release(
     app: &tauri::AppHandle,
     silent_check: bool,
+    include_preview: bool,
 ) -> Result<(ReleaseMeta, std::path::PathBuf, std::path::PathBuf, bool), String> {
-    let meta = fetch_latest_release(app, silent_check).await?;
+    let meta = fetch_latest_release(app, silent_check, include_preview).await?;
     let cache_dir = app
         .path()
         .app_cache_dir()
@@ -1619,10 +1784,44 @@ async fn ensure_verified_release(
     let mut download_source = meta.source_label.clone();
     let mut download_mode = meta.access_mode.clone();
     if !cached {
+        let mut succeeded = false;
+        // Fast-path: if Pro accelerator is active, download the official installer via accelerator (zero billing!).
+        if let Some(accel_proxy) = app
+            .try_state::<std::sync::Arc<crate::managed_mihomo::RouteOwner>>()
+            .and_then(|owner| owner.active_proxy_url())
+        {
+            if let Ok(proxy) = reqwest::Proxy::all(&accel_proxy) {
+                if let Ok(client) = reqwest::Client::builder()
+                    .proxy(proxy)
+                    .user_agent(&user_agent)
+                    .connect_timeout(Duration::from_secs(8))
+                    .timeout(Duration::from_secs(240))
+                    .build()
+                {
+                    if download_verified_installer(
+                        app,
+                        &meta.latest,
+                        "软件内加速器（免流量）",
+                        "加速下载",
+                        &client,
+                        &meta.download_url,
+                        &installer_path,
+                        &expected_sha,
+                    )
+                    .await
+                    .is_ok()
+                    {
+                        download_source = "软件内加速器（免流量）".into();
+                        download_mode = "加速下载".into();
+                        succeeded = true;
+                    }
+                }
+            }
+        }
+        if !succeeded {
         let channels = ordered_asset_channels(meta.preferred_channel);
         let mut attempts = Vec::new();
         let mut last_failure: Option<String> = None;
-        let mut succeeded = false;
 
         'download: for (idx, channel) in channels.iter().copied().enumerate() {
             let is_primary = idx == 0;
@@ -1701,6 +1900,7 @@ async fn ensure_verified_release(
         if !succeeded {
             return Err(format_failure_summary("所有下载源均失败", &attempts));
         }
+        }
     }
 
     emit_update_progress(
@@ -1732,12 +1932,16 @@ fn teardown_children_before_update(app: &tauri::AppHandle) {
 pub async fn check_pro_release(
     app: tauri::AppHandle,
     silent: Option<bool>,
+    include_preview: Option<bool>,
 ) -> Result<serde_json::Value, String> {
-    let meta = fetch_latest_release(&app, silent.unwrap_or(false)).await?;
+    let preview = preview_channel_enabled(&app, include_preview);
+    let meta = fetch_latest_release(&app, silent.unwrap_or(false), preview).await?;
     Ok(serde_json::json!({
         "current": meta.current,
         "latest": meta.latest,
+        "channel": meta.channel,
         "available": meta.available,
+        "fileName": meta.file_name,
         "downloadUrl": meta.download_url,
         "mirrorUrl": meta.mirror_url,
         "sha256Url": meta.sha256_url,
@@ -1750,9 +1954,14 @@ pub async fn check_pro_release(
 }
 
 #[tauri::command]
-pub async fn prepare_pro_release(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+pub async fn prepare_pro_release(
+    app: tauri::AppHandle,
+    include_preview: Option<bool>,
+) -> Result<serde_json::Value, String> {
     let _guard = UpdateGuard::acquire()?;
-    let (meta, _cache_dir, installer_path, cached) = ensure_verified_release(&app, true).await?;
+    let preview = preview_channel_enabled(&app, include_preview);
+    let (meta, _cache_dir, installer_path, cached) =
+        ensure_verified_release(&app, true, preview).await?;
     if !meta.available {
         return Ok(serde_json::json!({
             "ok": true,
@@ -1760,6 +1969,7 @@ pub async fn prepare_pro_release(app: tauri::AppHandle) -> Result<serde_json::Va
             "ready": false,
             "current": meta.current,
             "latest": meta.latest,
+            "channel": meta.channel,
             "sourceLabel": meta.source_label,
             "accessMode": meta.access_mode,
             "usedFallback": meta.used_fallback,
@@ -1772,6 +1982,9 @@ pub async fn prepare_pro_release(app: tauri::AppHandle) -> Result<serde_json::Va
         "cached": cached,
         "current": meta.current,
         "latest": meta.latest,
+        "channel": meta.channel,
+        "fileName": meta.file_name,
+        "downloadUrl": meta.download_url,
         "sourceLabel": meta.source_label,
         "accessMode": meta.access_mode,
         "usedFallback": meta.used_fallback,
@@ -1781,9 +1994,14 @@ pub async fn prepare_pro_release(app: tauri::AppHandle) -> Result<serde_json::Va
 }
 
 #[tauri::command]
-pub async fn install_pro_release(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+pub async fn install_pro_release(
+    app: tauri::AppHandle,
+    include_preview: Option<bool>,
+) -> Result<serde_json::Value, String> {
     let _guard = UpdateGuard::acquire()?;
-    let (meta, cache_dir, installer_path, _cached) = ensure_verified_release(&app, false).await?;
+    let preview = preview_channel_enabled(&app, include_preview);
+    let (meta, cache_dir, installer_path, _cached) =
+        ensure_verified_release(&app, false, preview).await?;
     if !meta.available {
         return Ok(serde_json::json!({
             "ok": true,
@@ -2328,5 +2546,5 @@ mod tests {
 
 pub(crate) fn open_loopback(port: u16) -> Result<(), String> {
     let url = format!("http://127.0.0.1:{port}/");
-    launch(fixed_command(std::env::consts::OS, &url)?).map_err(|_| OPEN_FAILED.to_owned())
+    launch_browser_url(&url).map_err(str::to_string)
 }

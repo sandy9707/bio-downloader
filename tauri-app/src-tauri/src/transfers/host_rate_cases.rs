@@ -19,6 +19,7 @@ fn host_rate_fixture(service: &TransferService, id: &str) -> WorkerLease {
         size: None,
         md5: None,
         network_mode: NetworkMode::Direct,
+        billing_exempt: false,
     };
     let mut state = lock(&service.state);
     let mut scheduler = lock(service.registry.get());
@@ -41,6 +42,7 @@ fn host_rate_fixture(service: &TransferService, id: &str) -> WorkerLease {
             rate: HostRate::default(),
             error_detail: None,
             token: None,
+            last_emit: None,
             authorized: true,
             retry: None,
         },

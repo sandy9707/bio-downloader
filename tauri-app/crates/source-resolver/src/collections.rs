@@ -107,14 +107,15 @@ impl Resolver {
                 format!("https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={id}"),
             );
             let mut seen = HashSet::new();
-            let dirs = [
-                ("matrix", "NCBI GEO (Matrix)"),
-                ("suppl", "NCBI GEO (Suppl)"),
-            ];
+            let matrix_base = format!("https://ftp.ncbi.nlm.nih.gov/geo/series/{bucket}/{id}/matrix/");
+            let suppl_base = format!("https://ftp.ncbi.nlm.nih.gov/geo/series/{bucket}/{id}/suppl/");
+            let (matrix_res, suppl_res) = tokio::join!(self.get(&matrix_base), self.get(&suppl_base));
             let mut any_dir_ok = false;
-            for (sub, label) in dirs {
-                let base = format!("https://ftp.ncbi.nlm.nih.gov/geo/series/{bucket}/{id}/{sub}/");
-                let Ok(body) = self.get(&base).await else { continue; };
+            for (sub, label, base, res) in [
+                ("matrix", "NCBI GEO (Matrix)", matrix_base, matrix_res),
+                ("suppl", "NCBI GEO (Suppl)", suppl_base, suppl_res),
+            ] {
+                let Ok(body) = res else { continue; };
                 let document = Html::parse_document(&body);
                 let heading = Selector::parse("h1").unwrap();
                 let exact = format!("Index of /geo/series/{bucket}/{id}/{sub}");
@@ -153,9 +154,18 @@ impl Resolver {
                 format!("https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={id}"),
             );
             let mut seen = HashSet::new();
-            for (sub, label) in [("annot", "NCBI GEO (Annot)"), ("suppl", "NCBI GEO (Suppl)")] {
-                let base = format!("https://ftp.ncbi.nlm.nih.gov/geo/platforms/{bucket}/{id}/{sub}/");
-                let Ok(body) = self.get(&base).await else { continue; };
+            let annot_base = format!("https://ftp.ncbi.nlm.nih.gov/geo/platforms/{bucket}/{id}/annot/");
+            let suppl_base = format!("https://ftp.ncbi.nlm.nih.gov/geo/platforms/{bucket}/{id}/suppl/");
+            let quick_url = format!(
+                "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={id}&targ=self&form=text&view=quick"
+            );
+            let (annot_res, suppl_res, quick_res) =
+                tokio::join!(self.get(&annot_base), self.get(&suppl_base), self.get(&quick_url));
+            for (sub, label, base, res) in [
+                ("annot", "NCBI GEO (Annot)", annot_base, annot_res),
+                ("suppl", "NCBI GEO (Suppl)", suppl_base, suppl_res),
+            ] {
+                let Ok(body) = res else { continue; };
                 let document = Html::parse_document(&body);
                 let heading = Selector::parse("h1").unwrap();
                 let exact = format!("Index of /geo/platforms/{bucket}/{id}/{sub}");
@@ -179,12 +189,7 @@ impl Resolver {
                     m.files.push(f);
                 }
             }
-            let quick_url = format!(
-                "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={id}&targ=self&form=text&view=quick"
-            );
-            let has_platform = self
-                .get(&quick_url)
-                .await
+            let has_platform = quick_res
                 .map(|txt| txt.contains(&format!("^PLATFORM = {id}")))
                 .unwrap_or(false);
             if has_platform || !m.files.is_empty() {
@@ -213,7 +218,11 @@ impl Resolver {
             );
             let mut seen = HashSet::new();
             let base = format!("https://ftp.ncbi.nlm.nih.gov/geo/samples/{bucket}/{id}/suppl/");
-            if let Ok(body) = self.get(&base).await {
+            let quick_url = format!(
+                "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={id}&targ=self&form=text&view=quick"
+            );
+            let (suppl_res, quick_res) = tokio::join!(self.get(&base), self.get(&quick_url));
+            if let Ok(body) = suppl_res {
                 let document = Html::parse_document(&body);
                 let heading = Selector::parse("h1").unwrap();
                 let exact = format!("Index of /geo/samples/{bucket}/{id}/suppl");
@@ -236,10 +245,7 @@ impl Resolver {
                     }
                 }
             }
-            let quick_url = format!(
-                "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={id}&targ=self&form=text&view=quick"
-            );
-            if let Ok(quick) = self.get(&quick_url).await {
+            if let Ok(quick) = quick_res {
                 let linked_id = quick
                     .split(|c: char| !c.is_ascii_alphanumeric())
                     .find(|tok| {
@@ -249,19 +255,17 @@ impl Resolver {
                     })
                     .map(str::to_owned);
                 if let Some(rel) = linked_id {
-                    let fields = "run_accession,study_accession,secondary_study_accession,sample_accession,secondary_sample_accession,experiment_accession,library_layout,fastq_ftp,fastq_md5,fastq_bytes";
-                    let ena_url = format!(
-                        "https://www.ebi.ac.uk/ena/portal/api/filereport?accession={rel}&result=read_run&fields={fields}&format=json&limit=200"
-                    );
-                    if let Ok(raw) = self.get(&ena_url).await {
-                        let mut linked_manifest = manifest(&rel, format!("https://www.ebi.ac.uk/ena/browser/view/{rel}"));
-                        if read_ena_collection(&mut linked_manifest, &raw).is_ok() {
-                            for run in linked_manifest.runs {
-                                if !m.runs.contains(&run) {
-                                    m.runs.push(run);
-                                }
+                    if is_run(&rel) {
+                        if !m.runs.contains(&rel) {
+                            m.runs.push(rel);
+                        }
+                    } else if let Ok(linked_manifest) =
+                        crate::sources::insdc::resolve_project_runs(self, &rel).await
+                    {
+                        for run in linked_manifest.runs {
+                            if !m.runs.contains(&run) {
+                                m.runs.push(run);
                             }
-                            m.files.extend(linked_manifest.files);
                         }
                     }
                 }

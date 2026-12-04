@@ -13,20 +13,87 @@
 //!   the active proxy when provided), respecting strict SRA vs FASTQ format separation.
 
 use crate::{
-    collections::{classify, manifest},
-    http::catalogue_access,
     parse::*,
-    probe_source_with_proxy, Access, Error, Manifest, NetworkConfig, ProbeRequest, Resolver,
-    Result,
+    probe_source_with_proxy, Access, Error, FileMetadata, Manifest, NetworkConfig, ProbeRequest,
+    Resolver, Result,
 };
 use regex::Regex;
 use reqwest::Url;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::{Arc, Mutex, OnceLock},
     time::{Duration, Instant},
 };
+
+const ENA_META_TTL: Duration = Duration::from_secs(15 * 60);
+
+static ENA_RUN_META_CACHE: OnceLock<Mutex<HashMap<String, (Vec<FileMetadata>, Instant)>>> =
+    OnceLock::new();
+static ENA_BATCH_PREFETCHED: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+static ENA_BATCH_LOCKS: OnceLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+    OnceLock::new();
+
+fn ena_run_meta_cache() -> &'static Mutex<HashMap<String, (Vec<FileMetadata>, Instant)>> {
+    ENA_RUN_META_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn ena_batch_prefetched() -> &'static Mutex<HashMap<String, Instant>> {
+    ENA_BATCH_PREFETCHED.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn ena_batch_lock(project: &str) -> Arc<tokio::sync::Mutex<()>> {
+    let map = ENA_BATCH_LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = map.lock().unwrap();
+    guard
+        .entry(project.to_owned())
+        .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+        .clone()
+}
+
+fn get_cached_ena_meta(run: &str) -> Option<Vec<FileMetadata>> {
+    ena_run_meta_cache().lock().ok().and_then(|c| {
+        c.get(run)
+            .filter(|(_, ts)| ts.elapsed() < ENA_META_TTL)
+            .map(|(files, _)| files.clone())
+    })
+}
+
+async fn prefetch_ena_project_batch(resolver: &Resolver, project: &str) {
+    let proj = project.trim().to_ascii_uppercase();
+    if proj.is_empty() || is_run(&proj) {
+        return;
+    }
+    if let Ok(done) = ena_batch_prefetched().lock() {
+        if done.get(&proj).is_some_and(|ts| ts.elapsed() < ENA_META_TTL) {
+            return;
+        }
+    }
+    let lock = ena_batch_lock(&proj);
+    let _guard = lock.lock().await;
+    if let Ok(done) = ena_batch_prefetched().lock() {
+        if done.get(&proj).is_some_and(|ts| ts.elapsed() < ENA_META_TTL) {
+            return;
+        }
+    }
+    let url = format!(
+        "https://www.ebi.ac.uk/ena/portal/api/filereport?accession={proj}&result=read_run&fields=run_accession,library_layout,fastq_ftp,fastq_md5,fastq_bytes&format=json&limit=1000"
+    );
+    if let Ok(body) = resolver.get(&url).await {
+        if let Ok(batch) = ena_report_batch(&body) {
+            let now = Instant::now();
+            if let Ok(mut cache) = ena_run_meta_cache().lock() {
+                for (run, files) in batch {
+                    cache.insert(run, (files, now));
+                }
+            }
+            if let Ok(mut done) = ena_batch_prefetched().lock() {
+                done.insert(proj, now);
+            }
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,7 +144,7 @@ impl RunSourceCheckResult {
     }
 }
 
-fn parse_ena_run_tsv(body: &str) -> Result<Vec<String>> {
+pub(crate) fn parse_ena_run_tsv(body: &str) -> Result<Vec<String>> {
     let mut lines = body.lines().map(str::trim).filter(|l| !l.is_empty());
     let Some(header) = lines.next() else {
         return Ok(Vec::new());
@@ -104,178 +171,12 @@ fn parse_ncbi_esummary_runs(xml: &str) -> Vec<String> {
 }
 
 impl Resolver {
-    /// Phase 1 fast index resolution: returns Run IDs or HRA/GSA/GEO file skeleton immediately
-    /// without per-Run directory crawling or blocking HEAD probes.
+    /// Phase 1 fast index resolution (default `Files` mode).
     pub async fn resolve_index(&self, input: &str) -> Result<Manifest> {
-        if let Some(spec) = input.strip_prefix("HF:") {
-            return self.resolve_huggingface(spec).await;
-        }
-        let id = input.trim().to_uppercase();
-
-        // Single RAW<Run>: instant zero-network candidate skeleton (probed asynchronously in Stage 2).
-        if let Some(run) = id.strip_prefix("RAW").filter(|r| is_run(r)) {
-            let mut m = manifest(run, format!("https://www.ncbi.nlm.nih.gov/sra/{run}"));
-            let url = format!("https://sra-pub-run-odp.s3.amazonaws.com/sra/{run}/{run}");
-            let mut f = file(run, &format!("{run}.sra"), "AWS / SRA");
-            f.sources.push(source(&url, "AWS / SRA"));
-            m.runs.push(run.into());
-            m.files.push(f);
-            m.expected_files = Some(1);
-            return Ok(m);
-        }
-
-        // Single INSDC Run (SRR/ERR/DRR): instant zero-network Run skeleton.
-        if is_run(&id) {
-            let mut m = manifest(&id, format!("https://www.ebi.ac.uk/ena/browser/view/{id}"));
-            m.runs.push(id);
-            return Ok(m);
-        }
-
-        // Ordinary INSDC project / study / sample / experiment: lightweight Run-ID TSV only.
-        if classify(&id) {
-            let mut m = manifest(&id, format!("https://www.ebi.ac.uk/ena/browser/view/{id}"));
-            let tsv_url = format!(
-                "https://www.ebi.ac.uk/ena/portal/api/filereport?accession={id}&result=read_run&fields=run_accession&format=tsv&limit=0"
-            );
-            let mut runs = match self.get(&tsv_url).await {
-                Ok(body) => parse_ena_run_tsv(&body).unwrap_or_default(),
-                Err(Error::Status(404) | Error::Status(204)) => Vec::new(),
-                Err(e) => {
-                    // Fallback to NCBI esearch/esummary for BioProject / BioSample when ENA fails.
-                    if id.starts_with("PRJ") || id.starts_with("SAM") {
-                        self.ncbi_run_ids(&id).await.map_err(|_| e)?
-                    } else {
-                        return Err(e);
-                    }
-                }
-            };
-            if runs.is_empty() && (id.starts_with("PRJ") || id.starts_with("SAM")) {
-                if let Ok(ncbi_runs) = self.ncbi_run_ids(&id).await {
-                    runs = ncbi_runs;
-                }
-            }
-            if runs.is_empty() {
-                m.access = Access::Unavailable;
-            } else {
-                m.runs = runs;
-                m.access = Access::Public;
-            }
-            return Ok(m);
-        }
-
-        // HRA project: confirm access + paginate ajaxb/runinstudy ONLY (zero per-Run crawls).
-        if is_hra(&id) {
-            let official_url = format!("{HOME}browse/{id}");
-            let mut m = Manifest {
-                remaining_runs: Vec::new(),
-                accession: id.clone(),
-                access: Access::Unknown,
-                official_url: official_url.clone(),
-                application_url: None,
-                runs: vec![],
-                files: vec![],
-                expected_files: None,
-                partial: false,
-                warnings: vec![],
-            };
-            m.access = match self
-                .get_with_referer(&official_url, &format!("{HOME}browse/"))
-                .await
-            {
-                Ok(body) => hra_access(&id, &body)?,
-                Err(Error::Http(e)) if e.is_timeout() || e.is_connect() => {
-                    let bytes = self
-                        .bytes(
-                            self.client
-                                .post(format!("{HOME}file/downLoadFilterFiles"))
-                                .header("Content-Type", "application/x-www-form-urlencoded")
-                                .body(format!(
-                                    "accession={id}&status=3&tab=1&publishTime=&open=&platform=&sample=&dataType="
-                                )),
-                        )
-                        .await?;
-                    catalogue_access(&id, &bytes)?
-                }
-                Err(e) => return Err(e),
-            };
-            if m.access != Access::Public {
-                if m.access == Access::Controlled {
-                    m.application_url = Some(format!("{HOME}request/{id}"));
-                }
-                return Ok(m);
-            }
-            // Fast & authoritative single-request manifest: CNCB publishes all open HRA
-            // file paths + official MD5 checksums in https://download.cncb.ac.cn/gsa-human/{id}/md5sum.txt.
-            if let Ok(entries) = self.fetch_hra_md5_entries(&id).await {
-                if !entries.is_empty() {
-                    let mut seen_runs = HashSet::new();
-                    let mut runs = Vec::new();
-                    for (run, filename, md5) in entries {
-                        let https_url = format!("{ARCHIVE}{id}/{run}/{filename}");
-                        let mut f = file(&run, &filename, "CNCB GSA-Human");
-                        f.md5 = Some(md5);
-                        let mut s = source(&https_url, "CNCB GSA-Human");
-                        s.pending = false;
-                        s.available = true;
-                        f.sources.push(s);
-                        if seen_runs.insert(run.clone()) {
-                            runs.push(run);
-                        }
-                        m.files.push(f);
-                    }
-                    m.expected_files = Some(m.files.len());
-                    m.runs = runs;
-                    return Ok(m);
-                }
-            }
-            // Fallback for older HRA projects without root md5sum.txt: paginated ajaxb/runinstudy.
-            let mut total = None;
-            let mut keys = HashSet::new();
-            let mut page = 1usize;
-            loop {
-                let body = self
-                    .get(&format!(
-                        "{HOME}ajaxb/runinstudy?accession={id}&pageSize=20&pageNo={page}"
-                    ))
-                    .await?;
-                let (n, files) = hra_page(&id, &body, page)?;
-                if total.is_some_and(|t| t != n) {
-                    return Err(Error::Schema("HRA total changed between pages".into()));
-                }
-                total = Some(n);
-                for mut f in files {
-                    if !keys.insert((f.run.clone(), f.filename.clone())) {
-                        return Err(Error::Schema("duplicate file across pages".into()));
-                    }
-                    let https_url = format!("{ARCHIVE}{id}/{}/{}", f.run, f.filename);
-                    attach_source(&mut f, &id, &https_url);
-                    m.files.push(f);
-                }
-                if m.files.len() == n {
-                    break;
-                }
-                page += 1;
-            }
-            m.expected_files = total;
-            m.runs = m
-                .files
-                .iter()
-                .map(|f| f.run.clone())
-                .collect::<HashSet<_>>()
-                .into_iter()
-                .collect();
-            m.runs.sort();
-            return Ok(m);
-        }
-
-        // GSA (CRA/CRR/PRJCA), GEO (GSE/GPL/GSM), Zenodo: fast existing resolver.
-        if let Some(manifest) = self.resolve_collection(&id).await? {
-            return Ok(manifest);
-        }
-        Err(Error::Unsupported)
+        self.resolve_index_with_mode(input, crate::sources::QueryMode::Files).await
     }
 
-    async fn ncbi_run_ids(&self, id: &str) -> Result<Vec<String>> {
+    pub(crate) async fn ncbi_run_ids(&self, id: &str) -> Result<Vec<String>> {
         let field = if id.starts_with("PRJ") {
             "BioProject"
         } else {
@@ -364,7 +265,7 @@ pub(crate) fn parse_hra_md5sum(id: &str, body: &str) -> Vec<(String, String, Str
     out
 }
 
-fn probe_err_reason(res: &crate::ProbeResult) -> String {
+pub(crate) fn probe_err_reason(res: &crate::ProbeResult) -> String {
     use crate::ProbeError::*;
     match res.error {
         Some(Timeout) => "连接超时".into(),
@@ -407,12 +308,22 @@ fn cncb_extract_links(html: &str, base: &str) -> Vec<Url> {
 }
 
 /// Stage 2 on-demand check for a single `(run, source_col, format_mode)` cell.
-/// - `source_col`: `"cncb"` | `"aws"` | `"ena"` (all route through `proxy_url` when supplied)
-/// - `format_mode`: `"sra"` | `"fastq"` | `"all"`
+/// Dispatches cleanly by accession family (`HRR` -> `sources::hra`, `CRR` -> `sources::cra`, INSDC -> `sources::insdc`).
 pub async fn check_run_source(
     run: &str,
     source_col: &str,
     format_mode: &str,
+    proxy_url: Option<&str>,
+) -> RunSourceCheckResult {
+    crate::sources::check_run_source_with_context(run, source_col, format_mode, None, proxy_url)
+        .await
+}
+
+pub(crate) async fn check_insdc_run_source(
+    run: &str,
+    source_col: &str,
+    format_mode: &str,
+    project_accession: Option<&str>,
     proxy_url: Option<&str>,
 ) -> RunSourceCheckResult {
     let run = run.trim().to_uppercase();
@@ -523,33 +434,79 @@ pub async fn check_run_source(
                     return RunSourceCheckResult::status(&run, &col, fmt, "error", "无法初始化网络客户端")
                 }
             };
-            let url = format!(
-                "https://www.ebi.ac.uk/ena/portal/api/filereport?accession={run}&result=read_run&fields=run_accession,library_layout,fastq_ftp,fastq_md5,fastq_bytes&format=json"
-            );
-            let mut body_res = resolver.get(&url).await;
-            if matches!(
-                body_res,
-                Err(Error::Http(_)) | Err(Error::Status(408 | 429 | 500 | 502 | 503 | 504))
-            ) {
-                tokio::time::sleep(Duration::from_millis(350)).await;
-                body_res = resolver.get(&url).await;
+            // Project-level ENA batch prefetch: ONE HTTP request loads metadata (URLs, sizes, MD5)
+            // for up to 1,000 runs at once instead of firing N separate ENA Portal API requests!
+            let mut meta_files_opt = get_cached_ena_meta(&run);
+            if meta_files_opt.is_none() {
+                if let Some(proj) = project_accession {
+                    prefetch_ena_project_batch(&resolver, proj).await;
+                    meta_files_opt = get_cached_ena_meta(&run);
+                }
             }
-            let body = match body_res {
-                Ok(b) => b,
-                Err(Error::Blocked | Error::Denied { .. }) => {
-                    return RunSourceCheckResult::status(&run, &col, fmt, "stopped", "ENA 返回访问限制")
-                }
-                Err(Error::Status(404)) => {
-                    return RunSourceCheckResult::status(&run, &col, fmt, "notfound", "ENA 未收录此 Run")
-                }
-                Err(_) => {
-                    return RunSourceCheckResult::status(&run, &col, fmt, "error", "ENA 元数据查询失败")
-                }
-            };
-            let meta_files = match ena_report(&run, &body) {
-                Ok(f) => f,
-                Err(_) => {
-                    return RunSourceCheckResult::status(&run, &col, fmt, "error", "ENA 清单格式异常")
+            let meta_files = match meta_files_opt {
+                Some(files) => files,
+                None => {
+                    let url = format!(
+                        "https://www.ebi.ac.uk/ena/portal/api/filereport?accession={run}&result=read_run&fields=run_accession,library_layout,fastq_ftp,fastq_md5,fastq_bytes&format=json"
+                    );
+                    let mut body_res = resolver.get(&url).await;
+                    if proxy_url.is_none()
+                        && matches!(
+                            body_res,
+                            Err(Error::Http(_))
+                                | Err(Error::Status(408 | 429 | 500 | 502 | 503 | 504))
+                        )
+                    {
+                        tokio::time::sleep(Duration::from_millis(250)).await;
+                        body_res = resolver.get(&url).await;
+                    }
+                    let body = match body_res {
+                        Ok(b) => b,
+                        Err(Error::Blocked | Error::Denied { .. }) => {
+                            return RunSourceCheckResult::status(
+                                &run,
+                                &col,
+                                fmt,
+                                "stopped",
+                                "ENA 返回访问限制",
+                            )
+                        }
+                        Err(Error::Status(404)) => {
+                            return RunSourceCheckResult::status(
+                                &run,
+                                &col,
+                                fmt,
+                                "notfound",
+                                "ENA 未收录此 Run",
+                            )
+                        }
+                        Err(_) => {
+                            return RunSourceCheckResult::status(
+                                &run,
+                                &col,
+                                fmt,
+                                "error",
+                                "ENA 元数据查询失败",
+                            )
+                        }
+                    };
+                    match ena_report(&run, &body) {
+                        Ok(f) => {
+                            if let Ok(mut cache) = ena_run_meta_cache().lock() {
+                                cache.insert(run.clone(), (f.clone(), Instant::now()));
+                            }
+                            f
+                        }
+                        Err(_) => {
+                            return RunSourceCheckResult::status(
+                                &run,
+                                &col,
+                                fmt,
+                                "error",
+                                "ENA 清单格式异常",
+                            )
+                        }
+                    }
                 }
             };
             if meta_files.is_empty() {
@@ -644,7 +601,9 @@ pub async fn check_run_source(
                     return RunSourceCheckResult::status(&run, &col, fmt, "error", "无法初始化网络客户端")
                 }
             };
-            let max_http_attempts = if proxy_url.is_some() { 5 } else { 2 };
+            // Hedged proxy racing inside Resolver/probe already retries up to 12 nodes automatically;
+            // keep outer loop at 1 when proxied so we never multiply timeout waits.
+            let max_http_attempts = if proxy_url.is_some() { 1 } else { 2 };
             // Native GSA CRR run
             if run.starts_with("CRR") {
                 if fmt == "sra" {

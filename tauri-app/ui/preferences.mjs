@@ -1,8 +1,8 @@
 // No browser storage or account data. Legacy picker returns a narrow native projection only.
-export const defaultPreferences = () => ({ theme:'system', defaultDownloadDirectory:null, verifyMd5Default:false, maxConcurrentFiles:5, showAdvancedDownloadOptions:false });
+export const defaultPreferences = () => ({ theme:'system', defaultDownloadDirectory:null, verifyMd5Default:false, maxConcurrentFiles:5, showAdvancedDownloadOptions:false, loggingEnabled:false, stagingEnabled:false, stagingDir:null, previewChannelEnabled:false });
 export function validPreferencesSnapshot(value) {
   const p = value?.preferences;
-  return Number.isSafeInteger(value?.revision) && value.revision >= 0 && p && ['system','light','dark'].includes(p.theme) && (p.defaultDownloadDirectory === null || typeof p.defaultDownloadDirectory === 'string') && typeof p.verifyMd5Default === 'boolean' && (p.maxConcurrentFiles === undefined || (Number.isInteger(p.maxConcurrentFiles) && p.maxConcurrentFiles >= 1 && p.maxConcurrentFiles <= 32)) && (p.showAdvancedDownloadOptions === undefined || typeof p.showAdvancedDownloadOptions === 'boolean');
+  return Number.isSafeInteger(value?.revision) && value.revision >= 0 && p && ['system','light','dark'].includes(p.theme) && (p.defaultDownloadDirectory === null || typeof p.defaultDownloadDirectory === 'string') && typeof p.verifyMd5Default === 'boolean' && (p.maxConcurrentFiles === undefined || (Number.isInteger(p.maxConcurrentFiles) && p.maxConcurrentFiles >= 1 && p.maxConcurrentFiles <= 32)) && (p.showAdvancedDownloadOptions === undefined || typeof p.showAdvancedDownloadOptions === 'boolean') && (p.loggingEnabled === undefined || typeof p.loggingEnabled === 'boolean') && (p.stagingEnabled === undefined || typeof p.stagingEnabled === 'boolean') && (p.stagingDir === undefined || p.stagingDir === null || typeof p.stagingDir === 'string') && (p.previewChannelEnabled === undefined || typeof p.previewChannelEnabled === 'boolean');
 }
 export function validLegacyPreferences(p) {
   if (!p || typeof p !== 'object' || Object.keys(p).sort().join(',') !== 'defaultDirectory,engines,verifyMd5') return false;
@@ -81,6 +81,17 @@ export function createPreferences({ invoke, render = () => {}, apply = () => {},
         apply(result.preferences, 'save', themeInteraction); state.message = '设置已保存';
       } catch (error) { state.error = String(error); state.message = '未确认保存；输入已保留，可重新读取设置后再保存'; }
       finally { state.busy = false; render(); }
+    },
+    applyReset(snapshot) {
+      if (!validPreferencesSnapshot(snapshot)) return;
+      state.baseline = structuredClone(snapshot);
+      state.draft = structuredClone(snapshot.preferences);
+      state.legacyPreview = null;
+      state.error = '';
+      state.message = '已重置本地所有配置';
+      ++state.editRevision;
+      apply(snapshot.preferences, 'save');
+      render();
     }
   };
 }

@@ -175,6 +175,7 @@ fn shared_four_member_real_transfer() {
             size: Some(26642112),
             md5: Some("1493fa4d49ccb5020b5605d58c8b379b".into()),
             network_mode: NetworkMode::Direct,
+            billing_exempt: false,
         }])
         .unwrap()
         .remove(0);

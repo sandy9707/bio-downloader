@@ -23,7 +23,7 @@
         <span class="brand-title">BioDownloader</span>
         <span class="brand-badge">PRO</span>
       </div>
-      <small id="sidebar-version">v3.0.19</small>
+      <small id="sidebar-version">v3.0.21</small>
     </div>
 
     <nav class="nav-menu" aria-label="主导航">
@@ -152,22 +152,23 @@
       <div class="card hub-form">
         <form id="query-form">
           <div class="label-row">
-            <label id="query-label" for="query-input">综合查询（支持 BioProject / SRP / SRR / HRA / CRA / GSE / GPL / GSM）</label>
+            <label id="query-label" for="query-input">综合查询（支持 BioProject / SRP / SRR / HRA / HRR / CRA / CRR / GSE / GPL / GSM）</label>
             <div class="example-picker-wrap" id="fill-example-wrap">
-              <button type="button" id="fill-example" class="example-chip" title="点击填入默认项目示例；悬停可选更多代表性编号">填入示例：PRJNA727404 ▾</button>
+              <button type="button" id="fill-example" class="example-chip" title="点击填入默认项目示例；悬停展开三区域层级编号菜单">填入示例：PRJNA727404 ▾</button>
               <div class="example-picker-menu" id="fill-example-menu" role="menu" aria-label="综合查询示例编号">
-                <div class="example-picker-head">点击填入 · 悬停选择代表性编号</div>
+                <div class="example-picker-head">点击填入 · 项目顶格、子编号右缩进</div>
               </div>
             </div>
           </div>
           <div class="query-row">
-            <textarea id="query-input" rows="3" placeholder="例如 PRJNA727404、SRP318499、HRA006275、GSE13575、GPL570 或 GSM461177" aria-describedby="query-help"></textarea>
+            <textarea id="query-input" rows="3" placeholder="例如 PRJNA727404、SRR14424777、HRA006275、CRA002390、GSE13575 或 GSM341578" aria-describedby="query-help"></textarea>
             <div class="query-actions">
               <button id="query-button" class="primary" type="submit" disabled>查询文件</button>
+              <button id="query-project-button" type="button" disabled title="输入子编号（SRR / ERR / DRR / HRR / CRR / GSM）时反查所属父项目全部编号">查询项目</button>
               <button id="cancel-query" type="button" hidden>取消查询</button>
             </div>
           </div>
-          <p id="query-help" class="help">支持 BioProject、SRP/ERP/DRP、SAMN、SRX、SRR/ERR/DRR、HRA/CRA/CRR，以及 GEO 的 GSE（Matrix + 补充文件）、GPL（Annot + Platform Table）、GSM（补充文件 + 关联 SRA）；多个编号可用空格或换行分隔，按 Enter 直接查询，Shift+Enter 换行。</p>
+          <p id="query-help" class="help">「查询文件」（默认 / Enter）：输入项目编号展开全部子编号，输入子编号仅查这几个编号；「查询项目」：输入子编号反查所属父项目全部编号。Shift+Enter 换行。</p>
           <div id="query-format-bar" class="format-toggle-bar" role="group" aria-label="检索与默认下载格式">
             <span class="format-label">默认下载格式：</span>
             <button type="button" data-query-format="sra" class="selected" aria-pressed="true">SRA 原始归档（默认）</button>
@@ -190,6 +191,7 @@
               <button type="button" class="btn-sm" data-result-select="all">全选</button>
               <button type="button" class="btn-sm" data-result-select="none">取消全选</button>
               <button type="button" class="btn-sm" data-result-select="invert">反选</button>
+              <button type="button" id="pt-reset-cols" class="btn-sm" title="恢复自适应列宽">重置列宽</button>
               <span id="pt-selected-count" class="project-selected-text"></span>
               <button type="button" id="pt-stop" class="btn-sm" hidden>停止核验</button>
             </div>
@@ -337,21 +339,24 @@
           <button type="button" class="btn-sm" data-transfer-bulk="pause" disabled>⏸ 暂停所选</button>
           <button type="button" class="btn-sm" data-transfer-bulk="resume" disabled>▶ 恢复所选</button>
           <button type="button" class="btn-sm primary" data-transfer-bulk="retry" disabled>重试所选</button>
+          <button type="button" class="btn-sm primary" id="history-repair-all" disabled title="依次扫描已完成的 FASTQ.GZ 文件，发现损坏块自动定点修复">一键校验修复</button>
           <button type="button" class="btn-sm" id="history-md5" disabled>校验未核验 MD5</button>
           <button type="button" class="btn-sm" id="history-stop" hidden>停止校验</button>
           <button type="button" class="btn-sm primary" id="history-redownload" title="仅限仍有完整授权来源的直连任务；原文件保留" hidden>重下 MD5 不一致文件</button>
           <button type="button" class="btn-sm btn-danger" id="history-cancel" disabled>取消任务</button>
-          <button type="button" class="btn-sm btn-danger" id="history-forget" disabled>清空记录</button>
+          <button type="button" class="btn-sm" id="history-forget" disabled title="仅移除历史列表记录，完整保留磁盘上的本地文件">清空记录</button>
+          <button type="button" class="btn-sm btn-danger" id="history-forget-files" disabled title="移除记录并永久删除对应的本地已下载/临时文件（需弹窗二次确认）">清空记录和文件</button>
         </div>
       </div>
 
       <dialog id="history-confirm">
         <form method="dialog">
-          <h3 style="margin-bottom:0.75rem;">确认操作</h3>
-          <p id="history-confirm-text" style="margin-bottom:1.25rem; color:var(--text-color);"></p>
-          <div class="toolbar" style="justify-content:flex-end;">
+          <h3 id="history-confirm-title" style="margin-bottom:0.65rem;">确认操作</h3>
+          <p id="history-confirm-text" style="margin-bottom:0.85rem; color:var(--text-color); line-height:1.5;"></p>
+          <ul id="history-confirm-files" class="confirm-file-list" hidden></ul>
+          <div class="toolbar" style="justify-content:flex-end; margin-top:1rem;">
             <button value="back" autofocus>返回</button>
-            <button value="apply" class="btn-danger">确认执行</button>
+            <button id="history-confirm-apply" value="apply" class="btn-danger">确认执行</button>
           </div>
         </form>
       </dialog>
@@ -796,7 +801,21 @@
           </div>
           <p id="plugins-notice" class="status-line" role="status"></p>
 
-          <div class="plugin-item" style="margin-top:0.85rem;" data-plugin-card="biodl-fetch">
+          <div class="plugin-item" style="margin-top:0.85rem;" data-plugin-card="biodl-browser">
+            <div class="plugin-info">
+              <strong>内置浏览器（引导式提取 · 可选独立插件）</strong>
+              <p id="plugin-detail-biodl-browser" class="help">可选独立真实浏览器插件（不占安装包体积），支持登录拦截下载、资源嗅探与 cURL/Broad 代码执行；点击「下载」经软件内免流量高速下载</p>
+              <p id="plugin-path-biodl-browser" class="help plugin-path"></p>
+            </div>
+            <div class="plugin-actions">
+              <button type="button" class="btn-sm engine-status-btn is-checking" data-tool-status="biodl-browser" title="点击重新检测状态"><span class="status-dot"></span><span>检测中</span></button>
+              <button type="button" class="btn-sm primary" id="plugin-launch-browser" hidden>打开</button>
+              <button type="button" class="btn-sm" data-download-tool="biodl-browser">下载</button>
+              <button type="button" class="btn-sm" data-choose-tool="biodl-browser">选择</button>
+            </div>
+          </div>
+
+          <div class="plugin-item" data-plugin-card="biodl-fetch">
             <div class="plugin-info">
               <strong>高速传输内核（BioDownloader-Engine / biodl-fetch）</strong>
               <p id="plugin-detail-biodl-fetch" class="help">支持多分段高速下载、断点续传与 BAM/FASTQ/SRA 原地局部坏块修复</p>
@@ -890,11 +909,12 @@
           <div class="capability-row">
             <div>
               <strong>软件版本与更新</strong>
-              <p class="help">当前运行：<span id="runtime">BioDownloader Pro v3.0.19</span> · <span id="engine-summary">正在读取调度状态…</span></p>
+              <p class="help">当前运行：<span id="runtime">BioDownloader Pro v3.0.21</span> · <span id="engine-summary">正在读取调度状态…</span></p>
             </div>
             <div class="toolbar">
               <button type="button" id="release-check" class="btn-sm">检查更新</button>
               <button type="button" id="release-install" class="btn-sm primary" hidden>立即软件内更新</button>
+              <button type="button" id="release-download-inapp" class="btn-sm" hidden title="通过软件内加速引擎下载安装包（不消耗流量）">下载中心高速下载安装包</button>
               <button type="button" id="release-download" class="btn-sm">前往官网下载页</button>
             </div>
           </div>
@@ -948,6 +968,51 @@
               </div>
               <label class="switch" for="settings-md5">
                 <input id="settings-md5" type="checkbox">
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="capability-row">
+              <div>
+                <strong>使用中转目录下载</strong>
+                <p class="help">先下载到稳定本地磁盘的中转目录，校验完成后自动移入最终目标目录（适合移动硬盘、U 盘或 NAS）。</p>
+              </div>
+              <label class="switch" for="settings-staging-enabled">
+                <input id="settings-staging-enabled" type="checkbox">
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="field-group" id="settings-staging-wrap" hidden style="margin-top:0.5rem;">
+              <label for="settings-staging-dir">中转目录路径</label>
+              <div class="directory-row">
+                <input id="settings-staging-dir" readonly type="text" placeholder="尚未设置；请选择本地稳定磁盘目录">
+                <button id="settings-choose-staging" type="button">选择中转目录</button>
+                <button id="settings-clear-staging" type="button">清除</button>
+              </div>
+            </div>
+
+            <div class="capability-row">
+              <div>
+                <strong>记录详细下载诊断日志</strong>
+                <p class="help">遇到下载失败或网络波动时可开启，复现问题后可一键上传日志给技术支持排查（自动脱敏，不含账号密码与凭据）。</p>
+              </div>
+              <div class="capability-row-actions">
+                <button type="button" id="open-log-manager" class="btn-sm">管理与上传错误日志</button>
+                <label class="switch" for="settings-logging">
+                  <input id="settings-logging" type="checkbox">
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="capability-row">
+              <div>
+                <strong>高级模式（接收预览版更新）</strong>
+                <p class="help">开启后「检查更新」将同时检测测试阶段的预览版（Preview）；日常科研建议保持关闭，仅接收正式稳定版。</p>
+              </div>
+              <label class="switch" for="settings-preview-channel">
+                <input id="settings-preview-channel" type="checkbox">
                 <span class="slider"></span>
               </label>
             </div>
@@ -1010,18 +1075,40 @@
         </section>
 
         <div class="card">
-          <h2>客户支持与官方渠道</h2>
+          <h2>客户支持与官方发布渠道</h2>
           <div class="support-card-body">
             <div class="support-card-info">
               <p class="help" style="margin:0 0 0.45rem 0;">使用过程中遇到任何问题，欢迎扫码或搜索群号加入官方技术支持交流群：</p>
               <p class="support-group-line"><strong>官方支持 QQ 群：1102855142</strong></p>
               <p class="help" style="margin:0.3rem 0;">工作时间：周一至周五 9:00–21:00</p>
-              <p class="help" style="margin:0.35rem 0 0 0;"><strong>Pro 官网与下载页：</strong><code>https://biodown-pro.ye.aimeals.cn/download</code></p>
+              <p class="help" style="margin:0.4rem 0 0 0;">
+                <strong>Pro 官网与下载页：</strong>
+                <a href="#" data-external-url="https://biodown-pro.ye.aimeals.cn/download" class="official-external-link">https://biodown-pro.ye.aimeals.cn/download</a>
+              </p>
+              <p class="help" style="margin:0.25rem 0 0 0;">
+                <strong>BioDownloader 官网主页：</strong>
+                <a href="#" data-external-url="https://biodown.ye.aimeals.cn/" class="official-external-link">https://biodown.ye.aimeals.cn/</a>
+              </p>
+              <p class="help" style="margin:0.25rem 0 0 0;">
+                <strong>GitHub Releases：</strong>
+                <a href="#" data-external-url="https://github.com/sandy9707/bio-downloader/releases" class="official-external-link">https://github.com/sandy9707/bio-downloader/releases</a>
+              </p>
             </div>
             <button type="button" id="support-qr-trigger" class="support-qr-box" title="点击放大二维码，QQ 扫码加入 1102855142">
               <img src="img/support-qq-qr.png" alt="官方支持 QQ 群二维码（1102855142）">
               <span>QQ 扫码加群</span>
             </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 style="color:var(--danger, #dc2626);">危险操作</h2>
+          <div class="capability-row">
+            <div>
+              <strong>重置本地所有配置（退出登录）</strong>
+              <p class="help">将清除本地偏好设置与已保存的登录凭据并关闭加速器；您已下载的数据文件与传输记录不会被删除。</p>
+            </div>
+            <button type="button" id="settings-reset-all" class="btn-danger btn-sm">重置本地所有配置</button>
           </div>
         </div>
       </div>
@@ -1145,7 +1232,36 @@
     <div id="login-log-body" class="modal-list">正在读取登录记录…</div>
   </dialog>
 
-  <!-- 弹窗 7：使用指引（与 Lite 一致的分步图文引导） -->
+  <!-- 弹窗 7：下载诊断日志管理 -->
+  <dialog id="log-manager-dialog" aria-labelledby="log-manager-title" style="max-width:740px;width:92vw;">
+    <div class="section-heading">
+      <h2 id="log-manager-title">下载诊断日志管理</h2>
+      <form method="dialog"><button class="btn-sm">关闭</button></form>
+    </div>
+    <p class="help" style="margin-bottom:0.75rem;">这里保存最近 7 天开启诊断日志后捕获的下载与网络排障记录（已自动脱敏）。可一键上传给技术支持快速定位原因。</p>
+    <div class="toolbar" style="margin-bottom:0.65rem;">
+      <button type="button" id="log-select-all" class="btn-sm">全选</button>
+      <button type="button" id="log-select-none" class="btn-sm">取消全选</button>
+      <button type="button" id="log-upload-checked" class="btn-sm primary">上传勾选日志</button>
+      <button type="button" id="log-upload-30m" class="btn-sm">上传近30分钟错误日志</button>
+      <button type="button" id="log-upload-24h" class="btn-sm">上传近一天错误日志</button>
+      <button type="button" id="log-refresh" class="btn-sm" style="margin-left:auto;">刷新</button>
+    </div>
+    <p id="log-manager-status" class="status-line" role="status" style="margin-bottom:0.5rem;"></p>
+    <div id="log-list-body" class="modal-list" style="max-height:240px;">暂无捕获的下载诊断日志</div>
+    <div id="log-preview-wrap" hidden style="margin-top:0.85rem;">
+      <div class="section-heading" style="margin-bottom:0.4rem;">
+        <strong id="log-preview-name" style="font-size:0.85rem;">日志预览</strong>
+        <div class="toolbar" style="margin:0;">
+          <button type="button" id="log-preview-upload" class="btn-sm primary">上传日志至云端</button>
+          <button type="button" id="log-preview-hide" class="btn-sm">隐藏预览</button>
+        </div>
+      </div>
+      <pre id="log-preview-content" style="max-height:200px;overflow:auto;padding:0.65rem;border-radius:8px;background:var(--surface-2,#0f172a);color:var(--text-color);font-size:0.76rem;white-space:pre-wrap;word-break:break-all;"></pre>
+    </div>
+  </dialog>
+
+  <!-- 弹窗 8：使用指引（与 Lite 一致的分步图文引导） -->
   <dialog id="firstRunGuide" aria-labelledby="guideTitle" aria-describedby="guideInstruction">
     <div aria-live="polite" aria-atomic="true">
       <div class="guide-heading"><h2 id="guideTitle">综合查询编号</h2><span id="guideStep" aria-label="指引进度"></span></div>

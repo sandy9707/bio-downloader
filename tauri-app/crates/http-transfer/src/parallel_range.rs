@@ -1,15 +1,17 @@
-//! Parallel multi-range downloader for large Range-capable files.
+//! High-throughput parallel multi-range downloader for Range-capable files.
 //!
-//! Uses a connection-per-chunk HTTP client (`pool_max_idle_per_host(0)`) so each
-//! 4 MiB chunk gets a fresh socket through mihomo's round-robin load-balancer,
-//! allowing a single file to utilize 8-10 proxy nodes simultaneously while
-//! retrying individual stalled chunks on fresh nodes.
+//! Turbo optimizations:
+//! - Hedged `HEAD` racing over proxy pool (instant startup even if individual proxy nodes stall)
+//! - Adaptive chunk sizing (2 MiB / 4 MiB / 8 MiB) + up to 24 concurrent proxy workers
+//! - Zombie-node slow-chunk abandonment (drops stalled proxy sockets immediately and rotates)
+//! - Batched `SegMeta` persistence (eliminates per-chunk NTFS write+rename stalls)
+//! - Tail-end speculative hedging (idle workers race slow final chunks so downloads never stall at 99%)
 
 use crate::{
     cancelled, parse_range, rejected, strong_etag, suffix, CancellationToken, DownloadRequest,
     Downloader, Error, Progress, RetryAfter,
 };
-use futures_util::StreamExt;
+use futures_util::{stream::FuturesUnordered, StreamExt};
 use reqwest::header::{
     ACCEPT_ENCODING, ACCEPT_RANGES, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_RANGE, IF_RANGE,
     RANGE, RETRY_AFTER,
@@ -17,23 +19,41 @@ use reqwest::header::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     io::{Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 pub(crate) const PARALLEL_MIN_SIZE: u64 = 4 * 1024 * 1024;
-const CHUNK_SIZE: u64 = 4 * 1024 * 1024;
-const WORKERS_DIRECT: usize = 6;
-const WORKERS_PROXY: usize = 10;
+const WORKERS_DIRECT: usize = 12;
+const WORKERS_PROXY: usize = 16;
 const CHUNK_MAX_ATTEMPTS_DIRECT: usize = 4;
-const CHUNK_MAX_ATTEMPTS_PROXY: usize = 20;
+const CHUNK_MAX_ATTEMPTS_PROXY: usize = 24;
 const HEAD_MAX_ATTEMPTS_PROXY: usize = 20;
+const META_PERSIST_INTERVAL: Duration = Duration::from_secs(2);
+const META_PERSIST_CHUNKS: usize = 8;
+
+fn net_timeout_err() -> Error {
+    Error::Retryable {
+        status: 408,
+        retry_after: None,
+    }
+}
+
+fn adaptive_chunk_size(total: u64) -> u64 {
+    if total < 32 * 1024 * 1024 {
+        2 * 1024 * 1024
+    } else if total <= 512 * 1024 * 1024 {
+        4 * 1024 * 1024
+    } else {
+        8 * 1024 * 1024
+    }
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 struct SegMeta {
@@ -87,7 +107,130 @@ fn persist_seg_meta(path: &Path, meta: &SegMeta) {
     }
 }
 
+struct DoneTracker {
+    done_flags: Vec<bool>,
+    meta: SegMeta,
+    dirty_chunks: usize,
+    last_persisted: Instant,
+}
+
 impl Downloader {
+    /// Staggered hedged `HEAD` racing over proxy pool (launches backup probes every 250ms up to 4
+    /// concurrent waves so a single slow proxy node never stalls startup).
+    async fn probe_head_fast(
+        &self,
+        url: &reqwest::Url,
+        is_cncb_dl: bool,
+        token: &CancellationToken,
+    ) -> Result<Option<reqwest::Response>, Error> {
+        if !self.is_proxied {
+            let attempts = if is_cncb_dl { 4 } else { 1 };
+            for attempt in 0..attempts {
+                let res = tokio::select! {
+                    biased;
+                    _ = token.cancelled() => return Err(Error::Cancelled { bytes: 0 }),
+                    r = self.client
+                        .head(url.clone())
+                        .header(ACCEPT_ENCODING, "identity")
+                        .timeout(Duration::from_secs(12))
+                        .send() => r,
+                };
+                match res {
+                    Ok(r) if r.status().as_u16() == 200 => return Ok(Some(r)),
+                    Ok(r)
+                        if (matches!(r.status().as_u16(), 408 | 429 | 500..=599)
+                            || (is_cncb_dl && r.status().as_u16() == 404))
+                            && attempt + 1 < attempts =>
+                    {
+                        tokio::select! {
+                            biased;
+                            _ = token.cancelled() => return Err(Error::Cancelled { bytes: 0 }),
+                            _ = tokio::time::sleep(Duration::from_millis(250)) => {}
+                        }
+                    }
+                    Ok(_) => return Ok(None),
+                    Err(_) if attempt + 1 < attempts => {
+                        tokio::select! {
+                            biased;
+                            _ = token.cancelled() => return Err(Error::Cancelled { bytes: 0 }),
+                            _ = tokio::time::sleep(Duration::from_millis(100)) => {}
+                        }
+                    }
+                    Err(_) => return Ok(None),
+                }
+            }
+            return Ok(None);
+        }
+
+        let max_in_flight = if is_cncb_dl { 3 } else { 4 };
+        let hedge_delay = Duration::from_millis(if is_cncb_dl { 350 } else { 220 });
+        let mut launched = 0usize;
+        let mut inflight = FuturesUnordered::new();
+
+        let make_fut = || {
+            let client = self.chunk_client.clone();
+            let u = url.clone();
+            async move {
+                client
+                    .head(u)
+                    .header(ACCEPT_ENCODING, "identity")
+                    .timeout(Duration::from_secs(5))
+                    .send()
+                    .await
+            }
+        };
+
+        inflight.push(make_fut());
+        launched += 1;
+
+        while !inflight.is_empty() {
+            let can_hedge = launched < HEAD_MAX_ATTEMPTS_PROXY && inflight.len() < max_in_flight;
+            let outcome = if can_hedge {
+                tokio::select! {
+                    biased;
+                    _ = token.cancelled() => return Err(Error::Cancelled { bytes: 0 }),
+                    next = inflight.next() => Some(next),
+                    _ = tokio::time::sleep(hedge_delay) => None,
+                }
+            } else {
+                tokio::select! {
+                    biased;
+                    _ = token.cancelled() => return Err(Error::Cancelled { bytes: 0 }),
+                    next = inflight.next() => Some(next),
+                }
+            };
+
+            let Some(Some(res)) = outcome else {
+                if can_hedge {
+                    inflight.push(make_fut());
+                    launched += 1;
+                }
+                continue;
+            };
+
+            match res {
+                Ok(r) if r.status().as_u16() == 200 => return Ok(Some(r)),
+                Ok(r)
+                    if matches!(r.status().as_u16(), 408 | 429 | 500..=599)
+                        || (is_cncb_dl && r.status().as_u16() == 404) =>
+                {
+                    if launched < HEAD_MAX_ATTEMPTS_PROXY {
+                        inflight.push(make_fut());
+                        launched += 1;
+                    }
+                }
+                Ok(_) => return Ok(None),
+                Err(_) => {
+                    if launched < HEAD_MAX_ATTEMPTS_PROXY {
+                        inflight.push(make_fut());
+                        launched += 1;
+                    }
+                }
+            }
+        }
+        Ok(None)
+    }
+
     pub(crate) async fn try_parallel_range_download<F>(
         &self,
         request: &DownloadRequest,
@@ -116,50 +259,8 @@ impl Downloader {
             url.host_str().map(|h| h.to_ascii_lowercase()).as_deref(),
             Some("download.cncb.ac.cn" | "download2.cncb.ac.cn")
         );
-        // Probe HEAD to check Accept-Ranges + exact Content-Length.
-        // Over a round-robin proxy pool, retry across fresh sockets so a single flaky or
-        // warming-up node never causes a premature fallback or 0-byte failure.
-        let head_attempts = if self.is_proxied { HEAD_MAX_ATTEMPTS_PROXY } else if is_cncb_dl { 4 } else { 1 };
-        let head_client = if self.is_proxied { &self.chunk_client } else { &self.client };
-        let mut head_opt = None;
-        for attempt in 0..head_attempts {
-            let head_res = tokio::select! {
-                biased;
-                _ = token.cancelled() => return Err(Error::Cancelled { bytes: 0 }),
-                res = head_client
-                    .head(url.clone())
-                    .header(ACCEPT_ENCODING, "identity")
-                    .timeout(Duration::from_secs(12))
-                    .send() => res,
-            };
-            match head_res {
-                Ok(r) if r.status().as_u16() == 200 => {
-                    head_opt = Some(r);
-                    break;
-                }
-                Ok(r) if (matches!(r.status().as_u16(), 408 | 429 | 500..=599)
-                    || (is_cncb_dl && r.status().as_u16() == 404))
-                    && attempt + 1 < head_attempts =>
-                {
-                    let pause = if is_cncb_dl && r.status().as_u16() == 404 { 300 } else { 120 };
-                    tokio::select! {
-                        biased;
-                        _ = token.cancelled() => return Err(Error::Cancelled { bytes: 0 }),
-                        _ = tokio::time::sleep(Duration::from_millis(pause)) => {}
-                    }
-                }
-                Ok(_) => return Ok(ParallelOutcome::NotEligible),
-                Err(_) if attempt + 1 < head_attempts => {
-                    tokio::select! {
-                        biased;
-                        _ = token.cancelled() => return Err(Error::Cancelled { bytes: 0 }),
-                        _ = tokio::time::sleep(Duration::from_millis(60)) => {}
-                    }
-                }
-                Err(_) => return Ok(ParallelOutcome::NotEligible),
-            }
-        }
-        let Some(head) = head_opt else {
+
+        let Some(head) = self.probe_head_fast(url, is_cncb_dl, token).await? else {
             return Ok(ParallelOutcome::NotEligible);
         };
         if head
@@ -203,7 +304,7 @@ impl Downloader {
             version: 1,
             source_identity: source_identity.clone(),
             total,
-            chunk_size: CHUNK_SIZE,
+            chunk_size: adaptive_chunk_size(total),
             strong_etag: etag.clone(),
             md5: request.md5.clone(),
             done_chunks: Vec::new(),
@@ -293,10 +394,24 @@ impl Downloader {
         })
         .await
         .map_err(|_| Error::Io(std::io::Error::other("file init worker failed")))??;
+        cancelled(token, resumed_bytes)?;
 
         let shared_file = Arc::new(Mutex::new(file_handle));
         let queue = Arc::new(Mutex::new(pending));
-        let done_state = Arc::new(Mutex::new((done_flags, meta)));
+        let in_flight: Arc<Mutex<HashMap<usize, (Instant, usize)>>> =
+            Arc::new(Mutex::new(HashMap::new()));
+        let chunk_done_atomics: Arc<Vec<AtomicBool>> = Arc::new(
+            done_flags
+                .iter()
+                .map(|&d| AtomicBool::new(d))
+                .collect(),
+        );
+        let done_state = Arc::new(Mutex::new(DoneTracker {
+            done_flags,
+            meta,
+            dirty_chunks: 0,
+            last_persisted: Instant::now(),
+        }));
         let live_bytes = Arc::new(AtomicU64::new(resumed_bytes));
         let abort_flag = Arc::new(AtomicBool::new(false));
         let fallback_needed = Arc::new(AtomicBool::new(false));
@@ -321,6 +436,8 @@ impl Downloader {
         futures_util::stream::iter(0..workers)
             .for_each_concurrent(workers, |_worker_id| {
                 let queue = queue.clone();
+                let in_flight = in_flight.clone();
+                let chunk_done_atomics = chunk_done_atomics.clone();
                 let done_state = done_state.clone();
                 let shared_file = shared_file.clone();
                 let live_bytes = live_bytes.clone();
@@ -332,13 +449,59 @@ impl Downloader {
                         if token.is_cancelled() || abort_flag.load(Ordering::SeqCst) {
                             break;
                         }
-                        let next_idx = {
+
+                        // 1. Pop next unstarted chunk from queue; if empty (tail phase) and proxied,
+                        // speculatively hedge the oldest still-running chunk to eliminate 99% hangs!
+                        let assignment: Option<(usize, bool)> = {
                             let mut q = queue.lock().unwrap_or_else(|e| e.into_inner());
-                            q.pop_front()
+                            if let Some(idx) = q.pop_front() {
+                                let mut fl = in_flight.lock().unwrap_or_else(|e| e.into_inner());
+                                fl.insert(idx, (Instant::now(), 1));
+                                Some((idx, false))
+                            } else if self.is_proxied {
+                                let mut fl = in_flight.lock().unwrap_or_else(|e| e.into_inner());
+                                let candidate = fl
+                                    .iter()
+                                    .filter(|(&idx, &(started, racers))| {
+                                        !chunk_done_atomics[idx].load(Ordering::Acquire)
+                                            && racers < 2
+                                            && started.elapsed() >= Duration::from_secs(4)
+                                    })
+                                    .min_by_key(|(_, &(started, _))| started)
+                                    .map(|(&idx, _)| idx);
+                                if let Some(idx) = candidate {
+                                    if let Some(entry) = fl.get_mut(&idx) {
+                                        entry.1 += 1;
+                                    }
+                                    Some((idx, true))
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
                         };
-                        let Some(idx) = next_idx else {
+
+                        let Some((idx, is_hedge)) = assignment else {
+                            // If proxied and some tail chunks are still in-flight (not yet old enough to hedge),
+                            // wait briefly before re-checking or exiting once all tail chunks complete.
+                            if self.is_proxied {
+                                let any_left = {
+                                    let fl = in_flight.lock().unwrap_or_else(|e| e.into_inner());
+                                    fl.keys()
+                                        .any(|&i| !chunk_done_atomics[i].load(Ordering::Acquire))
+                                };
+                                if any_left {
+                                    tokio::select! {
+                                        biased;
+                                        _ = token.cancelled() => break,
+                                        _ = tokio::time::sleep(Duration::from_millis(250)) => continue,
+                                    }
+                                }
+                            }
                             break;
                         };
+
                         let start = idx as u64 * chunk_size;
                         let end = (start + chunk_size).min(total) - 1;
                         let expected_len = (end - start + 1) as usize;
@@ -346,13 +509,21 @@ impl Downloader {
                         let mut last_err: Option<Error> = None;
                         let mut succeeded = false;
 
-                        let chunk_attempts = if self.is_proxied {
+                        let chunk_attempts = if is_hedge {
+                            // Speculative racer tries up to 8 fast nodes and backs off immediately if primary wins.
+                            8
+                        } else if self.is_proxied {
                             CHUNK_MAX_ATTEMPTS_PROXY
                         } else {
                             CHUNK_MAX_ATTEMPTS_DIRECT
                         };
+
                         for attempt in 0..chunk_attempts {
-                            if token.is_cancelled() || abort_flag.load(Ordering::SeqCst) {
+                            if token.is_cancelled()
+                                || abort_flag.load(Ordering::SeqCst)
+                                || chunk_done_atomics[idx].load(Ordering::Acquire)
+                            {
+                                succeeded = chunk_done_atomics[idx].load(Ordering::Acquire);
                                 break;
                             }
                             let mut added: u64 = 0;
@@ -366,6 +537,8 @@ impl Downloader {
                                     etag_ref.as_deref(),
                                     token,
                                     &abort_flag,
+                                    &chunk_done_atomics[idx],
+                                    !is_hedge,
                                     &live_bytes,
                                     resumed_bytes,
                                     &mut added,
@@ -374,7 +547,15 @@ impl Downloader {
                                 .await;
                             match res {
                                 Ok(buf) => {
-                                    // Write verified chunk at exact offset.
+                                    // First finisher atomically claims disk write ownership for this chunk.
+                                    if chunk_done_atomics[idx].swap(true, Ordering::AcqRel) {
+                                        // Another racer already committed this chunk!
+                                        if added > 0 {
+                                            live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                        }
+                                        succeeded = true;
+                                        break;
+                                    }
                                     let f_arc = shared_file.clone();
                                     let write_res = tokio::task::spawn_blocking(move || {
                                         let mut f = f_arc.lock().unwrap_or_else(|e| e.into_inner());
@@ -384,17 +565,40 @@ impl Downloader {
                                     .await;
                                     match write_res {
                                         Ok(Ok(())) => {
-                                            let meta_snapshot = {
+                                            if is_hedge {
+                                                // Speculative racer did not count streaming bytes; add chunk size once now.
+                                                let cur = live_bytes.fetch_add(
+                                                    expected_len as u64,
+                                                    Ordering::Relaxed,
+                                                ) + expected_len as u64;
+                                                progress(Progress {
+                                                    bytes: cur.min(total),
+                                                    total: Some(total),
+                                                    resumed_from: resumed_bytes,
+                                                });
+                                            }
+                                            let meta_to_persist = {
                                                 let mut st = done_state
                                                     .lock()
                                                     .unwrap_or_else(|e| e.into_inner());
-                                                st.0[idx] = true;
-                                                if !st.1.done_chunks.contains(&idx) {
-                                                    st.1.done_chunks.push(idx);
+                                                st.done_flags[idx] = true;
+                                                if !st.meta.done_chunks.contains(&idx) {
+                                                    st.meta.done_chunks.push(idx);
                                                 }
-                                                st.1.strong_etag.is_some().then(|| st.1.clone())
+                                                st.dirty_chunks += 1;
+                                                let should_flush = st.meta.strong_etag.is_some()
+                                                    && (st.dirty_chunks >= META_PERSIST_CHUNKS
+                                                        || st.last_persisted.elapsed()
+                                                            >= META_PERSIST_INTERVAL);
+                                                if should_flush {
+                                                    st.dirty_chunks = 0;
+                                                    st.last_persisted = Instant::now();
+                                                    Some(st.meta.clone())
+                                                } else {
+                                                    None
+                                                }
                                             };
-                                            if let Some(m) = meta_snapshot {
+                                            if let Some(m) = meta_to_persist {
                                                 let mp = seg_meta_path_ref.clone();
                                                 let _ = tokio::task::spawn_blocking(move || {
                                                     persist_seg_meta(&mp, &m);
@@ -405,12 +609,18 @@ impl Downloader {
                                             break;
                                         }
                                         Ok(Err(io_err)) => {
-                                            live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                            chunk_done_atomics[idx].store(false, Ordering::Release);
+                                            if added > 0 {
+                                                live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                            }
                                             last_err = Some(Error::Io(io_err));
                                             break;
                                         }
                                         Err(_) => {
-                                            live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                            chunk_done_atomics[idx].store(false, Ordering::Release);
+                                            if added > 0 {
+                                                live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                            }
                                             last_err = Some(Error::Io(std::io::Error::other(
                                                 "chunk write worker failed",
                                             )));
@@ -418,32 +628,49 @@ impl Downloader {
                                         }
                                     }
                                 }
+                                Err(ChunkError::AlreadyDone) => {
+                                    if added > 0 {
+                                        live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                    }
+                                    succeeded = true;
+                                    break;
+                                }
                                 Err(ChunkError::ServerNoRange) => {
-                                    live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                    if added > 0 {
+                                        live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                    }
                                     fallback_needed.store(true, Ordering::SeqCst);
                                     abort_flag.store(true, Ordering::SeqCst);
                                     return;
                                 }
                                 Err(ChunkError::Cancelled) => {
-                                    live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                    if added > 0 {
+                                        live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                    }
                                     return;
                                 }
                                 Err(ChunkError::Fatal(err)) => {
-                                    live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                    if added > 0 {
+                                        live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                    }
                                     last_err = Some(err);
                                     break;
                                 }
                                 Err(ChunkError::Retryable(err)) => {
-                                    live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                    if added > 0 {
+                                        live_bytes.fetch_sub(added, Ordering::Relaxed);
+                                    }
                                     last_err = Some(err);
                                     if attempt + 1 < chunk_attempts {
-                                        let is_transport = matches!(last_err, Some(Error::Transport(_)));
-                                        let backoff = if self.is_proxied && is_transport {
-                                            // Immediately rotate to the next round-robin proxy node when
-                                            // the current node cannot reach the target host.
+                                        let is_fast_rotate = matches!(
+                                            last_err,
+                                            Some(Error::Transport(_))
+                                                | Some(Error::Retryable { status: 408, .. })
+                                        );
+                                        let backoff = if self.is_proxied && is_fast_rotate {
                                             Duration::from_millis(60)
                                         } else {
-                                            Duration::from_millis(250 * ((attempt as u64).min(3) + 1))
+                                            Duration::from_millis(200 * ((attempt as u64).min(3) + 1))
                                         };
                                         tokio::select! {
                                             biased;
@@ -455,7 +682,28 @@ impl Downloader {
                             }
                         }
 
-                        if !succeeded && !token.is_cancelled() && !abort_flag.load(Ordering::SeqCst)
+                        // Clean up in-flight tracking for this chunk.
+                        {
+                            let mut fl = in_flight.lock().unwrap_or_else(|e| e.into_inner());
+                            if chunk_done_atomics[idx].load(Ordering::Acquire) {
+                                fl.remove(&idx);
+                            } else if let Some(entry) = fl.get_mut(&idx) {
+                                entry.1 = entry.1.saturating_sub(1);
+                                if entry.1 == 0 {
+                                    fl.remove(&idx);
+                                }
+                            }
+                        }
+
+                        // A failed speculative hedge never aborts the download while primary is alive.
+                        if is_hedge {
+                            continue;
+                        }
+
+                        if !succeeded
+                            && !chunk_done_atomics[idx].load(Ordering::Acquire)
+                            && !token.is_cancelled()
+                            && !abort_flag.load(Ordering::SeqCst)
                         {
                             abort_flag.store(true, Ordering::SeqCst);
                             let mut guard = fatal_error.lock().unwrap_or_else(|e| e.into_inner());
@@ -469,13 +717,36 @@ impl Downloader {
             })
             .await;
 
-        // Flush file on disk before finalizing or reporting cancellation/error.
-        let sync_arc = shared_file.clone();
-        let sync_res = tokio::task::spawn_blocking(move || {
-            let f = sync_arc.lock().unwrap_or_else(|e| e.into_inner());
-            f.sync_all()
-        })
-        .await;
+        // Guaranteed final batched SegMeta flush if any dirty chunks exist (for clean resume on cancel/error).
+        let final_meta = {
+            let mut st = done_state.lock().unwrap_or_else(|e| e.into_inner());
+            if st.dirty_chunks > 0 && st.meta.strong_etag.is_some() {
+                st.dirty_chunks = 0;
+                Some(st.meta.clone())
+            } else {
+                None
+            }
+        };
+        if let Some(m) = final_meta {
+            let mp = seg_meta_path.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                persist_seg_meta(&mp, &m);
+            })
+            .await;
+        }
+
+        // Flush file on disk before finalizing or preserving a resumable partial.
+        // Skip blocking sync_all when cancelled on a non-resumable (no-ETag) file we are about to remove.
+        let sync_res = if token.is_cancelled() && etag.is_none() {
+            Ok(Ok(()))
+        } else {
+            let sync_arc = shared_file.clone();
+            tokio::task::spawn_blocking(move || {
+                let f = sync_arc.lock().unwrap_or_else(|e| e.into_inner());
+                f.sync_all()
+            })
+            .await
+        };
         drop(shared_file);
 
         if fallback_needed.load(Ordering::SeqCst) && !resumed {
@@ -486,7 +757,8 @@ impl Downloader {
 
         let committed_bytes: u64 = {
             let st = done_state.lock().unwrap_or_else(|e| e.into_inner());
-            st.0.iter()
+            st.done_flags
+                .iter()
                 .enumerate()
                 .filter(|(_, &done)| done)
                 .map(|(idx, _)| {
@@ -527,7 +799,7 @@ impl Downloader {
         let all_done = done_state
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .0
+            .done_flags
             .iter()
             .all(|&d| d);
         if !all_done {
@@ -563,6 +835,8 @@ impl Downloader {
         expected_etag: Option<&str>,
         token: &CancellationToken,
         abort_flag: &AtomicBool,
+        chunk_done: &AtomicBool,
+        track_live_bytes: bool,
         live_bytes: &AtomicU64,
         resumed_bytes: u64,
         added: &mut u64,
@@ -571,6 +845,10 @@ impl Downloader {
     where
         F: Fn(Progress) + Send + Sync,
     {
+        if chunk_done.load(Ordering::Acquire) {
+            return Err(ChunkError::AlreadyDone);
+        }
+
         let mut req = self
             .chunk_client
             .get(url.clone())
@@ -580,14 +858,24 @@ impl Downloader {
             req = req.header(IF_RANGE, et);
         }
 
+        let send_timeout = if self.is_proxied {
+            Duration::from_secs(12)
+        } else {
+            Duration::from_secs(20)
+        };
         let response = tokio::select! {
             biased;
             _ = token.cancelled() => return Err(ChunkError::Cancelled),
-            res = req.send() => match res {
-                Ok(r) => r,
-                Err(e) => return Err(ChunkError::Retryable(Error::Transport(e))),
+            res = tokio::time::timeout(send_timeout, req.send()) => match res {
+                Ok(Ok(r)) => r,
+                Ok(Err(e)) => return Err(ChunkError::Retryable(Error::Transport(e))),
+                Err(_) => return Err(ChunkError::Retryable(net_timeout_err())),
             },
         };
+
+        if chunk_done.load(Ordering::Acquire) {
+            return Err(ChunkError::AlreadyDone);
+        }
 
         let status = response.status().as_u16();
         if status == 200 {
@@ -641,18 +929,28 @@ impl Downloader {
         let mut buf = Vec::with_capacity(expected_len);
         let mut stream = response.bytes_stream();
         let mut since_report: u64 = 0;
+        let stream_started = Instant::now();
+        let idle_timeout = if self.is_proxied {
+            Duration::from_secs(12)
+        } else {
+            Duration::from_secs(25)
+        };
 
         loop {
             if abort_flag.load(Ordering::SeqCst) {
                 return Err(ChunkError::Cancelled);
             }
+            if chunk_done.load(Ordering::Acquire) {
+                return Err(ChunkError::AlreadyDone);
+            }
             let item = tokio::select! {
                 biased;
                 _ = token.cancelled() => return Err(ChunkError::Cancelled),
-                next = stream.next() => match next {
-                    Some(Ok(c)) => c,
-                    Some(Err(e)) => return Err(ChunkError::Retryable(Error::Transport(e))),
-                    None => break,
+                next = tokio::time::timeout(idle_timeout, stream.next()) => match next {
+                    Ok(Some(Ok(c))) => c,
+                    Ok(Some(Err(e))) => return Err(ChunkError::Retryable(Error::Transport(e))),
+                    Ok(None) => break,
+                    Err(_) => return Err(ChunkError::Retryable(net_timeout_err())),
                 },
             };
             if buf.len() + item.len() > expected_len {
@@ -661,21 +959,33 @@ impl Downloader {
                 )));
             }
             buf.extend_from_slice(&item);
-            let n = item.len() as u64;
-            *added += n;
-            since_report += n;
-            let cur = live_bytes.fetch_add(n, Ordering::Relaxed) + n;
-            if since_report >= 128 * 1024 {
-                since_report = 0;
-                progress(Progress {
-                    bytes: cur.min(total),
-                    total: Some(total),
-                    resumed_from: resumed_bytes,
-                });
+            if track_live_bytes {
+                let n = item.len() as u64;
+                *added += n;
+                since_report += n;
+                let cur = live_bytes.fetch_add(n, Ordering::Relaxed) + n;
+                if since_report >= 256 * 1024 {
+                    since_report = 0;
+                    progress(Progress {
+                        bytes: cur.min(total),
+                        total: Some(total),
+                        resumed_from: resumed_bytes,
+                    });
+                }
+            }
+
+            // Zombie-node abandonment (proxied mode only):
+            // Only drop truly dead/trickling sockets (< 16 KiB/s after 10s, and never kill a chunk
+            // that is already >= 50% complete and actively flowing!).
+            if self.is_proxied && buf.len() * 2 < expected_len {
+                let elapsed = stream_started.elapsed();
+                if elapsed >= Duration::from_secs(10) && buf.len() < 160 * 1024 {
+                    return Err(ChunkError::Retryable(net_timeout_err()));
+                }
             }
         }
 
-        if since_report > 0 {
+        if track_live_bytes && since_report > 0 {
             let cur = live_bytes.load(Ordering::Relaxed);
             progress(Progress {
                 bytes: cur.min(total),
@@ -696,6 +1006,7 @@ impl Downloader {
 }
 
 enum ChunkError {
+    AlreadyDone,
     ServerNoRange,
     Cancelled,
     Retryable(Error),

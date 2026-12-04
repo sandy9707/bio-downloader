@@ -36,7 +36,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 pub use tokio_util::sync::CancellationToken;
 
 #[derive(Clone)]
@@ -189,21 +189,39 @@ impl Downloader {
         let is_proxied = matches!(route, NetworkRoute::Proxy(_));
         let builder = reqwest::Client::builder()
             .no_proxy()
+            .tcp_nodelay(true)
             .user_agent("BioDownloader-Pro/3.0")
             // The scheduler owns retry attempts and waits, including protocol NACKs.
             // This does not disable TCP address attempts or unstarted pool recovery.
             .retry(reqwest::retry::never())
             .redirect(hf_redirect::policy())
-            .connect_timeout(Duration::from_secs(30))
-            .read_timeout(Duration::from_secs(60));
+            .connect_timeout(if is_proxied {
+                Duration::from_secs(10)
+            } else {
+                Duration::from_secs(20)
+            })
+            .read_timeout(if is_proxied {
+                Duration::from_secs(25)
+            } else {
+                Duration::from_secs(60)
+            });
         let chunk_builder = reqwest::Client::builder()
             .no_proxy()
+            .tcp_nodelay(true)
             .user_agent("BioDownloader-Pro/3.0")
             .retry(reqwest::retry::never())
             .redirect(hf_redirect::policy())
             .pool_max_idle_per_host(0)
-            .connect_timeout(Duration::from_secs(20))
-            .read_timeout(Duration::from_secs(30));
+            .connect_timeout(if is_proxied {
+                Duration::from_secs(4)
+            } else {
+                Duration::from_secs(12)
+            })
+            .read_timeout(if is_proxied {
+                Duration::from_secs(10)
+            } else {
+                Duration::from_secs(25)
+            });
         let (builder, chunk_builder) = match route {
             NetworkRoute::Direct => (builder, chunk_builder),
             NetworkRoute::Proxy(url) => (
@@ -671,17 +689,27 @@ impl Downloader {
     ) -> Result<DownloadResult, Error> {
         cancelled(token, bytes)?;
         if let Some(expected) = &request.md5 {
-            let mut file = tokio::fs::File::open(partial).await?;
-            let mut digest = Md5::new();
-            let mut buffer = vec![0; 64 * 1024];
-            loop {
-                let n = tokio::select! { biased; _ = token.cancelled() => return Err(Error::Cancelled { bytes }), n = file.read(&mut buffer) => n? };
-                if n == 0 {
-                    break;
+            let partial_owned = partial.to_path_buf();
+            let cancel_token = token.clone();
+            let actual = tokio::task::spawn_blocking(move || -> Result<String, Error> {
+                use std::io::Read;
+                let mut file = std::fs::File::open(&partial_owned)?;
+                let mut digest = Md5::new();
+                let mut buffer = vec![0u8; 4 * 1024 * 1024];
+                loop {
+                    if cancel_token.is_cancelled() {
+                        return Err(Error::Cancelled { bytes });
+                    }
+                    let n = file.read(&mut buffer)?;
+                    if n == 0 {
+                        break;
+                    }
+                    digest.update(&buffer[..n]);
                 }
-                digest.update(&buffer[..n]);
-            }
-            let actual = format!("{:x}", digest.finalize());
+                Ok(format!("{:x}", digest.finalize()))
+            })
+            .await
+            .map_err(|_| Error::Io(std::io::Error::other("md5 worker failed")))??;
             if !actual.eq_ignore_ascii_case(expected) {
                 return Err(Error::Md5Mismatch {
                     expected: expected.clone(),
@@ -712,6 +740,7 @@ impl Downloader {
 mod round43_phase_tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+    use tokio::io::AsyncReadExt;
     async fn fixture(
         response: &'static [u8],
         delay: Duration,
@@ -816,7 +845,7 @@ mod round43_phase_tests {
     }
     #[tokio::test]
     async fn parallel_range_downloads_large_file_with_md5_and_cleanup() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::io::AsyncWriteExt;
         let total_len: usize = 5 * 1024 * 1024 + 12345; // > 4 MiB => 2 parallel chunks
         let payload: Arc<Vec<u8>> = Arc::new((0..total_len).map(|i| ((i * 31 + 7) % 251) as u8).collect());
         let expected_md5 = format!("{:x}", Md5::digest(&*payload));

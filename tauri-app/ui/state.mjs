@@ -54,6 +54,7 @@ export function safeComponent(value) {
 }
 export function absoluteDirectory(value) { return typeof value === 'string' && !/[\x00-\x1f]/.test(value) && (/^\//.test(value) || /^[a-z]:[\\/]/i.test(value) || /^\\\\[^\\]+\\[^\\]+/.test(value)); }
 export function settlementText(task) {
+  if (task?.billing_exempt) return '官方组件 / 安装包 · 加速下载免扣流量';
   if (!task.settlement) return '';
   return task.settlement.confirmed ? '文件已完成，流量结算已确认' : '文件已完成，流量结算待核实';
 }
@@ -180,8 +181,8 @@ export function controlReason(task, action, { connected = true, ready = true, fa
   if (fault || task.persistence_fault) return '任务状态写入失败，请先恢复保存';
   if (busy) return '此任务操作尚未返回';
   const active = ['preparing', 'queued', 'running', 'retrywaiting', 'paused'];
-  if (action === 'authorize') return task.state !== 'paused' ? '只能为暂停任务重供来源' : !task.needs_authorization ? '无需重新授权' : '';
-  if (action === 'pause') return active.includes(task.state) && task.state !== 'paused' ? '' : '此状态不能暂停';
+  if (action === 'authorize') return !['paused', 'failed', 'cancelled'].includes(task.state) ? '当前状态不支持重供来源' : !task.needs_authorization ? '无需重新授权' : '';
+  if (action === 'pause') return active.includes(task.state) && task.state !== 'paused' && task.control !== 'pause' ? '' : task.control === 'pause' ? '正在暂停中' : '此状态不能暂停';
   if (action === 'cancel') return active.includes(task.state) ? '' : '任务已结束';
   if (task.needs_authorization) return '需重新提供原下载来源；登录不能解除此状态';
   if (action === 'resume') {
