@@ -776,22 +776,57 @@
        【传输列表专属样式】
        ========================================== */
     .transfers-container {
-      max-width: 900px;
-      margin: 0 auto;
       width: 100%;
+      max-width: none;
+      margin: 0;
       display: flex;
       flex-direction: column;
-      gap: 1.5rem;
+      gap: 0.75rem;
     }
 
     .transfers-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding-bottom: 1rem;
-      border-bottom: 1px solid var(--border-color);
+      padding: 0;
+      border-bottom: none;
       flex-wrap: wrap;
-      gap: 1rem;
+      gap: 0.75rem;
+    }
+
+    .transfers-top-right {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-shrink: 0;
+    }
+
+    .transfers-batch-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.55rem 0.75rem;
+      min-height: 36px;
+    }
+
+    .transfers-batch-left {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+    }
+
+    .transfers-batch-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+
+    .transfers-batch-actions .btn {
+      white-space: nowrap;
+      flex: 0 0 auto;
     }
 
     .transfer-sub-tabs {
@@ -1274,7 +1309,19 @@
     #bioProjectPanel > label { font-size: 1rem; font-weight: 650; color: var(--text-primary); }
     .dir-select-group > input { min-width: 0; flex: 1 1 0; }
     .dir-select-group > button { flex: none; white-space: nowrap; }
-    .project-search { max-width: 42rem; margin-top: .5rem; }
+    .query-row.project-search { display: flex; gap: 0.6rem; align-items: stretch; margin-top: 0.5rem; width: 100%; }
+    .query-row.project-search textarea { flex: 1 1 0; min-width: 0; min-height: 78px; resize: vertical; line-height: 1.5; }
+    .query-row.project-search .query-actions { display: flex; flex-direction: column; gap: 0.45rem; flex-shrink: 0; }
+    .query-row.project-search .query-actions button { min-width: 96px; white-space: nowrap; }
+    @media (max-width: 640px) {
+      .query-row.project-search { flex-direction: column; }
+      .query-row.project-search .query-actions { flex-direction: row; flex-wrap: wrap; }
+    }
+    .format-toggle-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin-top: 0.55rem; }
+    .format-toggle-bar .format-label { font-size: 0.82rem; color: var(--text-muted); font-weight: 600; }
+    .format-toggle-bar button { padding: 0.32rem 0.72rem; border-radius: 999px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-main); font-size: 0.8rem; cursor: pointer; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
+    .format-toggle-bar button:hover { border-color: var(--primary); color: var(--text-primary); }
+    .format-toggle-bar button.selected { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
     #bioProjectCancelBtn[hidden] { display: none; }
     #bioProjectResult { color: var(--text-muted); margin: 14px 0 8px; font-size: .81rem; }
     .project-toolbar { display:flex; align-items:center; gap:.45rem; flex-wrap:wrap; margin:.65rem 0; }
@@ -1408,25 +1455,35 @@
       <div class="card">
         <div class="form-group" id="bioProjectPanel">
           <div class="label-row">
-            <label for="bioProjectInput">综合查询（支持 BioProject / SRP / SRR / HRA / CRA / GSE / GPL / GSM）</label>
+            <label for="bioProjectInput">综合查询（支持 BioProject / SRP / SRR / HRA / HRR / CRA / CRR / GSE / GPL / GSM）</label>
             <div class="example-picker-wrap has-menu" id="bioProjectExampleWrap">
-              <button class="example-chip" type="button" id="bioProjectExampleBtn" onclick="fillUnifiedExample('PRJNA727404')" title="点击填入默认项目示例；悬停可选更多代表性编号">填入示例：PRJNA727404 ▾</button>
+              <button class="example-chip" type="button" id="bioProjectExampleBtn" onclick="fillUnifiedExample('PRJNA727404')" title="点击填入默认项目示例；悬停展开三区域层级编号菜单">填入示例：PRJNA727404 ▾</button>
               <div class="example-picker-menu" id="bioProjectExampleMenu" role="menu" aria-label="综合查询编号示例">
-                <div class="example-picker-head">点击填入 · 悬停切换代表性编号</div>
+                <div class="example-picker-head">点击填入 · 项目顶格、子编号右缩进</div>
               </div>
             </div>
           </div>
-          <div class="dir-select-group project-search">
-            <input type="text" id="bioProjectInput" placeholder="输入项目、Run、GSA 或 GEO 编号，例如 PRJNA727404、GSE13575、GPL570" oninput="this.value=BioDownloadSources.normalizeValue('bioproject',this.value)">
-            <button class="btn btn-primary" id="bioProjectQueryBtn" onclick="queryBioProject()">查询编号</button>
-            <button class="btn btn-secondary" id="bioProjectCancelBtn" hidden onclick="cancelBioProjectCheck()">取消</button>
+          <div class="query-row project-search">
+            <textarea id="bioProjectInput" rows="3" placeholder="例如 PRJNA727404、SRR14424777、HRA006275、CRA002390、GSE13575 或 GSM341578"></textarea>
+            <div class="query-actions">
+              <button class="btn btn-primary" id="bioProjectQueryBtn" onclick="queryBioProject(undefined, 'files')">查询文件</button>
+              <button class="btn btn-secondary" id="bioProjectQueryProjectBtn" onclick="queryBioProject(undefined, 'project')" title="输入子编号（SRR / ERR / DRR / HRR / CRR / GSM）时反查所属父项目全部编号">查询项目</button>
+              <button class="btn btn-secondary" id="bioProjectCancelBtn" hidden onclick="cancelBioProjectCheck()">取消</button>
+            </div>
           </div>
-          <div id="bioProjectResult" role="status">支持 BioProject / SRP / SRR / CRA / HRA 测序查询，以及 GSE（Matrix + 补充文件）、GPL（Annot + Platform Table）、GSM（样本补充文件 + 关联 SRA）。</div>
+          <div id="bioProjectFormatBar" class="format-toggle-bar" role="group" aria-label="检索与默认下载格式">
+            <span class="format-label">默认下载格式：</span>
+            <button type="button" data-lite-format="sra" class="selected" aria-pressed="true" onclick="setBioProjectFormat('sra')">SRA 原始归档（默认）</button>
+            <button type="button" data-lite-format="fastq" aria-pressed="false" onclick="setBioProjectFormat('fastq')">FASTQ 测序文件</button>
+            <button type="button" data-lite-format="all" aria-pressed="false" onclick="setBioProjectFormat('all')">全部格式（SRA + FASTQ）</button>
+          </div>
+          <div id="bioProjectResult" role="status">「查询文件」（默认 / Enter）：输入项目编号展开全部子编号，输入子编号仅查这几个编号；「查询项目」：输入子编号反查所属父项目全部编号。Shift+Enter 换行。</div>
           <div id="bioProjectChoices"></div>
           <div id="bioProjectToolbar" class="project-toolbar" hidden>
             <button class="btn btn-secondary btn-sm" onclick="selectBioProjectRuns('all')">全选</button>
             <button class="btn btn-secondary btn-sm" onclick="selectBioProjectRuns('none')">取消全选</button>
             <button class="btn btn-secondary btn-sm" onclick="selectBioProjectRuns('invert')">反选</button>
+            <button class="btn btn-secondary btn-sm" onclick="resetBioProjectColWidths()" title="恢复自适应列宽">重置列宽</button>
             <span id="bioProjectSelected"></span>
             <button id="bioProjectPrev" class="btn btn-secondary btn-sm" onclick="turnBioProjectPage(-1)">上一页</button>
             <span id="bioProjectPage"></span>
@@ -1521,33 +1578,42 @@
             <button class="sub-tab-btn" id="tabBtnCompleted" onclick="switchTransferSubTab('completed')">已完成 (<span id="completedCount">0</span>)</button>
             <button class="sub-tab-btn" id="tabBtnFailed" onclick="switchTransferSubTab('failed')">下载失败 (<span id="failedCount">0</span>)</button>
           </div>
-          <div class="transfer-actions transfer-toolbar-right">
+          <div class="transfers-top-right">
+            <input type="text" class="transfer-search" id="transferSearchInput" placeholder="搜索文件名…" oninput="onTransferSearch(event)">
+            <button class="btn btn-secondary btn-sm" onclick="openDownloadsDirectory()" title="打开默认下载目录">打开目录</button>
+          </div>
+        </div>
+
+        <div class="transfers-batch-bar">
+          <div class="transfers-batch-left">
             <label class="transfer-select-all-label" id="transferSelectAllWrap" style="display: none;" title="全选/取消全选当前列表">
               <input type="checkbox" id="transferSelectAllCheckbox" onchange="toggleSelectAllTransfers(this.checked)">
               <span id="transferSelectAllText">全选</span>
             </label>
-            <input type="text" class="transfer-search" id="transferSearchInput" placeholder="搜索任务名称…" oninput="onTransferSearch(event)">
-            <button class="btn btn-secondary" id="btnPauseAll" onclick="pauseAllDownloads()" style="display: none; font-size: 0.82rem; padding: 0.4rem 0.8rem;">全部暂停</button>
-            <button class="btn btn-secondary" id="btnResumeAll" onclick="resumeAllDownloads()" style="display: none; font-size: 0.82rem; padding: 0.4rem 0.8rem;">全部恢复</button>
-            <button class="btn btn-secondary" id="btnCancelAll" onclick="cancelAllDownloads()" style="display: none; font-size: 0.82rem; padding: 0.4rem 0.8rem;">全部取消</button>
-            <button class="btn btn-secondary" onclick="openDownloadsDirectory()" style="font-size: 0.82rem; padding: 0.4rem 0.8rem;">打开下载目录</button>
-            <button class="btn btn-primary" id="btnRetryAllFailed" onclick="retryAllFailedDownloads()" style="display: none; font-size: 0.82rem; padding: 0.4rem 0.8rem;">一键重试全部</button>
-            <button class="btn btn-primary" id="btnVerifyRepairCompleted" onclick="verifyRepairAllCompleted()" style="display:none; font-size: 0.8rem; padding: 0.36rem 0.72rem;" title="使用自研下载器检测 SRA / FASTQ.GZ / BAM 坏块并原地无副本修复">一键校验修复</button>
-            <button class="btn btn-secondary" id="btnVerifyCompleted" onclick="verifyAllCompletedMd5()" style="display:none; font-size: 0.8rem; padding: 0.36rem 0.72rem;" title="校验所有未核验已完成文件的 MD5">校验 MD5</button>
-            <button class="btn btn-primary" id="btnRedownloadMismatched" onclick="redownloadAllMismatched()" style="display:none; font-size: 0.8rem; padding: 0.36rem 0.72rem;">重下异常文件</button>
-            <button class="btn btn-secondary" id="btnStopMd5" onclick="stopCompletedMd5()" style="display:none; font-size: 0.8rem; padding: 0.36rem 0.72rem;">停止校验</button>
-            <button class="btn btn-danger" id="btnClearCompleted" onclick="clearCompletedDownloads()" style="display: none; font-size: 0.8rem; padding: 0.36rem 0.72rem;">清空已完成</button>
-            <button class="btn btn-danger" id="btnClearFailed" onclick="clearFailedDownloads()" style="display: none; font-size: 0.82rem; padding: 0.4rem 0.8rem;">清空失败记录</button>
+            <div class="transfer-stats-line" id="transferStatsLine"></div>
+          </div>
+          <div class="transfers-batch-actions">
+            <button class="btn btn-secondary btn-sm" id="btnPauseAll" onclick="pauseAllDownloads()" style="display: none;">全部暂停</button>
+            <button class="btn btn-secondary btn-sm" id="btnResumeAll" onclick="resumeAllDownloads()" style="display: none;">全部恢复</button>
+            <button class="btn btn-secondary btn-sm" id="btnCancelAll" onclick="cancelAllDownloads()" style="display: none;">全部取消</button>
+            <button class="btn btn-primary btn-sm" id="btnRetryAllFailed" onclick="retryAllFailedDownloads()" style="display: none;">一键重试全部</button>
+            <button class="btn btn-primary btn-sm" id="btnVerifyRepairCompleted" onclick="verifyRepairAllCompleted()" style="display: none;" title="使用自研下载器检测 SRA / FASTQ.GZ / BAM 坏块并原地无副本修复">一键校验修复</button>
+            <button class="btn btn-secondary btn-sm" id="btnVerifyCompleted" onclick="verifyAllCompletedMd5()" style="display: none;" title="校验所有未核验已完成文件的 MD5">校验 MD5</button>
+            <button class="btn btn-primary btn-sm" id="btnRedownloadMismatched" onclick="redownloadAllMismatched()" style="display: none;">重下异常文件</button>
+            <button class="btn btn-secondary btn-sm" id="btnStopMd5" onclick="stopCompletedMd5()" style="display: none;">停止校验</button>
+            <button class="btn btn-secondary btn-sm" id="btnClearCompleted" onclick="clearCompletedDownloads(false)" style="display: none;" title="仅清空已完成列表记录，完整保留本地磁盘文件">清空记录</button>
+            <button class="btn btn-danger btn-sm" id="btnClearCompletedAndFiles" onclick="clearCompletedDownloads(true)" style="display: none;" title="清空记录并永久删除对应的本地文件（需弹窗二次确认）">清空记录和文件</button>
+            <button class="btn btn-secondary btn-sm" id="btnClearFailed" onclick="clearFailedDownloads(false)" style="display: none;" title="仅清空失败列表记录，保留本地残留文件">清空记录</button>
+            <button class="btn btn-danger btn-sm" id="btnClearFailedAndFiles" onclick="clearFailedDownloads(true)" style="display: none;" title="清空失败记录并永久删除残留临时文件（需弹窗二次确认）">清空记录和文件</button>
           </div>
         </div>
 
-        <div class="pending-queue-bar">
+        <div class="pending-queue-bar" id="pendingQueueBar" style="display: none;">
           <span id="pendingQueueSummary" role="status" aria-live="polite">待开始 0 个文件</span>
           <div id="pendingQueueActions"></div>
         </div>
         <div id="transferBatchError" role="alert" hidden style="color: var(--status-error);padding:12px;white-space:pre-wrap;"></div>
         <!-- 正在下载列表 -->
-        <div class="transfer-stats-line" id="transferStatsLine"></div>
         <div class="transfer-list-container" id="transferDownloadingList">
           <div class="empty-state" id="emptyDownloadingState">
             <div class="empty-icon"><svg class="ui-icon ui-icon-lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
@@ -1985,20 +2051,6 @@
           </div>
           <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.25rem; line-height:1.55;">作用于 CNCB 国内镜像、GSA 与 GSA-Human 的 HTTPS 自研 curl 分段下载。推荐 Auto：自动探测并动态提升至最高 24 分段，遇 HTTP 502/503/429 自动降并发避让并锁定在稳定分段数。</div>
         </div>
-        <!-- 低功耗模式 -->
-        <div class="form-group" style="margin-top:1.5rem;">
-          <label style="font-weight:600;">低功耗模式</label>
-          <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem; padding:0.75rem; background:var(--bg-input); border-radius:8px; border:1px solid var(--border-color);">
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem;">
-              <div style="font-size:0.9rem; color:var(--text-muted); flex:1 1 420px;"><strong>低功耗模式：</strong>适合笔记本或容易发热的电脑。开启后单文件最多16线程、合计最多32连接。</div>
-              <label class="switch">
-                <input type="checkbox" id="settingsLowPowerToggle" onchange="toggleLowPowerMode(this.checked)">
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-          </div>
-          <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.35rem;">切换设置后，仅对下一批新开始的下载任务生效，正在下载的任务不受影响。</div>
-        </div>
 
         <div class="form-group" style="margin-top:1.5rem;">
           <label style="font-weight:600;">下载文件检查</label>
@@ -2014,10 +2066,18 @@
         </div>
 
         <div class="form-group" style="margin-top:1.5rem;">
-          <label><input type="checkbox" id="settingsStagingToggle" onchange="saveStagingSettings()"> 使用中转目录下载</label>
-          <p class="settings-hint">先写入稳定磁盘，逐文件检查完成后复制到最终目录，校验一致再删除中转文件。两处均检查空间；中转模式逐文件执行，保留原有最终目录断点的任务仍在原位置续传。</p>
-          <div id="stagingOptions" hidden>
-            <input id="settingsStagingDir" aria-label="中转目录" placeholder="指定稳定磁盘上的中转目录" onchange="saveStagingSettings()">
+          <div class="settings-row">
+            <div>
+              <strong id="stagingToggleLabel">使用中转目录下载</strong>
+              <p>先写入稳定磁盘，逐文件检查完成后复制到最终目录，校验一致再删除中转文件。两处均检查空间；保留原有最终目录断点的任务仍在原位置续传。</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="settingsStagingToggle" aria-labelledby="stagingToggleLabel" onchange="saveStagingSettings()">
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+          <div id="stagingOptions" hidden style="margin-top:0.55rem; display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+            <input id="settingsStagingDir" aria-label="中转目录" placeholder="指定稳定磁盘上的中转目录" onchange="saveStagingSettings()" style="flex:1; min-width:220px;">
             <button class="btn btn-secondary" onclick="chooseStagingDir()">选择中转目录</button>
           </div>
         </div>
@@ -2025,18 +2085,18 @@
         <div class="form-group" style="margin-top:1.5rem;">
           <label style="font-weight:600;">下载故障排查与诊断日志</label>
           <div style="margin-top:0.5rem; padding: 0.75rem; background:var(--bg-input); border-radius: 8px; border: 1px solid var(--border-color); display:flex; flex-direction:column; gap:0.75rem;">
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem;">
-              <div style="font-size:0.9rem; color:var(--text-muted);">
-                记录详细下载诊断日志：
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:nowrap; gap:1rem;">
+              <div style="flex:1; min-width:0; font-size:0.9rem; color:var(--text-muted);">
+                记录详细下载诊断日志
               </div>
-              <label class="switch">
+              <label class="switch" style="flex:0 0 44px; margin-left:auto;">
                 <input type="checkbox" id="settingsLoggingToggle" onchange="toggleLogging(this.checked)">
                 <span class="switch-slider"></span>
               </label>
             </div>
             <div style="font-size:0.8rem; color:var(--text-muted); border-top:1px solid var(--border-color); padding-top:0.5rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-              <span>如果下载经常报错失败，请开启日志并在复现报错后在此处查看和管理日志。</span>
-              <button class="btn btn-secondary btn-sm" onclick="openLogManagerModal()">管理错误日志</button>
+              <span>如果下载经常报错失败，请开启日志并在复现报错后在此处查看、管理并一键上传给技术支持。</span>
+              <button class="btn btn-secondary btn-sm" onclick="openLogManagerModal()">管理与上传错误日志</button>
             </div>
           </div>
         </div>
@@ -2049,7 +2109,11 @@
               <p style="margin:0 0 0.45rem 0;">在使用过程中遇到任何问题，欢迎扫码或搜索群号加入官方技术支持交流群：</p>
               <p style="margin:0; font-weight:600; color:var(--text-primary);">官方支持 QQ 群：1102855142</p>
               <p style="margin:0.3rem 0 0 0; font-size:0.82rem;">工作时间：周一至周五 9:00–21:00</p>
-              <p style="margin:0.3rem 0 0 0; font-size:0.82rem;">Lite 官网与下载页：<code>https://biodown.ye.aimeals.cn/downloads/lite/download.html</code></p>
+              <p style="margin:0.35rem 0 0 0; font-size:0.82rem; display:flex; flex-wrap:wrap; gap:0.65rem; align-items:center;">
+                <a href="#" onclick="event.preventDefault();openOfficialExternalLink('https://biodown.ye.aimeals.cn/downloads/lite/download.html')" style="color:var(--primary-color); text-decoration:underline;">Lite 官网与下载页</a>
+                <a href="#" onclick="event.preventDefault();openOfficialExternalLink('https://biodown.ye.aimeals.cn/')" style="color:var(--primary-color); text-decoration:underline;">BioDownloader 官网</a>
+                <a href="#" onclick="event.preventDefault();openOfficialExternalLink('https://github.com/sandy9707/bio-downloader/releases')" style="color:var(--primary-color); text-decoration:underline;">GitHub Releases（官方发布渠道）</a>
+              </p>
             </div>
             <div style="flex-shrink:0; display:flex; flex-direction:column; align-items:center; gap:0.3rem; padding:0.5rem; background:#ffffff; border-radius:12px; border:1px solid var(--border-color); box-shadow:0 2px 8px rgba(15,23,42,0.06); cursor:zoom-in;" onclick="openQrLightbox('img/support-qq-qr.png')" title="点击放大二维码，QQ 扫码加入 1102855142">
               <img src="img/support-qq-qr.png" alt="官方支持 QQ 群二维码（1102855142）" style="width:108px; height:108px; display:block; border-radius:6px;">
@@ -2066,9 +2130,9 @@
         <div class="form-group" style="margin-top:2rem; padding-top:1.5rem; border-top: 1px solid var(--border-color);">
           <label style="font-weight:600; color: var(--status-error);">危险操作</label>
           <div style="margin-top:0.5rem;">
-            <button class="btn btn-danger" onclick="clearSettings()">重置下载偏好</button>
+            <button class="btn btn-danger" onclick="clearSettings()">重置本地所有配置</button>
           </div>
-          <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.35rem;">重置下载偏好并关闭应用；传输记录、断点和已下载文件不会删除。</div>
+          <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.35rem;">重置本地所有偏好配置并退出当前账号；传输记录、断点和已下载文件不会删除。</div>
         </div>
       </div>
     </div>
@@ -2090,8 +2154,8 @@
       </div>
       <div style="display: flex; gap: 0.6rem; justify-content: flex-end; flex-wrap: wrap;">
         <button class="btn btn-secondary" onclick="closeDeleteTransferModal()" style="font-size: 0.85rem; padding: 0.45rem 0.9rem;">取消</button>
-        <button class="btn btn-secondary" onclick="confirmDeleteTransfer(false)" style="font-size: 0.85rem; padding: 0.45rem 0.9rem;">仅删除记录</button>
-        <button class="btn btn-danger" onclick="confirmDeleteTransfer(true)" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; background: var(--danger-grad); border: none;">删除记录和文件</button>
+        <button class="btn btn-secondary" id="btnConfirmDeleteRecordsOnly" onclick="confirmDeleteTransfer(false)" style="font-size: 0.85rem; padding: 0.45rem 0.9rem;">仅删除记录</button>
+        <button class="btn btn-danger" id="btnConfirmDeleteWithFiles" onclick="confirmDeleteTransfer(true)" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; background: var(--danger-grad); border: none;">删除记录和文件</button>
       </div>
     </div>
   </div>
@@ -2139,12 +2203,15 @@
     <div class="modal" style="max-width: 750px; width: 90%;">
       <h3>下载诊断日志管理</h3>
       <p style="color:var(--text-muted);font-size:0.8rem;margin-bottom:1rem;text-align:left;">
-        这里是最近 7 天内您开启日志记录后捕获的 Axel 下载命令与报错输出。可在此查看日志，排查下载失败原因。
+        这里是最近 7 天内您开启日志记录后捕获的下载诊断日志。可在此查看、删除，或一键上传给技术人员协助排查（上传需先在「我的」中登录账号，敏感凭据会自动脱敏）。
       </p>
       
       <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem;">
         <button class="btn btn-secondary" onclick="localLogsList.forEach(log=>checkedLogFiles.add(log.name));renderLocalLogsTable(localLogsList)">全选</button>
         <button class="btn btn-secondary" onclick="checkedLogFiles.clear();renderLocalLogsTable(localLogsList)">取消全选</button>
+        <button class="btn btn-primary" id="btnUploadCheckedLogs" onclick="uploadCheckedLogs()">上传已勾选</button>
+        <button class="btn btn-secondary" onclick="uploadRecentErrorLogs(30)">上传近 30 分钟错误</button>
+        <button class="btn btn-secondary" onclick="uploadRecentErrorLogs(1440)">上传近 24 小时错误</button>
       </div>
       <!-- 日志列表 -->
       <div style="max-height: 250px; overflow-y: auto; background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.5rem; text-align: left; margin-bottom: 1rem;">
@@ -2169,6 +2236,7 @@
           <pre id="logPreviewContent" style="font-family: monospace; font-size: 0.75rem; white-space: pre-wrap; word-break: break-all; color: #cbd5e1; margin: 0;"></pre>
         </div>
         <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
+          <button class="btn btn-primary" id="btnUploadSelectedLog" style="font-size: 0.75rem; padding: 0.25rem 0.75rem;" onclick="uploadSelectedLog()">一键上传此日志给技术人员</button>
           <button class="btn btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.65rem;" onclick="hideLogPreview()">隐藏预览</button>
         </div>
       </div>

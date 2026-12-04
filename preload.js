@@ -26,9 +26,9 @@ contextBridge.exposeInMainWorld('api', {
 
   // 下载管理
   checkSize: (type, inputVal, source) => ipcRenderer.invoke('check-download-size', { type, inputVal, source }),
-  queryBioProject: (project, checkId) => ipcRenderer.invoke('query-bioproject', { project, checkId }),
+  queryBioProject: (project, checkId, mode) => ipcRenderer.invoke('query-bioproject', { project, checkId, mode }),
   checkHraSource: (input) => ipcRenderer.invoke('check-hra-source', input),
-  checkProjectSource: (runs, source, checkId) => ipcRenderer.invoke('check-project-source', { runs, source, checkId }),
+  checkProjectSource: (runs, source, checkId, formatMode) => ipcRenderer.invoke('check-project-source', { runs, source, checkId, formatMode }),
   cancelProjectCheck: (checkId) => ipcRenderer.invoke('cancel-project-check', { checkId }),
   queryBioSample: (biosample) => ipcRenderer.invoke('query-biosample', { biosample }),
   startDownload: (files, targetDir, token, maxConcurrent) => ipcRenderer.invoke('start-download', { files, targetDir, token, maxConcurrent }),
@@ -70,12 +70,15 @@ contextBridge.exposeInMainWorld('api', {
   getLogsList: () => ipcRenderer.invoke('get-logs-list'),
   readLogContent: (filename) => ipcRenderer.invoke('read-log-content', filename),
   deleteLog: (filename) => ipcRenderer.invoke('delete-log', filename),
+  uploadLog: (filename, content) => ipcRenderer.invoke('lite-upload-log', { filename, content }),
 
   // 扩展插件生态 (FTP / SFTP 等)
   getPluginVersions: () => ipcRenderer.invoke('plugin-get-versions'),
   getPluginStatus: () => ipcRenderer.invoke('plugin-get-status'),
   installPlugin: (pluginId) => ipcRenderer.invoke('plugin-install', { pluginId }),
   setPluginPath: (pluginId, binaryPath) => ipcRenderer.invoke('plugin-set-path', { pluginId, binaryPath }),
+  getPluginDownloadSpec: (pluginId) => ipcRenderer.invoke('plugin-download-spec', { pluginId }),
+  installPluginArchive: (pluginId, archivePath) => ipcRenderer.invoke('plugin-install-archive', { pluginId, archivePath }),
   selectPluginFile: () => ipcRenderer.invoke('select-plugin-file'),
 
   // 传输记录物理文件持久化 (防止重启/便携版解压后丢记录)

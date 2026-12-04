@@ -2,15 +2,15 @@
 const { performance } = require('node:perf_hooks');
 const { cncbProjectRuns } = require('./cncb-project-runs');
 const { createCncbNative, createCncbPage } = require('./cncb-source');
+const { ddbjRuns } = require('./ddbj-metadata');
 const insdcRun = /^[SED]RR\d+$/;
 const failure = (state, message) => Object.assign(new Error(message), { metadataState:state });
 
-async function enaRuns(accession, project, get, signal) {
-  const field = project ? 'study_accession' : 'sample_accession';
+async function enaRuns(accession, field, get, signal) {
   const params = { result:'read_run', query:`${field}="${accession}"`, format:'json' };
   async function request(endpoint, extra, limit) {
     const url = 'https://www.ebi.ac.uk/ena/portal/api/' + endpoint + '?' + new URLSearchParams({...params,...extra});
-    const response = await get(url, { signal, proxy:false, timeout:30000, maxContentLength:limit });
+    const response = await get(url, { signal, proxy:false, timeout:15000, maxContentLength:limit });
     if (response.status !== undefined && response.status !== 200) throw Object.assign(new Error(`ENA HTTP ${response.status}`),{response});
     return response.data;
   }
@@ -20,11 +20,18 @@ async function enaRuns(accession, project, get, signal) {
   if (typeof counted?.count !== 'string' || !/^\d+$/.test(counted.count) || !Number.isSafeInteger(Number(counted.count))) throw failure('invalid','ENA 独立计数无效');
   if (!Array.isArray(rows) || rows.some(row => {
     if (typeof row?.run_accession !== 'string' || !insdcRun.test(row.run_accession) || typeof row[field] !== 'string') return true;
-    return project ? row[field] !== accession : !row[field].split(';').includes(accession);
+    return field === 'study_accession' ? row[field] !== accession : !row[field].split(';').includes(accession);
   })) throw failure('invalid', 'ENA Run 或归属编号无效');
   const runs = rows.map(r => r.run_accession), expectedCount = Number(counted.count);
   if (runs.length !== expectedCount) throw failure('incomplete',`ENA 清单与独立计数不符（${runs.length}/${expectedCount}），可能截断或查询期间更新`);
   return { accession, runs, count:runs.length, complete:true, metadataSource:'ena', expectedCount };
+}
+function enaFieldFor(accession) {
+  if (/^PRJ(?:NA|EB|DB)\d+$/.test(accession)) return 'study_accession';
+  if (/^[SED]RP\d+$/.test(accession)) return 'secondary_study_accession';
+  if (/^[SED]RX\d+$/.test(accession)) return 'experiment_accession';
+  if (/^[SED]RS\d+$/.test(accession)) return 'secondary_sample_accession';
+  return 'sample_accession';
 }
 function stateOf(error) {
   if (error.metadataState) return error.metadataState;
@@ -39,34 +46,46 @@ function stateOf(error) {
 }
 const labels = {timeout:'超时',rate_limited:'限流',verification_required:'需要验证',incomplete:'清单不完整',truncated:'响应截断',pagination:'分页未核实',partial_unconfirmed:'搜索页未确认完整清单',no_runs_confirmed:'未发现 Run 链接',invalid:'响应无效',no_records:'空清单',query_unavailable:'查询失败'};
 
-function createAccessionResolver(get, load, ncbi, { page = createCncbPage(get), timeoutMs = 120000 } = {}) {
+function createAccessionResolver(get, load, ncbi, { page = createCncbPage(get), timeoutMs = 45000 } = {}) {
   return async function resolve(value, parentSignal) {
     const accession = String(value || '').trim().toUpperCase();
     const native = /^(?:CRA|CRR|PRJCA)\d+$/.test(accession);
     const project = /^PRJ(?:NA|EB|DB|CA)\d+$/.test(accession);
-    if (!native && !project && !/^(?:SAMN|SAMEA|SAMD)\d+$/.test(accession)) throw new Error('无效 BioProject / BioSample 编号');
+    const sample = /^(?:SAMN|SAMEA|SAMD)\d+$/.test(accession);
+    const insdcOther = /^[SED]R[PXS]\d+$/.test(accession);
+    if (!native && !project && !sample && !insdcOther) throw new Error('无效 BioProject / BioSample / SRA 编号');
     parentSignal?.throwIfAborted();
     const controller = new AbortController(), {signal} = controller;
     const providers = [];
-    if (native) providers.push(['cncb', () => createCncbNative((url, headers, options) => page(url, headers, {...options,signal}), load).resolve(accession)]);
-    else if (project) providers.push(['cncb', () => cncbProjectRuns(accession,page,load,signal)]);
-    else providers.push(['cncb', async () => {
-      // The BioSample tab still shares the CNCB discovery lane. Generic search
-      // links can explain an uncertain result, but cannot win enumeration.
-      const url = `https://ngdc.cncb.ac.cn/gsa/search?searchTerm=${accession}`;
-      const html = await page(url, {}, {signal});
-      if (/SecurityCheck|Verifying your browser|captcha/i.test(html)) throw failure('verification_required','CNCB 需要浏览器验证');
-      const hints = new Set(), $ = load(html);
-      $('a[href]').each((_, node) => {
-        try {
-          const link = new URL($(node).attr('href'), url);
-          const match = /^\/gsa\/browse\/insdc\/[^/]+\/([SED]RR\d+)$/.exec(link.pathname);
-          if (link.origin === 'https://ngdc.cncb.ac.cn' && match) hints.add(match[1]);
-        } catch { /* A malformed search link cannot establish a Run. */ }
-      });
-      throw Object.assign(failure(hints.size ? 'partial_unconfirmed' : 'no_runs_confirmed', 'CNCB BioSample 搜索页未确认完整 Run 集合'), {hints:[...hints]});
-    }]);
-    if (!native) providers.push(['ncbi', () => ncbi(accession,signal)], ['ena', () => enaRuns(accession,project,get,signal)]);
+    if (native) {
+      providers.push(['cncb', () => createCncbNative((url, headers, options) => page(url, headers, {...options,signal}), load).resolve(accession)]);
+    } else {
+      // Race ALL capable official INSDC metadata databases simultaneously (first valid wins):
+      // DDBJ JSON + NCBI E-utilities + EBI ENA (+ CNCB INSDC BioProject mirror).
+      providers.push(
+        ['ddbj', () => ddbjRuns(accession, get, signal)],
+        ['ncbi', () => ncbi(accession, signal)],
+        ['ena', () => enaRuns(accession, enaFieldFor(accession), get, signal)]
+      );
+      if (project) {
+        providers.push(['cncb', () => cncbProjectRuns(accession, page, load, signal)]);
+      } else if (sample) {
+        providers.push(['cncb', async () => {
+          const url = `https://ngdc.cncb.ac.cn/gsa/search?searchTerm=${accession}`;
+          const html = await page(url, {}, {signal});
+          if (/SecurityCheck|Verifying your browser|captcha/i.test(html)) throw failure('verification_required','CNCB 需要浏览器验证');
+          const hints = new Set(), $ = load(html);
+          $('a[href]').each((_, node) => {
+            try {
+              const link = new URL($(node).attr('href'), url);
+              const match = /^\/gsa\/browse\/insdc\/[^/]+\/([SED]RR\d+)$/.exec(link.pathname);
+              if (link.origin === 'https://ngdc.cncb.ac.cn' && match) hints.add(match[1]);
+            } catch { /* ignore malformed */ }
+          });
+          throw Object.assign(failure(hints.size ? 'partial_unconfirmed' : 'no_runs_confirmed', 'CNCB BioSample 搜索页未确认完整 Run 集合'), {hints:[...hints]});
+        }]);
+      }
+    }
     const evidence = providers.map(([provider]) => ({provider,state:'pending'}));
     const start = performance.now(), elapsed = () => Math.round(performance.now()-start);
     const cancel = () => controller.abort(parentSignal.reason);

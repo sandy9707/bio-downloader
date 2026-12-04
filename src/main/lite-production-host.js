@@ -37,7 +37,8 @@ function createProductionRequest(transport) {
       const cloudRefreshShare = input?.cloud === true && input.method === 'POST' && /^\/api\/cloud\/task\/[A-Za-z0-9_-]{1,96}\/share\/refresh$/.test(orderPath);
       const payPackages = input?.cloud === true && input.method === 'GET' && orderPath === '/api/pay/packages';
       const payCreate = input?.cloud === true && input.method === 'POST' && orderPath === '/api/pay/create';
-      const cloudRoute = userInfo || cloudProjectRuns || cloudResolve || cloudStart || cloudTasks || cloudTaskAccess || cloudRetry || cloudCancel || cloudRefreshShare || payPackages || payCreate;
+      const uploadLog = input?.logUpload === true && input.method === 'POST' && orderPath === '/api/user/upload-log';
+      const cloudRoute = userInfo || cloudProjectRuns || cloudResolve || cloudStart || cloudTasks || cloudTaskAccess || cloudRetry || cloudCancel || cloudRefreshShare || payPackages || payCreate || uploadLog;
       if (!(login || entitlement || pioneer || redeem || plans || create || order || close || cloudRoute)) throw failure();
       if (cloudRoute) {
         const config = {

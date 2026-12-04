@@ -2,7 +2,7 @@
 const {validateLiteEntitlement}=require('./lite-entitlement');
 // Private main-process session, not a renderer-controlled settings object.
 // Adapters must authenticate with the existing authority; no production URL here.
-function createLiteIdentitySession({login,fetchEntitlement,fetchPioneer,fetchStore,fetchCloud,redeemVoucher,sessionStore=null,clock=()=>performance.now(),queryTimeoutMs=10000}){
+function createLiteIdentitySession({login,fetchEntitlement,fetchPioneer,fetchStore,fetchCloud,redeemVoucher,uploadLog:uploadLogAdapter=null,sessionStore=null,clock=()=>performance.now(),queryTimeoutMs=10000}){
  if(typeof login!=='function'||typeof fetchEntitlement!=='function')throw Error('身份适配器未配置');
  if(!Number.isSafeInteger(queryTimeoutMs)||queryTimeoutMs<1||queryTimeoutMs>60000)throw Error('权益查询超时配置无效');
  let username="",generation=0,identity=null,cached=null,inflight=null,loginController=null;
@@ -131,7 +131,20 @@ function createLiteIdentitySession({login,fetchEntitlement,fetchPioneer,fetchSto
     if(expected!==generation || owner!==identity) throw stale();
     return value;
   }
+  async function uploadLog(input){
+    if(typeof uploadLogAdapter!=='function')throw Object.assign(Error('日志上传服务暂不可用'),{code:'LOG_UNAVAILABLE'});
+    const expected=generation, owner=identity;
+    if(!owner||!owner.token)throw Object.assign(Error('请先登录账号'),{code:'LOGIN_REQUIRED'});
+    const filename=typeof input?.filename==='string'?input.filename.trim():'';
+    const content=typeof input?.content==='string'?input.content:'';
+    if(!filename||filename.length>256||/[\\/]/.test(filename)||!content||content.length>1572864){
+      throw Object.assign(Error('日志文件名或内容无效'),{code:'LOG_INVALID'});
+    }
+    const value=await uploadLogAdapter({accountId:owner.accountId,token:owner.token,filename,content});
+    if(expected!==generation || owner!==identity) throw stale();
+    return value;
+  }
   const profile=()=>identity?{username,accountId:identity.accountId}:null;
-  return {snapshot,signIn,logout,authorize,captureAuthorization,store,cloud,pioneer,redeem,profile};
+  return {snapshot,signIn,logout,authorize,captureAuthorization,store,cloud,pioneer,redeem,uploadLog,profile};
 }
 module.exports={createLiteIdentitySession};

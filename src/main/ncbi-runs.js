@@ -1,6 +1,36 @@
 'use strict';
 // Metadata only. The caller independently chooses the final file source/format.
 // Never interpret an incomplete page or a failed request as an empty project.
+function parseNcbiRunInfoCsv(text) {
+  const lines = String(text || '').split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length || (!lines[0].startsWith('Run,') && lines[0].trim() !== 'Run')) return [];
+  const seen = new Set();
+  const runs = [];
+  for (let i = 1; i < lines.length; i++) {
+    const first = lines[i].split(',')[0].trim().toUpperCase();
+    if (/^[SED]RR\d+$/.test(first) && !seen.has(first)) {
+      seen.add(first);
+      runs.push(first);
+    }
+  }
+  return runs;
+}
+
+async function ncbiParentProjects(accession, get, signal) {
+  const acc = String(accession || '').trim().toUpperCase();
+  const base = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/';
+  const sResp = await get(base + 'esearch.fcgi?' + new URLSearchParams({ db: 'sra', term: `${acc}[Accession]`, retmode: 'json', retmax: '5' }), { signal, timeout: 15000, proxy: false });
+  const ids = sResp?.data?.esearchresult?.idlist;
+  if (!Array.isArray(ids) || !ids.length) throw new Error(`NCBI 未找到 ${acc} 对应记录`);
+  const sumResp = await get(base + 'esummary.fcgi?' + new URLSearchParams({ db: 'sra', id: String(ids[0]), retmode: 'json' }), { signal, timeout: 15000, proxy: false });
+  const expxml = String(sumResp?.data?.result?.[String(ids[0])]?.expxml || '');
+  const bps = [...new Set((expxml.match(/\bPRJ(?:NA|EB|DB)\d+\b/g) || []).map(x => x.toUpperCase()))].sort();
+  if (bps.length) return bps;
+  const studies = [...new Set((expxml.match(/\b[SED]RP\d+\b/g) || []).map(x => x.toUpperCase()))].sort();
+  if (studies.length) return studies;
+  throw new Error(`NCBI 未找到 ${acc} 对应的所属项目`);
+}
+
 function createNcbiRunResolver(get, { pageSize = 200, summarySize = 50 } = {}) {
   if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 500 || !Number.isSafeInteger(summarySize) || summarySize < 1 || summarySize > 50) throw new Error('无效 NCBI 分页参数');
   const base = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/';
@@ -29,9 +59,40 @@ function createNcbiRunResolver(get, { pageSize = 200, summarySize = 50 } = {}) {
   }
   return async function resolve(accession, signal) {
     const acc = String(accession || '').trim().toUpperCase();
-    const project = /^PRJ(?:NA|EB|DB)\d+$/.test(acc);
-    if (!project && !/^(?:SAMN|SAMEA|SAMD)\d+$/.test(acc)) throw new Error('无效 BioSample / BioProject 编号');
-    const term = `${acc}[${project ? 'BioProject' : 'BioSample'}]`;
+    const isProject = /^PRJ(?:NA|EB|DB)\d+$/.test(acc);
+    const isSample = /^(?:SAMN|SAMEA|SAMD)\d+$/.test(acc);
+    const isStudyOrChild = /^[SED]R[PXS]\d+$/.test(acc);
+    if (!isProject && !isSample && !isStudyOrChild) throw new Error('无效 NCBI 测序编号');
+    const term = isProject ? `${acc}[BioProject]` : isSample ? `${acc}[BioSample]` : `${acc}[Accession]`;
+
+    // Fast 2-RTT path: esearch (usehistory=y) -> single-shot efetch(runinfo CSV)
+    try {
+      const fastData = await json('esearch.fcgi', { db: 'sra', term, retmode: 'json', usehistory: 'y', retmax: '0' }, signal);
+      const fastPage = fastData.esearchresult;
+      const fastCount = Number(fastPage?.count);
+      if (Number.isSafeInteger(fastCount) && fastCount === 0) {
+        return { accession: acc, runs: [], count: 0, recordCount: 0, complete: true, metadataSource: 'ncbi' };
+      }
+      if (fastPage?.webenv && fastPage?.querykey && fastCount > 0) {
+        const csvResp = await pacedGet(
+          base + 'efetch.fcgi?' + new URLSearchParams({
+            db: 'sra',
+            query_key: String(fastPage.querykey),
+            WebEnv: String(fastPage.webenv),
+            rettype: 'runinfo',
+            retmode: 'text'
+          }),
+          { signal, timeout: 25000, proxy: false, responseType: 'text' }
+        );
+        const fastRuns = parseNcbiRunInfoCsv(csvResp?.data);
+        if (fastRuns.length > 0) {
+          return { accession: acc, runs: fastRuns, count: fastRuns.length, recordCount: fastCount, complete: true, metadataSource: 'ncbi' };
+        }
+      }
+    } catch (err) {
+      if (signal?.aborted) throw err;
+    }
+
     let count = null;
     const ids = [], seen = new Set();
     do {
@@ -62,8 +123,6 @@ function createNcbiRunResolver(get, { pageSize = 200, summarySize = 50 } = {}) {
       for (const id of batch) {
         const record = result[id];
         if (!record || record.error || typeof record.runs !== 'string') throw new Error('NCBI 摘要记录无效');
-        // ESummary returns an XML fragment. Consume the whole fragment so a
-        // single valid Run cannot hide another truncated or malformed record.
         const xml = record.runs.trim().replace(/^<Runs>\s*([\s\S]*)\s*<\/Runs>$/, '$1').trim();
         if (!xml) throw new Error('NCBI 摘要未包含可确认的 Run，不能返回部分清单');
         const tag = /<Run\s+([^<>]*?)\s*(?:\/>|>\s*<\/Run>)\s*/gy;
@@ -80,4 +139,4 @@ function createNcbiRunResolver(get, { pageSize = 200, summarySize = 50 } = {}) {
     return { accession: acc, runs: [...runs], count: runs.size, recordCount: count, complete: true, metadataSource: 'ncbi' };
   };
 }
-module.exports = { createNcbiRunResolver };
+module.exports = { createNcbiRunResolver, parseNcbiRunInfoCsv, ncbiParentProjects };

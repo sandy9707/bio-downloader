@@ -97,9 +97,9 @@
 
 
     checkSize: (type, inputVal, source) => ({ channel: 'check-download-size', payload: { type, inputVal, source } }),
-    queryBioProject: (project, checkId) => ({ channel: 'query-bioproject', payload: { project, checkId } }),
+    queryBioProject: (project, checkId, mode) => ({ channel: 'query-bioproject', payload: { project, checkId, mode } }),
     checkHraSource: (payload) => ({ channel: 'check-hra-source', payload }),
-    checkProjectSource: (runs, source, checkId) => ({ channel: 'check-project-source', payload: { runs, source, checkId } }),
+    checkProjectSource: (runs, source, checkId, formatMode) => ({ channel: 'check-project-source', payload: { runs, source, checkId, formatMode } }),
     cancelProjectCheck: (checkId) => ({ channel: 'cancel-project-check', payload: { checkId } }),
     queryBioSample: (biosample) => ({ channel: 'query-biosample', payload: { biosample } }),
     verifyTransferMd5: (payload) => ({ channel: 'verify-transfer-md5', payload }),
@@ -132,6 +132,8 @@
     getPluginStatus: 'plugin-get-status',
     installPlugin: (id) => ({ channel: 'plugin-install', payload: { pluginId: id } }),
     setPluginPath: (id, binaryPath) => ({ channel: 'plugin-set-path', payload: { pluginId: id, binaryPath } }),
+    getPluginDownloadSpec: (id) => ({ channel: 'plugin-download-spec', payload: { pluginId: id } }),
+    installPluginArchive: (id, archivePath) => ({ channel: 'plugin-install-archive', payload: { pluginId: id, archivePath } }),
 
     sshTunnelStatus: 'ssh-tunnel-status',
     sshTunnelStart: options => ({ channel: 'ssh-tunnel-start', payload: options }),

@@ -82,7 +82,29 @@ function createEnaResolver(fetchRows) {
     }
     return result;
   }
-  return { list, reference };
+  function seedBatch(rows) {
+    if (!Array.isArray(rows) || !rows.length) return 0;
+    const grouped = new Map();
+    for (const row of rows) {
+      const run = String(row?.run_accession || '').trim().toUpperCase();
+      if (!/^(?:SRR|ERR|DRR)\d+$/.test(run)) continue;
+      if (!grouped.has(run)) grouped.set(run, []);
+      grouped.get(run).push(row);
+    }
+    const expires = Date.now() + 15 * 60 * 1000;
+    let count = 0;
+    for (const [run, runRows] of grouped.entries()) {
+      try {
+        const files = parseEnaReport(runRows);
+        cache.delete(run);
+        cache.set(run, { expires, promise: Promise.resolve(files) });
+        count++;
+      } catch (_) {}
+    }
+    while (cache.size > 2048) cache.delete(cache.keys().next().value);
+    return count;
+  }
+  return { list, reference, seedBatch };
 }
 
 async function verifyFile(filename, reference, { deep = false, computeWithoutReference = false, safeOpen = false, checkControl = () => {}, onProgress = () => {} } = {}) {

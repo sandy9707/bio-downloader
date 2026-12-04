@@ -35,7 +35,31 @@ function createLiteIdentityRuntime(options = {}) {
       maxResponseBytes: config.maxResponseBytes });
     const pioneer = createLiteEntitlementAdapter({ endpoint: new URL('/api/lite/pioneer',config.entitlementEndpoint).href, request: config.request, pioneer: true, timeoutMs: config.entitlementTimeoutMs, maxResponseBytes:config.maxResponseBytes });
     const redeem = createLiteEntitlementAdapter({ endpoint:new URL('/api/lite/redeem',config.entitlementEndpoint).href,request:config.request,redeem:true,timeoutMs:config.entitlementTimeoutMs,maxResponseBytes:config.maxResponseBytes });
-    session = createLiteIdentitySession({ redeemVoucher:redeem.fetchEntitlement, fetchPioneer:pioneer.fetchEntitlement, fetchStore:require('./lite-store').createLiteStore(config.identityBaseUrl, config.request), fetchCloud:require('./lite-cloud').createLiteCloud(config.identityBaseUrl, config.request), login: identity.login,
+    const uploadLog = async ({ token, filename, content }) => {
+      try {
+        const resp = await config.request({
+          url: new URL('/api/user/upload-log', config.identityBaseUrl).href,
+          method: 'POST',
+          logUpload: true,
+          data: { token, filename, content }
+        });
+        const body = typeof resp?.data === 'string' && resp.data.trim() ? JSON.parse(resp.data) : (resp?.data || {});
+        if (body?.success === false || body?.error) {
+          const msg = String(body.error || body.message || '日志上传失败').split(token).join('[REDACTED]').slice(0, 200);
+          throw Object.assign(Error(msg), { code: 'LOG_SERVER_ERROR', serverMessage: msg });
+        }
+        return { success: true, message: typeof body?.message === 'string' ? body.message.slice(0, 120) : '日志上传成功' };
+      } catch (err) {
+        if (err?.code === 'LOG_SERVER_ERROR') throw err;
+        if (err?.response?.status === 401 || err?.response?.status === 403) {
+          throw Object.assign(Error('登录状态已失效，请重新登录'), { code: 'LOGIN_REQUIRED' });
+        }
+        const serverMsg = typeof err?.serverMessage === 'string' ? err.serverMessage.split(token).join('[REDACTED]').slice(0, 200) : '';
+        if (serverMsg) throw Object.assign(Error(serverMsg), { code: 'LOG_SERVER_ERROR', serverMessage: serverMsg });
+        throw Object.assign(Error('日志上传服务暂不可用'), { code: 'LOG_UNAVAILABLE' });
+      }
+    };
+    session = createLiteIdentitySession({ redeemVoucher:redeem.fetchEntitlement, fetchPioneer:pioneer.fetchEntitlement, fetchStore:require('./lite-store').createLiteStore(config.identityBaseUrl, config.request), fetchCloud:require('./lite-cloud').createLiteCloud(config.identityBaseUrl, config.request), uploadLog, login: identity.login,
       fetchEntitlement: entitlement.fetchEntitlement, sessionStore: config.sessionStore, queryTimeoutMs: config.queryTimeoutMs });
   } catch (_) { throw invalid(); }
 
@@ -82,7 +106,7 @@ function createLiteIdentityRuntime(options = {}) {
     // Check at the actual session entry too: disposal can occur in the microtask
     // gap between the async owner policy resolving and the registrar resuming.
     const guardedSession = Object.freeze(Object.fromEntries(
-      ['snapshot', 'signIn', 'logout', 'authorize','store','cloud','pioneer','redeem','profile'].map(name => [name, (...args) => {
+      ['snapshot', 'signIn', 'logout', 'authorize','store','cloud','pioneer','redeem','uploadLog','profile'].map(name => [name, (...args) => {
         check(generation);
         return session[name](...args);
       }])

@@ -90,7 +90,7 @@ function ariaArgs({ url, filename, threads = 16, proxy = '', binary }) {
     '--auto-file-renaming=false', '--allow-overwrite=false', '--file-allocation=none',
     '--follow-torrent=false', '--follow-metalink=false', '--check-integrity=false', '--summary-interval=1', '--console-log-level=warn',
     '--stderr=true', '--show-console-readout=false', '--truncate-console-readout=false',
-    '--download-result=hide', '--max-tries=3', '--retry-wait=2', '--connect-timeout=20', '--timeout=30',
+    '--download-result=hide', '--max-tries=5', '--retry-wait=1', '--connect-timeout=10', '--timeout=15', '--disk-cache=64M',
     '--max-connection-per-server=' + Math.min(16, threads), '--split=' + Math.min(16, threads), '--min-split-size=1M',
     '--all-proxy=' + proxy, '--http-proxy=' + proxy, '--https-proxy=' + proxy, '--ftp-proxy=' + proxy,
     '--no-proxy=', ...(binary && fs.existsSync(path.join(path.dirname(binary), 'ca-certificates.crt')) ? ['--ca-certificate=' + path.join(path.dirname(binary), 'ca-certificates.crt')] : []), '--dir=' + path.dirname(filename), '--out=' + path.basename(filename), url];

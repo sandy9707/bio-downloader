@@ -3,13 +3,13 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 
 const allowed = new Set([
-  'lite-identity-login', 'lite-identity-logout', 'lite-identity-state', 'lite-membership-status', 'lite-pioneer-status', 'lite-store', 'lite-cloud', 'lite-voucher-redeem', 'lite-account-profile',
+  'lite-identity-login', 'lite-identity-logout', 'lite-identity-state', 'lite-membership-status', 'lite-pioneer-status', 'lite-store', 'lite-cloud', 'lite-voucher-redeem', 'lite-upload-log', 'lite-account-profile',
   'get-settings', 'save-settings', 'get-app-version', 'check-download-size', 'query-bioproject',
   'check-hra-source', 'check-project-source', 'cancel-project-check', 'query-biosample', 'start-download',
   'repair-transfer-gzip', 'repair-transfer-file', 'verify-transfer-md5', 'cancel-transfer-md5', 'cancel-download', 'pause-download', 'resume-download',
   'delete-transfer-file', 'parse-curl', 'download-curl', 'speedtest-network', 'speedtest-downloader', 'speedtest-stop', 'speedtest-dispose',
   'get-logs-list', 'read-log-content', 'delete-log', 'plugin-get-status', 'plugin-get-versions', 'plugin-install',
-  'plugin-set-path', 'get-transfers-history', 'save-transfers-history', 'flush-transfers-history',
+  'plugin-set-path', 'plugin-download-spec', 'plugin-install-archive', 'get-transfers-history', 'save-transfers-history', 'flush-transfers-history',
   'cancel-all-downloads-signal', 'ssh-tunnel-status', 'ssh-tunnel-start', 'ssh-tunnel-stop', 'ssh-tunnel-open'
 ]);
 const events = ['download-status', 'download-progress', 'curl-download-progress',

@@ -532,12 +532,102 @@ let bioProjectGeneration = 0;
 let bioProjectSourceRows = [];
 let bioProjectBusy = false;
 let bioProjectCheckId = '';
+let bioProjectFormatMode = 'sra';
+let bioProjectKind = 'runs';
+let bioProjectLastScope = '';
+let geoUnifiedActive = false;
 const PROJECT_PAGE_SIZE = 8;
 let projectPage = 0;
 let selectedProjectKeys = new Set();
 let projectWinner = null;
 let hraProject = null;
 const hraProtocols = [ { label:'HTTPS', field:'httpsUrl' }, { label:'FTP', field:'ftpUrl' } ];
+
+function makeBioProjectSourceRows(list = bioProjectSources) {
+  return list.map(source => ({
+    ...source,
+    resultsByFormat: { sra: new Map(), fastq: new Map(), all: new Map() },
+    busy: false,
+    done: 0
+  }));
+}
+function effectiveLiteFormatMode() {
+  return (bioProjectKind === 'cra' || bioProjectKind === 'hra') ? 'fastq' : bioProjectFormatMode;
+}
+function sourceResultsMap(source, fmt = effectiveLiteFormatMode()) {
+  if (!source.resultsByFormat) source.resultsByFormat = { sra: new Map(), fastq: new Map(), all: new Map() };
+  if (!source.resultsByFormat[fmt]) source.resultsByFormat[fmt] = new Map();
+  return source.resultsByFormat[fmt];
+}
+function visibleBioProjectSources(fmt = effectiveLiteFormatMode()) {
+  const rows = bioProjectSourceRows.length ? bioProjectSourceRows : makeBioProjectSourceRows();
+  if (bioProjectKind === 'cra') return rows.filter(s => s.id === 'cncb');
+  if (fmt === 'sra') return rows.filter(s => s.id === 'cncb' || s.id === 'aws');
+  if (fmt === 'fastq') return rows.filter(s => s.id === 'cncb' || s.id === 'ena');
+  return rows;
+}
+function syncBioProjectFormatButtons() {
+  document.querySelectorAll('[data-lite-format]').forEach(btn => {
+    const active = btn.dataset.liteFormat === bioProjectFormatMode;
+    btn.classList.toggle('selected', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+async function probeVisibleFirstRowForFormat(generation, scopeLabel) {
+  if (generation !== bioProjectGeneration || geoUnifiedActive || hraProject || !window.bioProjectRuns?.length) return;
+  const fmt = effectiveLiteFormatMode();
+  const cols = visibleBioProjectSources(fmt);
+  const firstRun = window.bioProjectRuns[0];
+  const needProbe = cols.filter(source => !sourceResultsMap(source, fmt).has(firstRun));
+  const result = document.getElementById('bioProjectResult');
+  if (!needProbe.length) {
+    projectWinner = recomputeProjectWinner(fmt);
+    if (result && scopeLabel) {
+      result.textContent = projectWinner
+        ? `${scopeLabel} · 推荐 ${projectWinner.label}（首行响应）；点击列底「全部校验」才检查其他 Run。`
+        : `${scopeLabel} · 当前格式首行暂未发现可用源，可切换格式或手动校验各列。`;
+    }
+    renderBioProjectSources();
+    return;
+  }
+  const checkId = beginProjectCheck();
+  bioProjectBusy = true;
+  if (result && scopeLabel) result.textContent = `${scopeLabel} · 正在实测首行 ${firstRun}（${needProbe.map(s => s.label).join(' / ')}）…`;
+  renderBioProjectSources();
+  try {
+    await Promise.all(needProbe.map(async source => {
+      let checked;
+      try {
+        const results = await window.api.checkProjectSource([firstRun], source.id, checkId, fmt);
+        checked = results.find(row => row.run === firstRun) || { run: firstRun, state: 'error' };
+      } catch (error) { checked = { run: firstRun, state: 'error', error: error.message }; }
+      if (generation !== bioProjectGeneration) return;
+      sourceResultsMap(source, fmt).set(firstRun, checked);
+      projectWinner = recomputeProjectWinner(fmt);
+      renderBioProjectSources();
+    }));
+    if (generation !== bioProjectGeneration) return;
+    projectWinner = recomputeProjectWinner(fmt);
+    if (result && scopeLabel) {
+      result.textContent = projectWinner
+        ? `${scopeLabel} · 推荐 ${projectWinner.label}（首行响应）；点击列底「全部校验」才检查其他 Run。`
+        : `${scopeLabel} · 当前格式首行暂未发现可用源，可切换格式或手动校验各列。`;
+    }
+  } finally {
+    if (generation === bioProjectGeneration) { bioProjectBusy = false; renderBioProjectSources(); }
+  }
+}
+function setBioProjectFormat(fmt) {
+  const next = fmt === 'fastq' || fmt === 'all' ? fmt : 'sra';
+  if (bioProjectFormatMode === next) return;
+  bioProjectFormatMode = next;
+  syncBioProjectFormatButtons();
+  if (!geoUnifiedActive && !hraProject && bioProjectKind !== 'cra' && window.bioProjectRuns?.length) {
+    projectWinner = recomputeProjectWinner(next);
+    renderBioProjectSources();
+    void probeVisibleFirstRowForFormat(bioProjectGeneration, bioProjectLastScope || '当前查询');
+  }
+}
 function projectKeys() {
   return hraProject ? hraProject.keys : (window.bioProjectRuns || []);
 }
@@ -567,16 +657,72 @@ function cancelBioProjectCheck() {
   if (result) result.textContent = '已取消；未完成的编号仍待核验，迟到结果不会写入或入队。';
   renderBioProjectSources();
 }
+const liteProjectColWidths = new Map();
+function resetBioProjectColWidths() {
+  liteProjectColWidths.clear();
+  renderBioProjectSources();
+}
+function attachLiteTableResizers(table, colKeys, idAutoWidth) {
+  const colgroup = document.createElement('colgroup');
+  const cols = colKeys.map((key, idx) => {
+    const col = document.createElement('col');
+    col.dataset.colKey = key;
+    const saved = liteProjectColWidths.get(key);
+    if (saved) col.style.width = `${Math.round(saved)}px`;
+    else if (idx === 0 && idAutoWidth) col.style.width = `${Math.round(idAutoWidth)}px`;
+    colgroup.appendChild(col);
+    return col;
+  });
+  table.insertBefore(colgroup, table.firstChild);
+  const headers = table.querySelectorAll('thead th');
+  headers.forEach((th, idx) => {
+    const colKey = colKeys[idx] || `col:${idx}`;
+    const handle = document.createElement('span');
+    handle.className = 'col-resizer';
+    handle.title = '拖动调整列宽 · 双击恢复自适应';
+    handle.addEventListener('mousedown', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const startX = e.clientX;
+      const startW = th.getBoundingClientRect().width;
+      const minW = idx === 0 ? 110 : 150;
+      handle.classList.add('is-resizing');
+      document.body.classList.add('is-col-resizing');
+      const onMove = ev => {
+        const nextW = Math.max(minW, Math.round(startW + (ev.clientX - startX)));
+        cols[idx].style.width = `${nextW}px`;
+        liteProjectColWidths.set(colKey, nextW);
+      };
+      const onUp = () => {
+        handle.classList.remove('is-resizing');
+        document.body.classList.remove('is-col-resizing');
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+    handle.addEventListener('dblclick', e => {
+      e.stopPropagation();
+      liteProjectColWidths.delete(colKey);
+      renderBioProjectSources();
+    });
+    th.appendChild(handle);
+  });
+}
+
 function renderBioProjectSources() {
   const host = document.getElementById('bioProjectSources');
   if (!host) return;
   const cancel = document.getElementById('bioProjectCancelBtn');
   if (cancel) cancel.hidden = !bioProjectBusy;
+  if (geoUnifiedActive) return;
   const keys = projectKeys();
   const pages = Math.ceil(keys.length / PROJECT_PAGE_SIZE);
   const toolbar = document.getElementById('bioProjectToolbar');
   toolbar.hidden = !keys.length;
-  document.getElementById('bioProjectSelected').textContent = `已选 ${selectedProjectKeys.size} / ${keys.length} ${hraProject ? '个文件' : '个 Run'}`;
+  const isCrrList = !hraProject && keys.length > 0 && keys.every(k => /^CRR\d+$/i.test(k));
+  document.getElementById('bioProjectSelected').textContent = `已选 ${selectedProjectKeys.size} / ${keys.length} ${hraProject ? '个文件' : isCrrList ? '个 CRR' : '个 Run'}`;
   document.getElementById('bioProjectPage').textContent = `第 ${projectPage + 1} / ${pages || 1} 页`;
   document.getElementById('bioProjectPrev').disabled = projectPage === 0;
   document.getElementById('bioProjectNext').disabled = projectPage + 1 >= pages;
@@ -584,12 +730,14 @@ function renderBioProjectSources() {
   if (!keys.length) return;
   if (hraProject) { renderHraFiles(host); return; }
   const runs = keys;
+  const fmt = effectiveLiteFormatMode();
+  const activeCols = visibleBioProjectSources(fmt);
   const table = document.createElement('table');
   table.className = 'project-table';
   const head = document.createElement('tr');
-  const recommended = projectWinner;
-  const runHeader = document.createElement('th'); runHeader.textContent = 'Run 编号'; head.appendChild(runHeader);
-  for (const source of bioProjectSources) {
+  const recommended = projectWinner && activeCols.some(c => c.id === projectWinner.id) ? projectWinner : null;
+  const runHeader = document.createElement('th'); runHeader.textContent = isCrrList ? 'CRR 编号' : 'Run 编号'; head.appendChild(runHeader);
+  for (const source of activeCols) {
     const th = document.createElement('th'); th.textContent = source.label;
     if (recommended?.id === source.id) {
       const badge = document.createElement('span'); badge.className = 'project-recommend'; badge.textContent = '推荐';
@@ -600,7 +748,7 @@ function renderBioProjectSources() {
   }
   const thead = document.createElement('thead'); thead.appendChild(head); table.appendChild(thead);
   const tbody = document.createElement('tbody'); table.appendChild(tbody);
-  const labels = { unknown: '未知 · 待核实', notfound: '本来源无已核实文件', absent: '本来源无已核实文件', no_files: '无下载文件（非全库不存在）', error: '查询 / 连接失败' };
+  const labels = { unknown: '未知 · 待核实', notfound: '本来源无已核实文件', absent: '本来源无已核实文件', no_files: '无下载文件（非全库不存在）', no_format: '无此格式', error: '查询 / 连接失败' };
   runs.slice(projectPage * PROJECT_PAGE_SIZE, (projectPage + 1) * PROJECT_PAGE_SIZE).forEach(run => {
     const tr = document.createElement('tr');
     const id = document.createElement('td'), label = document.createElement('label');
@@ -618,8 +766,9 @@ function renderBioProjectSources() {
       if (event.target.closest('label, input') || window.getSelection()?.toString()) return;
       checkbox.click();
     };
-    for (const source of bioProjectSourceRows) {
-      const cell = document.createElement('td'), checked = source.results.get(run);
+    for (const source of activeCols) {
+      const resultsMap = sourceResultsMap(source, fmt);
+      const cell = document.createElement('td'), checked = resultsMap.get(run);
       cell.className = 'project-state-' + (checked?.state || 'pending');
       if (checked?.state === 'available') {
         const size = checked.files.reduce((total, file) => total + (file.size || 0), 0);
@@ -641,19 +790,20 @@ function renderBioProjectSources() {
     tbody.appendChild(tr);
   });
   const foot = document.createElement('tr'); foot.appendChild(document.createElement('td'));
-  for (const source of bioProjectSourceRows) {
+  for (const source of activeCols) {
+    const resultsMap = sourceResultsMap(source, fmt);
     const cell = document.createElement('td');
-    const verified = [...source.results.values()].filter(r => r.state === 'available');
+    const verified = [...resultsMap.values()].filter(r => r.state === 'available');
     const summary = document.createElement('div');
     const total = window.bioProjectRuns.length;
     summary.className = 'project-stats';
-    summary.textContent = `已核 ${source.results.size} / ${total} · 待核 ${total - source.results.size}\n可用 ${verified.length} · 未获文件 ${source.results.size - verified.length}`;
+    summary.textContent = `已核 ${resultsMap.size} / ${total} · 待核 ${total - resultsMap.size}\n可用 ${verified.length} · 未获文件 ${resultsMap.size - verified.length}`;
     cell.appendChild(summary);
-    const check = document.createElement('button'); check.className = 'btn project-check btn-sm'; check.textContent = source.busy ? `检查中 ${source.done || 0}/${window.bioProjectRuns.length}` : source.results.size === total ? '来源检查完成' : '全部校验'; check.disabled = bioProjectBusy || source.results.size === total;
+    const check = document.createElement('button'); check.className = 'btn project-check btn-sm'; check.textContent = source.busy ? `检查中 ${source.done || 0}/${window.bioProjectRuns.length}` : resultsMap.size === total ? '来源检查完成' : '全部校验'; check.disabled = bioProjectBusy || resultsMap.size === total;
     const generation = bioProjectGeneration;
     check.onclick = () => generation === bioProjectGeneration && checkBioProjectColumn(source.id); cell.appendChild(check);
     const retryRuns = window.bioProjectRuns.filter(run => {
-      const row = source.results.get(run);
+      const row = resultsMap.get(run);
       return row?.state === 'error' || row?.state === 'unknown';
     });
     const selected = verified.filter(row => selectedProjectKeys.has(row.run)).length;
@@ -667,7 +817,11 @@ function renderBioProjectSources() {
     }
     foot.appendChild(cell);
   }
-  const tfoot = document.createElement('tfoot'); tfoot.appendChild(foot); table.appendChild(tfoot); host.appendChild(table);
+  const tfoot = document.createElement('tfoot'); tfoot.appendChild(foot); table.appendChild(tfoot);
+  const maxRunLen = runs.reduce((m, r) => Math.max(m, String(r || '').length), 10);
+  const idAutoWidth = Math.min(185, Math.max(132, maxRunLen * 8.6 + 52));
+  attachLiteTableResizers(table, ['lite:id', ...activeCols.map(s => `lite:${s.id}`)], idAutoWidth);
+  host.appendChild(table);
 }
 // HRA identity includes the Run because different Runs may publish the same basename.
 function showHraProject(response, result, choices, generation) {
@@ -794,7 +948,9 @@ function renderHraFiles(host) {
     }
     foot.appendChild(cell);
   }
-  const tfoot = document.createElement('tfoot'); tfoot.appendChild(foot); table.appendChild(tfoot); host.appendChild(table);
+  const tfoot = document.createElement('tfoot'); tfoot.appendChild(foot); table.appendChild(tfoot);
+  attachLiteTableResizers(table, ['lite:hra:file', ...hraProtocols.map(p => `lite:hra:${p.label.toLowerCase()}`)], 220);
+  host.appendChild(table);
 }
 function stopHraProvider(project, checked) {
   project.blocked = true; project.recommended = null;
@@ -859,20 +1015,46 @@ function adoptHraFiles(protocol, generation = bioProjectGeneration) {
 function initUnifiedExampleMenu() {
   const menu = document.getElementById('bioProjectExampleMenu');
   const wrap = document.getElementById('bioProjectExampleWrap');
+  const regions = window.BioDownloadSources?.unifiedExampleRegions;
   const list = window.BioDownloadSources?.sourceExampleMenus?.bioproject || window.BioDownloadSources?.unifiedExamples || [];
-  if (menu && list.length) {
+  if (menu && (Array.isArray(regions) && regions.length || list.length)) {
     wrap?.classList.add('has-menu');
     const head = menu.querySelector('.example-picker-head');
     menu.replaceChildren();
     if (head) menu.appendChild(head);
-    for (const item of list) {
+    const makeBtn = item => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'example-picker-item';
+      btn.className = `example-picker-item${item.level === 1 ? ' level-1' : ' level-0'}`;
       btn.setAttribute('role', 'menuitem');
-      btn.innerHTML = `<span class="example-picker-left"><span class="example-picker-tag">${escapeHtml(item.tag)}</span><span class="example-picker-code">${escapeHtml(item.id)}</span></span><span class="example-picker-desc">${escapeHtml(item.desc)}</span>`;
+      const branch = item.level === 1 ? '<span class="example-branch" aria-hidden="true">└</span>' : '';
+      const tagCls = item.tagClass ? ` ${item.tagClass}` : '';
+      btn.innerHTML = `<span class="example-picker-left">${branch}<span class="example-picker-tag${tagCls}">${escapeHtml(item.tag)}</span><span class="example-picker-code">${escapeHtml(item.id)}</span></span><span class="example-picker-desc">${escapeHtml(item.desc)}</span>`;
       btn.onclick = () => fillUnifiedExample(item.id);
-      menu.appendChild(btn);
+      return btn;
+    };
+    if (Array.isArray(regions) && regions.length) {
+      menu.classList.add('is-hierarchical');
+      for (const region of regions) {
+        const box = document.createElement('div');
+        box.className = 'example-region';
+        const title = document.createElement('div');
+        title.className = 'example-region-title';
+        title.textContent = region.title;
+        box.appendChild(title);
+        for (const grp of region.groups || []) {
+          if (grp.sub) {
+            const sub = document.createElement('div');
+            sub.className = 'example-subregion';
+            sub.textContent = grp.sub;
+            box.appendChild(sub);
+          }
+          for (const item of grp.items || []) box.appendChild(makeBtn(item));
+        }
+        menu.appendChild(box);
+      }
+    } else {
+      for (const item of list) menu.appendChild(makeBtn(item));
     }
   }
   initSingleSourceExampleMenus();
@@ -957,6 +1139,10 @@ function fillUnifiedExample(accession) {
 function renderGeoUnifiedResults(response, resultEl, choicesEl, generation) {
   const host = document.getElementById('bioProjectSources');
   if (!host) return;
+  geoUnifiedActive = true;
+  bioProjectKind = 'geo';
+  const toolbar = document.getElementById('bioProjectToolbar');
+  if (toolbar) toolbar.hidden = true;
   const files = Array.isArray(response.files) ? response.files : [];
   const linkedRuns = Array.isArray(response.linkedRuns) ? response.linkedRuns : [];
   const summaryParts = [];
@@ -971,12 +1157,16 @@ function renderGeoUnifiedResults(response, resultEl, choicesEl, generation) {
     runBtn.textContent = `查看关联 SRA Run (${linkedRuns.length} 个：${linkedRuns.slice(0, 3).join(', ')}${linkedRuns.length > 3 ? '…' : ''})`;
     runBtn.onclick = () => {
       if (generation !== bioProjectGeneration) return;
+      geoUnifiedActive = false;
+      bioProjectKind = 'runs';
+      bioProjectLastScope = `${response.accession} 关联 Run`;
       const runsInput = document.getElementById('bioProjectRunsInput');
       window.bioProjectRuns = BioDownloadSources.applyRuns(runsInput, linkedRuns);
       selectedProjectKeys = new Set(window.bioProjectRuns);
-      bioProjectSourceRows = bioProjectSources.map(source => ({ ...source, results: new Map() }));
-      resultEl.textContent = `${response.accession} 关联 ${linkedRuns.length} 个 SRA Run，可按列核验 CNCB / AWS / ENA 来源。`;
+      bioProjectSourceRows = makeBioProjectSourceRows(bioProjectSources);
+      projectWinner = null;
       renderBioProjectSources();
+      void probeVisibleFirstRowForFormat(generation, bioProjectLastScope);
     };
     choicesEl.appendChild(runBtn);
   }
@@ -1065,43 +1255,58 @@ function renderGeoUnifiedResults(response, resultEl, choicesEl, generation) {
   host.appendChild(actionRow);
 }
 
-function fastestProjectSource() {
+function recomputeProjectWinner(fmt = effectiveLiteFormatMode()) {
   const first = window.bioProjectRuns?.[0];
-  return bioProjectSourceRows.filter(s => {
-    const row = s.results.get(first);
+  if (!first) return null;
+  const cols = visibleBioProjectSources(fmt);
+  const cncb = cols.find(s => s.id === 'cncb');
+  const cncbHit = cncb && sourceResultsMap(cncb, fmt).get(first);
+  if (cncbHit?.state === 'available' && cncbHit.files?.length) return cncb;
+  return cols.filter(s => {
+    const row = sourceResultsMap(s, fmt).get(first);
     return row?.state === 'available' && row.files?.length && Number.isFinite(row.latencyMs);
-  }).sort((a,b) => a.results.get(first).latencyMs - b.results.get(first).latencyMs)[0];
+  }).sort((a, b) => sourceResultsMap(a, fmt).get(first).latencyMs - sourceResultsMap(b, fmt).get(first).latencyMs)[0] || null;
 }
-async function queryBioProject(selectedProject) {
+function fastestProjectSource() {
+  return recomputeProjectWinner();
+}
+async function queryBioProject(selectedProject, mode = 'files') {
   const input = document.getElementById('bioProjectInput');
   const result = document.getElementById('bioProjectResult');
   const runsInput = document.getElementById('bioProjectRunsInput');
   const project = String(selectedProject || input?.value || '').trim().toUpperCase();
+  const queryMode = mode === 'project' ? 'project' : 'files';
   if (!project) { showToast('请输入项目或测序编号', 'error'); return; }
   const choices = document.getElementById('bioProjectChoices');
   choices?.replaceChildren();
   const checkId = beginProjectCheck();
   const generation = ++bioProjectGeneration;
+  geoUnifiedActive = false;
+  bioProjectKind = 'runs';
+  bioProjectLastScope = '';
   bioProjectBusy = true; bioProjectSourceRows = []; window.bioProjectRuns = [];
   hraProject = null; projectWinner = null; projectPage = 0; selectedProjectKeys = new Set();
   renderBioProjectSources();
   if (runsInput) { runsInput.value = ''; runsInput.style.display = 'none'; }
-  const isHra = /^HRA\d+$/.test(project);
+  const isHra = /^(?:HRA|HRR)\d+$/.test(project);
   const isGeo = /^(?:GSE|GPL|GSM)\d+$/.test(project);
   result.textContent = isHra
-    ? `正在查询 ${project} 的公开状态与文件链接…`
+    ? `正在查询 ${project} 的公开状态与文件清单…`
     : isGeo
       ? `正在查询 GEO ${project} 的可下载文件与关联信息…`
-      : `正在解析 ${project} 的全部 Run 编号…`;
+      : queryMode === 'project'
+        ? `正在反查 ${project} 所属项目的全部编号…`
+        : `正在解析 ${project} 的编号清单…`;
   try {
-    const response = await window.api.queryBioProject(project, checkId);
+    const response = await window.api.queryBioProject(project, checkId, queryMode);
     if (generation !== bioProjectGeneration) return;
     if (response.kind === 'geo') {
       renderGeoUnifiedResults(response, result, choices, generation);
-      showOfficialPageLink(`https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=${encodeURIComponent(project)}`, choices, generation, '官方数据页');
+      showOfficialPageLink(`https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=${encodeURIComponent(response.accession || project)}`, choices, generation, '官方数据页');
       return;
     }
     if (response.kind === 'hra') {
+      bioProjectKind = 'hra';
       showHraProject(response, result, choices, generation);
       renderBioProjectSources();
       await new Promise(resolve => setTimeout(resolve, 0));
@@ -1117,36 +1322,41 @@ async function queryBioProject(selectedProject) {
       result.textContent = `${project} 关联多个 BioProject，请选择一个项目。`;
       for (const candidate of response.projects) {
         const button = document.createElement('button'); button.className = 'btn btn-secondary';
-        button.textContent = candidate; button.onclick = () => generation === bioProjectGeneration && queryBioProject(candidate);
+        button.textContent = candidate; button.onclick = () => generation === bioProjectGeneration && queryBioProject(candidate, queryMode);
         choices.appendChild(button);
       }
       return;
     }
     const scope = response.kind === 'study' ? `${project}（${response.projects.join('、')}）` : response.project || project;
-    showOfficialPageLink(`https://www.ebi.ac.uk/ena/browser/view/${encodeURIComponent(response.project || project)}`, choices, generation, '官方数据页');
+    bioProjectKind = response.kind === 'cra' ? 'cra' : 'runs';
+    bioProjectLastScope = scope;
+    const officialLink = response.officialUrl || `https://www.ebi.ac.uk/ena/browser/view/${encodeURIComponent(response.project || project)}`;
+    showOfficialPageLink(officialLink, choices, generation, '官方数据页');
     window.bioProjectRuns = BioDownloadSources.applyRuns(runsInput, response.runs);
     selectedProjectKeys = new Set(window.bioProjectRuns);
-    bioProjectSourceRows = bioProjectSources.map(source => ({ ...source, results: new Map() }));
-    result.textContent = `${scope} · ${window.bioProjectRuns.length} 个 Run，正在实测首行来源。`;
+    bioProjectSourceRows = makeBioProjectSourceRows(bioProjectSources);
+    const fmt = effectiveLiteFormatMode();
+    const visibleCols = visibleBioProjectSources(fmt);
+    result.textContent = `${scope}${queryMode === 'project' ? '（已按项目展开）' : ''} · ${window.bioProjectRuns.length} 个编号，正在实测首行来源（${visibleCols.map(s => s.label).join(' / ')}）。`;
     renderBioProjectSources(); // Render all IDs before any source request/await.
     // Yield a frame so even immediately resolved source calls cannot hide the initial table.
     await new Promise(resolve => setTimeout(resolve, 0));
     if (generation !== bioProjectGeneration || !window.bioProjectRuns.length) return;
     const run = window.bioProjectRuns[0];
-    await Promise.all(bioProjectSourceRows.map(async source => {
+    await Promise.all(visibleCols.map(async source => {
       let checked;
       try {
-        const results = await window.api.checkProjectSource([run], source.id, checkId);
+        const results = await window.api.checkProjectSource([run], source.id, checkId, fmt);
         checked = results.find(row => row.run === run) || {run, state:'error'};
       } catch (error) { checked = {run, state:'error', error:error.message}; }
       if (generation !== bioProjectGeneration) return;
-      source.results.set(run, checked);
-      if (source.id === 'cncb' && checked.state === 'available' && checked.files?.length) projectWinner = source;
+      sourceResultsMap(source, fmt).set(run, checked);
+      projectWinner = recomputeProjectWinner(fmt);
       renderBioProjectSources();
     }));
     if (generation !== bioProjectGeneration) return;
-    projectWinner = projectWinner || fastestProjectSource();
-    result.textContent = projectWinner ? `${scope} · 推荐 ${projectWinner.label}（首行响应）；点击列底全部校验才检查其他 Run。` : `${scope} · 首行未取得可用来源，可手动检查各列来源。`;
+    projectWinner = recomputeProjectWinner(fmt);
+    result.textContent = projectWinner ? `${scope} · 推荐 ${projectWinner.label}（首行响应）；点击列底「全部校验」才检查其他 Run。` : `${scope} · 当前格式首行暂未发现可用源，可切换格式或手动校验各列。`;
   } catch (error) {
     if (generation !== bioProjectGeneration) return;
     result.textContent = `${project} 查询失败，原待下载队列未变。${error.message || error}`;
@@ -1159,31 +1369,48 @@ async function checkBioProjectColumn(id, selectedRuns) {
   if (bioProjectBusy) return;
   const source = bioProjectSourceRows.find(s => s.id === id);
   if (!source) return;
+  const fmt = effectiveLiteFormatMode();
+  const resultsMap = sourceResultsMap(source, fmt);
   const checkId = beginProjectCheck();
-  const generation = bioProjectGeneration, runs = selectedRuns || window.bioProjectRuns.filter(run => !source.results.has(run));
+  const generation = bioProjectGeneration, runs = selectedRuns || window.bioProjectRuns.filter(run => !resultsMap.has(run));
   if (!runs.length) return;
   bioProjectBusy = true;
-  try { await runProjectColumn(source, runs, generation, checkId); }
+  try { await runProjectColumn(source, runs, generation, checkId, fmt); }
   finally { if (generation === bioProjectGeneration) { bioProjectBusy = false; renderBioProjectSources(); } }
 }
-async function runProjectColumn(source, runs, generation, checkId) {
+let renderBioProjectSourcesRaf = 0;
+function scheduleRenderBioProjectSources() {
+  if (typeof requestAnimationFrame !== 'function') {
+    renderBioProjectSources();
+    return;
+  }
+  if (renderBioProjectSourcesRaf) return;
+  renderBioProjectSourcesRaf = requestAnimationFrame(() => {
+    renderBioProjectSourcesRaf = 0;
+    renderBioProjectSources();
+  });
+}
+
+async function runProjectColumn(source, runs, generation, checkId, fmt = effectiveLiteFormatMode()) {
+  const resultsMap = sourceResultsMap(source, fmt);
   source.busy = true; source.done = window.bioProjectRuns.length - runs.length;
-  for (const run of runs) source.results.delete(run);
+  for (const run of runs) resultsMap.delete(run);
   renderBioProjectSources();
+  const workerCount = source.id === 'cncb' ? 3 : 12;
   try {
-    // Four workers report independent Run results within each batch.
+    // High-concurrency workers report independent Run results within each batch.
     for (let offset = 0; offset < runs.length; offset += 100) {
       const batch = runs.slice(offset, offset + 100); let next = 0;
-      await Promise.all(Array.from({ length: Math.min(4, batch.length) }, async () => {
+      await Promise.all(Array.from({ length: Math.min(workerCount, batch.length) }, async () => {
         while (next < batch.length && generation === bioProjectGeneration) {
           const run = batch[next++]; let checked;
           try {
-            const results = await window.api.checkProjectSource([run], source.id, checkId);
+            const results = await window.api.checkProjectSource([run], source.id, checkId, fmt);
             checked = results.find(r => r.run === run) || { run, state: 'error', error: '来源未返回该 Run 核验结果' };
           } catch (error) { checked = { run, state: 'error', error: error.message }; }
           if (generation !== bioProjectGeneration) return;
-          source.results.set(run, checked); source.done++;
-          renderBioProjectSources();
+          resultsMap.set(run, checked); source.done++;
+          scheduleRenderBioProjectSources();
         }
       }));
       if (generation !== bioProjectGeneration) return;
@@ -1196,8 +1423,16 @@ function adoptBioProjectRuns(id, generation = bioProjectGeneration) {
   if (generation !== bioProjectGeneration) return;
   const source = bioProjectSourceRows.find(s => s.id === id);
   if (!source || source.busy) return;
-  const verified = window.bioProjectRuns.filter(run => selectedProjectKeys.has(run)).map(run => source.results.get(run)).filter(r => r?.state === 'available');
-  const files = verified.flatMap(r => r.files).filter(file => file.source === id && (id === 'cncb' ? ['fastq', 'sra'].includes(file.format) : file.format === (id === 'ena' ? 'fastq' : 'sra')));
+  const fmt = effectiveLiteFormatMode();
+  const resultsMap = sourceResultsMap(source, fmt);
+  const verified = window.bioProjectRuns.filter(run => selectedProjectKeys.has(run)).map(run => resultsMap.get(run)).filter(r => r?.state === 'available');
+  const files = verified.flatMap(r => r.files).filter(file => {
+    if (file.source !== id) return false;
+    if (bioProjectKind === 'cra') return file.format === 'fastq';
+    if (fmt === 'sra') return file.format === 'sra';
+    if (fmt === 'fastq') return file.format === 'fastq';
+    return id === 'cncb' ? ['fastq', 'sra'].includes(file.format) : file.format === (id === 'ena' ? 'fastq' : 'sra');
+  });
   if (!files.length) return;
   setProjectQueue(files);
 
@@ -1362,6 +1597,8 @@ function updateQueueSummary() {
   const summary = document.getElementById('pendingQueueSummary');
   if (!summary) return;
   const groups = pendingQueueGroups(), count = groups.reduce((n, group) => n + group.files.length, 0);
+  const pendingBar = document.getElementById('pendingQueueBar');
+  if (pendingBar) pendingBar.style.display = count > 0 ? 'flex' : 'none';
   summary.textContent = count ? `待开始 ${count} 个文件（尚未发起下载）` : '待开始 0 个文件';
   const actions = document.getElementById('pendingQueueActions');
   if (!actions) return;
@@ -1716,10 +1953,42 @@ async function startCurlDownload() {
 // ==========================================
 // 【系统设置管理】
 // ==========================================
+async function openOfficialExternalLink(url) {
+  try {
+    if (window.api?.openExternalUrl) {
+      const res = await window.api.openExternalUrl(url);
+      if (res && res.success === false) throw new Error(res.message || '链接无效');
+    } else {
+      window.open(url, '_blank', 'noopener');
+    }
+  } catch (err) {
+    showToast('打开外部链接失败: ' + (err?.message || err), 'error');
+  }
+}
+window.openOfficialExternalLink = openOfficialExternalLink;
+
 async function clearSettings() {
-  if (confirm('确定要重置下载偏好吗？传输记录和已下载文件将保留。应用将在操作后关闭。')) {
-    await window.api.saveSettings({ defaultDir: null, maxConcurrent: 5, lowPowerMode: false, deepIntegrityCheck: false, stagingEnabled: false, stagingDir: '', loggingEnabled: false });
-    alert('配置已全部重置，应用即将退出。请手动重新运行程序。');
+  if (confirm('确定要重置本地所有配置并退出当前登录账号吗？传输记录、断点和已下载文件将保留。应用将在操作后关闭。')) {
+    try { await window.api.liteIdentityLogout?.(); } catch (_) {}
+    try {
+      localStorage.removeItem('lite.updater.v2.stable');
+      localStorage.removeItem('lite.updater.v2.advanced');
+      localStorage.removeItem('lite.stable.updater.v1');
+    } catch (_) {}
+    await window.api.saveSettings({
+      defaultDir: null,
+      maxConcurrent: 5,
+      lowPowerMode: false,
+      deepIntegrityCheck: false,
+      stagingEnabled: false,
+      stagingDir: '',
+      loggingEnabled: false,
+      curlRangeSegments: 'auto',
+      axelPath: '',
+      aria2Path: '',
+      curlPath: ''
+    });
+    alert('本地配置已全部重置并已退出登录，应用即将退出。请手动重新运行程序。');
     window.close();
   }
 }
@@ -1995,7 +2264,9 @@ function switchTransferSubTab(subTab) {
   const listCompleted = document.getElementById('transferCompletedList');
   const listFailed = document.getElementById('transferFailedList');
   const btnClearCompleted = document.getElementById('btnClearCompleted');
+  const btnClearCompletedAndFiles = document.getElementById('btnClearCompletedAndFiles');
   const btnClearFailed = document.getElementById('btnClearFailed');
+  const btnClearFailedAndFiles = document.getElementById('btnClearFailedAndFiles');
   const btnRetryAllFailed = document.getElementById('btnRetryAllFailed');
 
   if (subTab === 'downloading') {
@@ -2006,7 +2277,9 @@ function switchTransferSubTab(subTab) {
     if (listCompleted) listCompleted.style.display = 'none';
     if (listFailed) listFailed.style.display = 'none';
     if (btnClearCompleted) btnClearCompleted.style.display = 'none';
+    if (btnClearCompletedAndFiles) btnClearCompletedAndFiles.style.display = 'none';
     if (btnClearFailed) btnClearFailed.style.display = 'none';
+    if (btnClearFailedAndFiles) btnClearFailedAndFiles.style.display = 'none';
     if (btnRetryAllFailed) btnRetryAllFailed.style.display = 'none';
   } else if (subTab === 'completed') {
     if (btnDownloading) btnDownloading.classList.remove('active');
@@ -2016,7 +2289,9 @@ function switchTransferSubTab(subTab) {
     if (listCompleted) listCompleted.style.display = 'flex';
     if (listFailed) listFailed.style.display = 'none';
     if (btnClearCompleted) btnClearCompleted.style.display = 'inline-block';
+    if (btnClearCompletedAndFiles) btnClearCompletedAndFiles.style.display = 'inline-block';
     if (btnClearFailed) btnClearFailed.style.display = 'none';
+    if (btnClearFailedAndFiles) btnClearFailedAndFiles.style.display = 'none';
     if (btnRetryAllFailed) btnRetryAllFailed.style.display = 'none';
   } else if (subTab === 'failed') {
     if (btnDownloading) btnDownloading.classList.remove('active');
@@ -2026,7 +2301,9 @@ function switchTransferSubTab(subTab) {
     if (listCompleted) listCompleted.style.display = 'none';
     if (listFailed) listFailed.style.display = 'flex';
     if (btnClearCompleted) btnClearCompleted.style.display = 'none';
+    if (btnClearCompletedAndFiles) btnClearCompletedAndFiles.style.display = 'none';
     if (btnClearFailed) btnClearFailed.style.display = failedDownloads.length > 0 ? 'inline-block' : 'none';
+    if (btnClearFailedAndFiles) btnClearFailedAndFiles.style.display = failedDownloads.length > 0 ? 'inline-block' : 'none';
     if (btnRetryAllFailed) btnRetryAllFailed.style.display = failedDownloads.length > 0 ? 'inline-block' : 'none';
   }
   // 页签切换后刷新工具栏可见性(全部暂停/恢复/取消只在下载页签出现)与统计行
@@ -2058,11 +2335,19 @@ function updateTransferCounts() {
     }
   }
 
+  const btnClearCompleted = document.getElementById('btnClearCompleted');
+  const btnClearCompletedAndFiles = document.getElementById('btnClearCompletedAndFiles');
   const btnClearFailed = document.getElementById('btnClearFailed');
+  const btnClearFailedAndFiles = document.getElementById('btnClearFailedAndFiles');
   const btnRetryAllFailed = document.getElementById('btnRetryAllFailed');
+  if (currentTransferSubTab === 'completed') {
+    if (btnClearCompleted) { btnClearCompleted.style.display = 'inline-block'; btnClearCompleted.disabled = completedDownloads.length === 0; }
+    if (btnClearCompletedAndFiles) { btnClearCompletedAndFiles.style.display = 'inline-block'; btnClearCompletedAndFiles.disabled = completedDownloads.length === 0; }
+  }
   if (currentTransferSubTab === 'failed') {
-    if (btnClearFailed) btnClearFailed.style.display = failedDownloads.length > 0 ? 'inline-block' : 'none';
-    if (btnRetryAllFailed) btnRetryAllFailed.style.display = failedDownloads.length > 0 ? 'inline-block' : 'none';
+    if (btnClearFailed) { btnClearFailed.style.display = 'inline-block'; btnClearFailed.disabled = failedDownloads.length === 0; }
+    if (btnClearFailedAndFiles) { btnClearFailedAndFiles.style.display = 'inline-block'; btnClearFailedAndFiles.disabled = failedDownloads.length === 0; }
+    if (btnRetryAllFailed) { btnRetryAllFailed.style.display = failedDownloads.length > 0 ? 'inline-block' : 'none'; }
   }
 
   // 正在下载工具栏(全部暂停/恢复/取消):仅在下载页签且有任务时显示
@@ -2438,10 +2723,32 @@ function updateMd5Toolbar() {
   const repairAll = document.getElementById('btnVerifyRepairCompleted');
   const stop = document.getElementById('btnStopMd5');
   const retry = document.getElementById('btnRedownloadMismatched');
-  if (repairAll) { repairAll.style.display = currentTransferSubTab === 'completed' ? '' : 'none'; repairAll.disabled = Boolean(manualMd5Run || batchRepairRunning || activeGzipId !== null); }
-  if (retry) { retry.style.display = currentTransferSubTab === 'completed' ? '' : 'none'; retry.disabled = Boolean(manualMd5Run); }
-  if (start) { start.style.display = currentTransferSubTab === 'completed' ? '' : 'none'; start.disabled = Boolean(manualMd5Run); }
+  const clearComp = document.getElementById('btnClearCompleted');
+  const clearCompFiles = document.getElementById('btnClearCompletedAndFiles');
+  const clearFail = document.getElementById('btnClearFailed');
+  const clearFailFiles = document.getElementById('btnClearFailedAndFiles');
+  const isCompleted = currentTransferSubTab === 'completed';
+  const hasCompleted = completedDownloads.length > 0;
+  const hasFailed = failedDownloads.length > 0;
+  const mismatchedCount = completedDownloads.filter(item => item.verification?.status === 'mismatch').length;
+  if (repairAll) {
+    repairAll.style.display = isCompleted ? '' : 'none';
+    repairAll.disabled = !hasCompleted || Boolean(manualMd5Run || batchRepairRunning || activeGzipId !== null);
+  }
+  if (retry) {
+    retry.style.display = (isCompleted && mismatchedCount > 0) ? '' : 'none';
+    retry.disabled = Boolean(manualMd5Run) || mismatchedCount === 0;
+    if (mismatchedCount > 0) retry.textContent = `重下异常文件 (${mismatchedCount})`;
+  }
+  if (start) {
+    start.style.display = isCompleted ? '' : 'none';
+    start.disabled = !hasCompleted || Boolean(manualMd5Run);
+  }
   if (stop) stop.style.display = manualMd5Run ? '' : 'none';
+  if (clearComp) clearComp.disabled = !hasCompleted || Boolean(manualMd5Run);
+  if (clearCompFiles) clearCompFiles.disabled = !hasCompleted || Boolean(manualMd5Run);
+  if (clearFail) clearFail.disabled = !hasFailed;
+  if (clearFailFiles) clearFailFiles.disabled = !hasFailed;
 }
 async function runCompletedMd5(items) {
   if (manualMd5Run) return showToast('已有 MD5 校验正在进行，可等待完成或点击停止校验', 'info');
@@ -2697,6 +3004,21 @@ function openDeleteTransferModal(target) {
   const titleEl = document.getElementById('deleteTransferModalTitle');
   const nameEl = document.getElementById('deleteTransferName');
   const pathEl = document.getElementById('deleteTransferPath');
+  const btnRecordsOnly = document.getElementById('btnConfirmDeleteRecordsOnly');
+  const btnWithFiles = document.getElementById('btnConfirmDeleteWithFiles');
+
+  if (target.confirmMode === 'files') {
+    title = '确认清空记录和本地文件（不可恢复）';
+    if (btnRecordsOnly) btnRecordsOnly.style.display = 'none';
+    if (btnWithFiles) { btnWithFiles.style.display = 'inline-block'; btnWithFiles.textContent = '确认永久删除'; }
+  } else if (target.confirmMode === 'records') {
+    title = '确认清空记录（保留本地文件）';
+    if (btnRecordsOnly) { btnRecordsOnly.style.display = 'inline-block'; btnRecordsOnly.textContent = '确认清空记录'; }
+    if (btnWithFiles) btnWithFiles.style.display = 'none';
+  } else {
+    if (btnRecordsOnly) { btnRecordsOnly.style.display = 'inline-block'; btnRecordsOnly.textContent = '仅删除记录'; }
+    if (btnWithFiles) { btnWithFiles.style.display = 'inline-block'; btnWithFiles.textContent = '删除记录和文件'; }
+  }
 
   if (titleEl) titleEl.textContent = title;
   if (nameEl) nameEl.textContent = name || '未命名任务';
@@ -2840,16 +3162,18 @@ function deleteFailedRecord(index) {
   openDeleteTransferModal({ category: 'failed', index });
 }
 
-function clearCompletedDownloads() {
+function clearCompletedDownloads(withFiles = false) {
   if (!completedDownloads.length) return showToast('暂无已完成任务', 'info');
-  if (selectedTransferKeys.completed.size > 0) return openDeleteTransferModal({ category: 'selected_completed' });
-  openDeleteTransferModal({ category: 'all_completed' });
+  const confirmMode = withFiles ? 'files' : 'records';
+  if (selectedTransferKeys.completed.size > 0) return openDeleteTransferModal({ category: 'selected_completed', confirmMode });
+  openDeleteTransferModal({ category: 'all_completed', confirmMode });
 }
 
-function clearFailedDownloads() {
+function clearFailedDownloads(withFiles = false) {
   if (!failedDownloads.length) return showToast('暂无失败任务', 'info');
-  if (selectedTransferKeys.failed.size > 0) return openDeleteTransferModal({ category: 'selected_failed' });
-  openDeleteTransferModal({ category: 'all_failed' });
+  const confirmMode = withFiles ? 'files' : 'records';
+  if (selectedTransferKeys.failed.size > 0) return openDeleteTransferModal({ category: 'selected_failed', confirmMode });
+  openDeleteTransferModal({ category: 'all_failed', confirmMode });
 }
 
 let nextTransferId = Date.now();
@@ -2925,7 +3249,9 @@ function syncTransferSelectionUI() {
   const btnCancelAll = document.getElementById('btnCancelAll');
   const btnRetryAllFailed = document.getElementById('btnRetryAllFailed');
   const btnClearCompleted = document.getElementById('btnClearCompleted');
+  const btnClearCompletedAndFiles = document.getElementById('btnClearCompletedAndFiles');
   const btnClearFailed = document.getElementById('btnClearFailed');
+  const btnClearFailedAndFiles = document.getElementById('btnClearFailedAndFiles');
 
   if (tab === 'downloading') {
     const n = selectedTransferKeys.downloading.size;
@@ -2934,11 +3260,13 @@ function syncTransferSelectionUI() {
     if (btnCancelAll) btnCancelAll.textContent = n > 0 ? `✕ 取消选中 (${n})` : '✕ 全部取消';
   } else if (tab === 'completed') {
     const n = selectedTransferKeys.completed.size;
-    if (btnClearCompleted) btnClearCompleted.textContent = n > 0 ? `🗑️ 删除选中 (${n})` : '🗑️ 清空已完成';
+    if (btnClearCompleted) btnClearCompleted.textContent = n > 0 ? `清空记录 (${n})` : '清空记录';
+    if (btnClearCompletedAndFiles) btnClearCompletedAndFiles.textContent = n > 0 ? `清空记录和文件 (${n})` : '清空记录和文件';
   } else if (tab === 'failed') {
     const n = selectedTransferKeys.failed.size;
     if (btnRetryAllFailed) btnRetryAllFailed.textContent = n > 0 ? `🔄 重试选中 (${n})` : '🔄 一键重试全部';
-    if (btnClearFailed) btnClearFailed.textContent = n > 0 ? `🗑️ 删除选中 (${n})` : '🗑️ 清空失败记录';
+    if (btnClearFailed) btnClearFailed.textContent = n > 0 ? `清空记录 (${n})` : '清空记录';
+    if (btnClearFailedAndFiles) btnClearFailedAndFiles.textContent = n > 0 ? `清空记录和文件 (${n})` : '清空记录和文件';
   }
 }
 
@@ -3592,6 +3920,11 @@ function handleDownloadStatus(data) {
       activeDownloads = activeDownloads.filter(d => d.originalIndex !== index);
       renderCompletedList();
       renderDownloadingList();
+      if (typeof pendingPluginDownloads !== 'undefined' && activeItem.url && pendingPluginDownloads.has(activeItem.url) && savePath) {
+        const meta = pendingPluginDownloads.get(activeItem.url);
+        pendingPluginDownloads.delete(activeItem.url);
+        if (typeof autoInstallDownloadedPlugin === 'function') void autoInstallDownloadedPlugin(meta, savePath);
+      }
     } else if (status === 'failed') {
       const failedItem = {
         targetDir: activeItem.targetDir, liveToken: activeItem.liveToken, status: 'failed',
@@ -3745,6 +4078,7 @@ window.openCompletedRecord = openCompletedRecord;
 window.openCompletedFile = openCompletedFile;
 window.deleteCompletedRecord = deleteCompletedRecord;
 window.clearCompletedDownloads = clearCompletedDownloads;
+window.resetBioProjectColWidths = resetBioProjectColWidths;
 window.deleteFailedRecord = deleteFailedRecord;
 window.clearFailedDownloads = clearFailedDownloads;
 window.retryFailedDownload = retryFailedDownload;
@@ -3984,6 +4318,7 @@ function renderLocalLogsTable(list) {
       <td style="padding: 0.5rem; text-align: right; color: var(--text-muted);">${sizeKB}</td>
       <td style="padding: 0.5rem; text-align: center; white-space: nowrap;">
         <button class="btn btn-secondary" style="font-size:0.75rem; padding: 0.2rem 0.4rem; margin-right: 0.25rem;" onclick="viewLocalLogDetail('${escapeJsArg(log.name)}')">查看</button>
+        <button class="btn btn-primary" style="font-size:0.75rem; padding: 0.2rem 0.45rem; margin-right: 0.25rem;" onclick="uploadLocalLog('${escapeJsArg(log.name)}', this)">上传</button>
         <button class="btn btn-danger" style="font-size:0.75rem; padding: 0.2rem 0.4rem;" onclick="deleteLocalLog('${escapeJsArg(log.name)}')">删除</button>
       </td>
     `;
@@ -4026,6 +4361,97 @@ async function deleteLocalLog(filename) {
   }
 }
 
+async function uploadSingleLogFile(filename) {
+  if (!window.api?.uploadLog) {
+    throw new Error('当前环境不支持日志上传，请使用桌面客户端并登录账号');
+  }
+  const content = await window.api.readLogContent(filename);
+  if (!content || !String(content).trim()) {
+    throw new Error(`日志文件 ${filename} 为空`);
+  }
+  const trimmed = String(content).length > 1400000
+    ? String(content).slice(String(content).length - 1400000)
+    : String(content);
+  return window.api.uploadLog(filename, trimmed);
+}
+
+async function uploadLocalLog(filename, btnEl) {
+  if (btnEl) btnEl.disabled = true;
+  try {
+    await uploadSingleLogFile(filename);
+    showToast(`日志 ${filename} 已上传给技术人员`, 'success');
+  } catch (err) {
+    showToast('上传失败: ' + (err?.message || err), 'error');
+  } finally {
+    if (btnEl) btnEl.disabled = false;
+  }
+}
+
+async function uploadSelectedLog() {
+  if (!selectedLogFilename) return showToast('请先点击某条日志的「查看」', 'info');
+  const btn = document.getElementById('btnUploadSelectedLog');
+  await uploadLocalLog(selectedLogFilename, btn);
+}
+
+async function uploadCheckedLogs() {
+  const targets = localLogsList.filter(l => checkedLogFiles.has(l.name)).map(l => l.name);
+  if (!targets.length) return showToast('请先勾选要上传的日志文件', 'info');
+  const btn = document.getElementById('btnUploadCheckedLogs');
+  if (btn) btn.disabled = true;
+  let ok = 0, firstErr = '';
+  try {
+    for (const name of targets) {
+      try {
+        await uploadSingleLogFile(name);
+        ok++;
+      } catch (err) {
+        if (!firstErr) firstErr = err?.message || String(err);
+        if (/请先在「我的」中登录/.test(firstErr)) break;
+      }
+    }
+    if (ok === targets.length) {
+      showToast(`已成功上传 ${ok} 个诊断日志`, 'success');
+    } else if (ok > 0) {
+      showToast(`已上传 ${ok}/${targets.length} 个日志（部分失败：${firstErr}）`, 'warning');
+    } else {
+      showToast('上传失败: ' + (firstErr || '未知错误'), 'error');
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function uploadRecentErrorLogs(minutes) {
+  const cutoff = Date.now() - minutes * 60 * 1000;
+  const recent = localLogsList.filter(l => {
+    const t = new Date(l.time).getTime();
+    return Number.isFinite(t) && t >= cutoff;
+  });
+  if (!recent.length) {
+    return showToast(`最近 ${minutes >= 60 ? `${Math.round(minutes / 60)} 小时` : `${minutes} 分钟`} 内没有诊断日志`, 'info');
+  }
+  const btn = document.getElementById('btnUploadCheckedLogs');
+  if (btn) btn.disabled = true;
+  let ok = 0, firstErr = '';
+  try {
+    for (const log of recent.slice(0, 20)) {
+      try {
+        await uploadSingleLogFile(log.name);
+        ok++;
+      } catch (err) {
+        if (!firstErr) firstErr = err?.message || String(err);
+        if (/请先在「我的」中登录/.test(firstErr)) break;
+      }
+    }
+    if (ok > 0) {
+      showToast(`已上传最近 ${ok} 份诊断日志给技术人员`, ok === Math.min(recent.length, 20) ? 'success' : 'warning');
+    } else {
+      showToast('上传失败: ' + (firstErr || '未知错误'), 'error');
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 
 // 绑定到 window 暴露给 HTML 属性
 window.toggleLogging = toggleLogging;
@@ -4035,6 +4461,10 @@ window.closeLogManagerModal = closeLogManagerModal;
 window.viewLocalLogDetail = viewLocalLogDetail;
 window.hideLogPreview = hideLogPreview;
 window.deleteLocalLog = deleteLocalLog;
+window.uploadLocalLog = uploadLocalLog;
+window.uploadSelectedLog = uploadSelectedLog;
+window.uploadCheckedLogs = uploadCheckedLogs;
+window.uploadRecentErrorLogs = uploadRecentErrorLogs;
 
 
 // ==========================================
@@ -4126,19 +4556,123 @@ async function refreshPluginsList() {
   }
 }
 
+const pendingPluginDownloads = new Map();
+
+async function autoInstallDownloadedPlugin(meta, savePath) {
+  if (!meta?.autoInstall || !window.api?.installPluginArchive) return;
+  try {
+    showToast(`正在自动解压并配置 ${meta.pluginId} 插件…`, 'info');
+    const res = await window.api.installPluginArchive(meta.pluginId, savePath);
+    if (res?.success) {
+      showToast(`插件 ${meta.pluginId} 已自动安装就绪${res.version ? ` (v${res.version})` : ''}`, 'success');
+      await refreshPluginsList();
+    }
+  } catch (err) {
+    showToast(`插件 ${meta.pluginId} 下载完成，自动安装失败（可手动「选择」）：${err?.message || err}`, 'warning');
+  }
+}
+
+async function enqueueDirectDownloadInLite({ name, url, pluginId = null, autoInstall = false, sourceLabel = '直链下载' }) {
+  if (!url) return showToast('缺少下载地址', 'error');
+  let dir = defaultDir;
+  if (!dir) {
+    if (window.api?.selectDirectory) {
+      dir = await window.api.selectDirectory();
+      if (dir) {
+        defaultDir = dir;
+        const dirInput = document.getElementById('dirInput');
+        if (dirInput) dirInput.value = dir;
+        const settingsDir = document.getElementById('settingsDefaultDirInput');
+        if (settingsDir) settingsDir.value = dir;
+        try { await window.api.saveSettings({ defaultDir: dir }); } catch (_) {}
+      }
+    }
+  }
+  if (!dir) return showToast('请先选择下载保存目录', 'warning');
+
+  let probedSize = 0;
+  try {
+    const settings = await window.api.getSettings();
+    if (settings?.stagingEnabled && window.api?.checkSize) {
+      const checked = await window.api.checkSize('link', url);
+      if (checked?.files?.[0]?.size > 0) probedSize = Number(checked.files[0].size) || 0;
+    }
+  } catch (_) {}
+
+  const fileObj = {
+    name: name || decodeURIComponent(new URL(url).pathname.split('/').pop() || 'download'),
+    url,
+    size: probedSize,
+    type: 'direct',
+    folder: '',
+    source: sourceLabel,
+    networkMode: 'direct',
+    queueIdentity: `inapp:${pluginId || 'installer'}:${url}`
+  };
+  if (pluginId && autoInstall) {
+    pendingPluginDownloads.set(url, { pluginId, autoInstall: true });
+  }
+
+  const runDirect = async () => {
+    if (!isDownloading) {
+      return startDownload({ dir, files: [fileObj] });
+    }
+    const transferId = allocateTransferId();
+    fileObj.originalIndex = transferId;
+    fileObj.targetDir = dir;
+    fileObj.percentage = 0;
+    fileObj.status = 'waiting';
+    fileObj.speed = '直连排队中...';
+    activeDownloads.push(fileObj);
+    renderDownloadingList();
+    updateTransferCounts();
+    switchTab('transfers-tab');
+    switchTransferSubTab('downloading');
+    showToast(`已将 ${fileObj.name} 加入下载中心并启动下载`, 'info');
+    try {
+      const result = await window.api.startDownload([fileObj], dir, '', maxConcurrentDownloadsSetting);
+      for (const outcome of result?.outcomes || []) handleDownloadStatus(outcome);
+    } catch (err) {
+      fileObj.status = 'paused';
+      fileObj.startupError = err?.message || String(err);
+      renderDownloadingList();
+      showToast(`下载启动失败（任务已保留）：${fileObj.startupError}`, 'error');
+    }
+  };
+
+  if (window.liteTransferIntent) {
+    return window.liteTransferIntent.request(runDirect);
+  }
+  return runDirect();
+}
+window.enqueueDirectDownloadInLite = enqueueDirectDownloadInLite;
+
 async function handleDownloadPlugin(pluginId, btnEl) {
-  const url = PLUGIN_DOWNLOAD_URLS[pluginId];
-  if (!url) return handleInstallPlugin(pluginId, btnEl);
   if (btnEl) btnEl.disabled = true;
   try {
+    if (window.api?.getPluginDownloadSpec) {
+      const spec = await window.api.getPluginDownloadSpec(pluginId);
+      if (spec?.supported && spec.url) {
+        await enqueueDirectDownloadInLite({
+          name: spec.fileName,
+          url: spec.url,
+          pluginId,
+          autoInstall: Boolean(spec.autoInstall),
+          sourceLabel: '官方插件包'
+        });
+        return;
+      }
+    }
+    const url = PLUGIN_DOWNLOAD_URLS[pluginId];
+    if (!url) return handleInstallPlugin(pluginId, btnEl);
     if (window.api?.openExternalUrl) {
       await window.api.openExternalUrl(url);
     } else {
       window.open(url, '_blank');
     }
-    showToast(`已打开官方下载页：${url}`, 'info');
+    showToast(`当前平台无直链压缩包，已打开官方下载页：${url}`, 'info');
   } catch (e) {
-    showToast('打开下载页失败: ' + e.message, 'error');
+    showToast('启动插件下载失败: ' + (e?.message || e), 'error');
   } finally {
     if (btnEl) btnEl.disabled = false;
   }

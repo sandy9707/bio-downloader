@@ -11,17 +11,76 @@
     { id:'links', label:'直链下载', example:'https://raw.githubusercontent.com/sandy9707/bio-downloader/main/README.md', exampleText:'项目 README.md', placeholder:'每行一个完整 HTTP(S) 下载链接' },
     { id:'other', label:'其他数据源', children:['zenodo','huggingface','ftp','sftp'] }
   ];
+  const unifiedExampleRegions = Object.freeze([
+    {
+      title: '国际测序库 INSDC · 美 / 欧 / 日',
+      groups: [
+        {
+          sub: '美国 NCBI（SRA）',
+          items: [
+            { id:'PRJNA727404', tag:'BioProject', level:0, desc:'NCBI 项目（8 个 Run）' },
+            { id:'SRP318499', tag:'SRP', level:0, desc:'同级 Study 编号' },
+            { id:'SRR14424777', tag:'SRR', level:1, tagClass:'tag-child', desc:'子编号（单文件 / 反查项目）' }
+          ]
+        },
+        {
+          sub: '欧洲 ENA（EBI）',
+          items: [
+            { id:'PRJEB1787', tag:'BioProject', level:0, desc:'ENA 项目编号' },
+            { id:'ERP001736', tag:'ERP', level:0, desc:'同级 Study 编号' },
+            { id:'ERR164407', tag:'ERR', level:1, tagClass:'tag-child', desc:'子编号（FASTQ / 反查项目）' }
+          ]
+        },
+        {
+          sub: '日本 DDBJ',
+          items: [
+            { id:'PRJDB4000', tag:'BioProject', level:0, desc:'DDBJ 项目编号' },
+            { id:'DRP003079', tag:'DRP', level:0, desc:'同级 Study 编号' },
+            { id:'DRR037768', tag:'DRR', level:1, tagClass:'tag-child', desc:'子编号（Run / 反查项目）' }
+          ]
+        }
+      ]
+    },
+    {
+      title: '中国数据库 CNCB · GSA-Human / GSA',
+      groups: [
+        {
+          sub: '',
+          items: [
+            { id:'HRA006275', tag:'HRA', level:0, tagClass:'tag-cn', desc:'GSA-Human 人类测序项目（22 个 HRR）' },
+            { id:'HRR1476867', tag:'HRR', level:1, tagClass:'tag-child', desc:'HRA 子编号（可反查 HRA006275）' },
+            { id:'CRA002390', tag:'CRA', level:0, tagClass:'tag-cn', desc:'GSA 测序项目（12 个 CRR）' },
+            { id:'CRR119890', tag:'CRR', level:1, tagClass:'tag-child', desc:'CRA 子编号（可反查 CRA002390）' }
+          ]
+        }
+      ]
+    },
+    {
+      title: '基因表达数据库 NCBI GEO',
+      groups: [
+        {
+          sub: '',
+          items: [
+            { id:'GSE13575', tag:'GSE', level:0, tagClass:'tag-geo', desc:'GEO 系列（Matrix + 补充文件）' },
+            { id:'GSM341578', tag:'GSM', level:1, tagClass:'tag-child', desc:'GSE 样本子编号（可反查 GSE13575）' },
+            { id:'GPL570', tag:'GPL', level:0, tagClass:'tag-geo', desc:'同级平台注释（Annot + Table）' }
+          ]
+        }
+      ]
+    }
+  ]);
   const unifiedExamples = Object.freeze([
     { id:'PRJNA727404', tag:'BioProject', desc:'NCBI 项目（8 个 Run）' },
     { id:'SRP318499', tag:'SRP', desc:'SRA Study 编号' },
-    { id:'SRR390728', tag:'SRR', desc:'NCBI 单个 Run' },
+    { id:'SRR14424777', tag:'SRR', desc:'NCBI 单个 Run' },
     { id:'ERR164407', tag:'ERR', desc:'ENA 欧洲库 Run' },
-    { id:'DRR000001', tag:'DRR', desc:'DDBJ 日本库 Run' },
-    { id:'CRR077958', tag:'CRR', desc:'CNCB GSA 国内 Run' },
+    { id:'DRR037768', tag:'DRR', desc:'DDBJ 日本库 Run' },
     { id:'HRA006275', tag:'HRA', desc:'CNCB GSA-Human 项目（含 HRR）' },
+    { id:'HRR1476867', tag:'HRR', desc:'CNCB GSA-Human 子编号' },
     { id:'CRA002390', tag:'CRA', desc:'CNCB GSA 国内项目' },
+    { id:'CRR119890', tag:'CRR', desc:'CNCB GSA 国内 Run' },
     { id:'GSE13575', tag:'GSE', desc:'GEO 系列（Matrix + 补充文件）' },
-    { id:'GSM461177', tag:'GSM', desc:'GEO 样本（补充文件 + 关联 SRA）' },
+    { id:'GSM341578', tag:'GSM', desc:'GEO 样本（可反查所属 GSE）' },
     { id:'GPL570', tag:'GPL', desc:'GEO 平台（Annot + Table）' }
   ]);
   const sourceExampleMenus = Object.freeze({
@@ -112,5 +171,5 @@
     if (within('singlecell.broadinstitute.org')) return 'broad';
     return 'unknown';
   }
-  return { sources, extras, all, byId, unifiedExamples, sourceExampleMenus, cloudUnifiedExamples, accessionTypes, aliases, canonicalType, normalizeValue, normalizeList, applyRuns, renderPrimaryButtons, actualProvider, providerLabels };
+  return { sources, extras, all, byId, unifiedExamples, unifiedExampleRegions, sourceExampleMenus, cloudUnifiedExamples, accessionTypes, aliases, canonicalType, normalizeValue, normalizeList, applyRuns, renderPrimaryButtons, actualProvider, providerLabels };
 });

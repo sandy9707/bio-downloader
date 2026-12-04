@@ -6,8 +6,14 @@ try {
 
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
+const https = require('https');
 const { spawn, spawnSync, exec } = require('child_process');
-const axios = require('axios').create({ proxy: false });
+const axios = require('axios').create({
+  proxy: false,
+  httpAgent: new http.Agent({ keepAlive: true, maxSockets: 64, keepAliveMsecs: 30000 }),
+  httpsAgent: new https.Agent({ keepAlive: true, maxSockets: 64, keepAliveMsecs: 30000 })
+});
 
 function directEnvironment(source = process.env) {
   const env = { ...source };
@@ -976,6 +982,92 @@ ipcMain.handle('plugin-set-path', async (event, { pluginId, binaryPath }) => {
   return { success: true, path: normalized, version: match ? match[1] : null };
 });
 
+function findExtractedPluginBinary(rootDir, exeBaseName) {
+  if (!rootDir || !fs.existsSync(rootDir)) return null;
+  const targets = process.platform === 'win32'
+    ? [`${exeBaseName}.exe`.toLowerCase(), exeBaseName.toLowerCase()]
+    : [exeBaseName.toLowerCase()];
+  const stack = [rootDir];
+  let visited = 0;
+  while (stack.length && visited < 200) {
+    const current = stack.pop();
+    visited++;
+    let entries;
+    try { entries = fs.readdirSync(current, { withFileTypes: true }); } catch (_) { continue; }
+    for (const entry of entries) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        stack.push(full);
+      } else if (entry.isFile() && targets.includes(entry.name.toLowerCase())) {
+        return full;
+      }
+    }
+  }
+  return null;
+}
+
+ipcMain.handle('plugin-download-spec', async (_event, { pluginId }) => {
+  const isWin = process.platform === 'win32';
+  const isMac = process.platform === 'darwin';
+  const specs = {
+    aria2: isWin
+      ? { fileName: 'aria2-1.37.0-win-64bit-build1.zip', url: 'https://gh-proxy.org/https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip', fallbackUrl: 'https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip', autoInstall: true }
+      : isMac
+        ? { fileName: 'aria2-macos-arm64.tar.gz', url: 'https://biodown-pro.ye.aimeals.cn/downloads/plugins/aria2-macos-arm64.tar.gz', fallbackUrl: 'https://biodown-pro.ye.aimeals.cn/downloads/plugins/aria2-macos-arm64.tar.gz', autoInstall: true }
+        : null,
+    axel: isWin
+      ? { fileName: 'axel-windows-x64.zip', url: 'https://biodown-pro.ye.aimeals.cn/downloads/plugins/axel-windows-x64.zip', fallbackUrl: 'https://biodown-pro.ye.aimeals.cn/downloads/plugins/axel-windows-x64.zip', autoInstall: true }
+      : isMac
+        ? { fileName: 'axel-macos-arm64.tar.gz', url: 'https://biodown-pro.ye.aimeals.cn/downloads/plugins/axel-macos-arm64.tar.gz', fallbackUrl: 'https://biodown-pro.ye.aimeals.cn/downloads/plugins/axel-macos-arm64.tar.gz', autoInstall: true }
+        : null,
+    curl: isWin
+      ? { fileName: 'curl-win64-mingw.zip', url: 'https://curl.se/windows/latest.cgi?p=win64-mingw.zip', fallbackUrl: 'https://curl.se/windows/', autoInstall: true }
+      : null,
+    native: { fileName: 'biodl-engine-0.1.0.tgz', url: 'https://gh-proxy.org/https://github.com/sandy9707/BioDownloader-Engine/releases/download/v0.1.0/biodl-engine-0.1.0.tgz', fallbackUrl: 'https://github.com/sandy9707/BioDownloader-Engine/releases/download/v0.1.0/biodl-engine-0.1.0.tgz', autoInstall: false }
+  };
+  const spec = specs[pluginId];
+  if (!spec) return { supported: false, pluginId };
+  return { supported: true, pluginId, ...spec };
+});
+
+ipcMain.handle('plugin-install-archive', async (_event, { pluginId, archivePath }) => {
+  if (!['axel', 'aria2', 'curl'].includes(pluginId)) {
+    throw new Error('该插件不支持自动解压安装');
+  }
+  const src = path.resolve(String(archivePath || '').trim());
+  if (!archivePath || !fs.existsSync(src) || !fs.statSync(src).isFile()) {
+    throw new Error('下载的插件压缩包不存在');
+  }
+  const targetDir = path.join(app.getPath('userData'), 'plugins', pluginId);
+  if (fs.existsSync(targetDir)) fs.rmSync(targetDir, { recursive: true, force: true });
+  fs.mkdirSync(targetDir, { recursive: true });
+  const lower = src.toLowerCase();
+  if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz') || lower.endsWith('.tar.bz2')) {
+    const out = spawnSync('tar', ['-xf', src, '-C', targetDir], { encoding: 'utf8', windowsHide: true });
+    if (out.status !== 0) throw new Error('解压插件包失败: ' + (out.stderr || out.error?.message || `退出码 ${out.status}`));
+  } else if (lower.endsWith('.zip')) {
+    const cmd = process.platform === 'win32' ? 'tar' : 'unzip';
+    const args = process.platform === 'win32' ? ['-xf', src, '-C', targetDir] : ['-o', src, '-d', targetDir];
+    const out = spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true });
+    if (out.status !== 0) throw new Error('解压 ZIP 插件包失败: ' + (out.stderr || out.error?.message || `退出码 ${out.status}`));
+  } else {
+    throw new Error('暂不支持自动解压该格式的插件包');
+  }
+  const exeName = pluginId === 'aria2' ? 'aria2c' : pluginId;
+  const binPath = findExtractedPluginBinary(targetDir, exeName);
+  if (!binPath) throw new Error(`插件压缩包中未找到 ${exeName} 可执行文件`);
+  if (process.platform !== 'win32') {
+    try { fs.chmodSync(binPath, 0o755); } catch (_) {}
+  }
+  if (!toolCandidateWorks(pluginId, { path: binPath, source: 'custom' })) {
+    throw new Error(`解压后的 ${exeName} 无法正常运行`);
+  }
+  saveSettings({ [pluginId + 'Path']: binPath });
+  const output = probeToolVersion(binPath, pluginId === 'aria2' ? ariaEnvironment(binPath, directEnvironment()) : directEnvironment()).stdout || '';
+  const match = output.match(pluginId === 'axel' ? /Axel\s+([\d.]+)/i : pluginId === 'curl' ? /curl\s+([\d.]+)/i : /aria2\s+version\s+([\d.]+)/i);
+  return { success: true, path: binPath, version: match ? match[1] : null };
+});
+
 ipcMain.handle('open-external-url', async (event, { url }) => {
   try {
     const target = new URL(url);
@@ -1067,8 +1159,78 @@ const rawDiscoverCncbSource = require('./src/main/cncb-source').createCncbSource
 
 // Host-private authority: renderer provenance labels never authorize recovery.
 const cncbOfficialManifests = new Map();
-async function discoverCncbSource(run) {
-  const result = await rawDiscoverCncbSource(run);
+const craProjectCache = new Map();
+const craRunFilesCache = new Map();
+const crrToCraMeta = new Map();
+const craMd5Loads = new Map();
+const enaProjectPrefetched = new Map();
+
+async function ensureCraMd5Loaded(cra, seg) {
+  if (!cra || !seg) return;
+  const key = `${cra}|${seg}`;
+  if (craMd5Loads.has(key)) return craMd5Loads.get(key);
+  const task = (async () => {
+    try {
+      const md5Resp = await axios.get(`https://download.cncb.ac.cn/${seg}/${cra}/md5sum.txt`, {
+        headers: { 'User-Agent': 'BioDownloader/0.2' },
+        responseType: 'text',
+        timeout: 10000,
+        proxy: false
+      });
+      const lineRx = new RegExp(`^([a-f0-9]{32})\\s+\\*?/?${cra}/(CRR\\d+)/([\\w.-]+)\\s*$`, 'i');
+      const filesByRun = new Map();
+      for (const line of String(md5Resp.data || '').split(/\r?\n/)) {
+        const m = line.trim().match(lineRx);
+        if (!m) continue;
+        const md5 = m[1].toLowerCase();
+        const run = m[2].toUpperCase();
+        const name = m[3];
+        const url = `https://download.cncb.ac.cn/${seg}/${cra}/${run}/${name}`;
+        if (!filesByRun.has(run)) filesByRun.set(run, []);
+        const arr = filesByRun.get(run);
+        if (!arr.some(f => f.name === name)) {
+          arr.push({ name, url, md5, format: 'fastq', manifestProvenance: 'cncb-official-manifest' });
+        }
+      }
+      const expires = Date.now() + 15 * 60 * 1000;
+      for (const [run, files] of filesByRun.entries()) {
+        craRunFilesCache.set(run, { files, expires });
+      }
+    } catch { /* fallback to per-run CNCB discovery */ }
+  })();
+  craMd5Loads.set(key, task);
+  await task;
+}
+
+function prefetchEnaProjectBatch(accession) {
+  const proj = String(accession || '').trim().toUpperCase();
+  if (!/^(?:PRJNA|PRJEB|PRJDB|SRP|ERP|DRP)\d+$/.test(proj)) return;
+  const expires = enaProjectPrefetched.get(proj);
+  if (expires && expires > Date.now()) return;
+  enaProjectPrefetched.set(proj, Date.now() + 15 * 60 * 1000);
+  const url = `https://www.ebi.ac.uk/ena/portal/api/filereport?accession=${encodeURIComponent(proj)}&result=read_run&fields=run_accession,library_layout,fastq_ftp,fastq_md5,fastq_bytes&format=json&limit=1000`;
+  axios.get(url, { timeout: 15000, proxy: false })
+    .then(resp => { if (Array.isArray(resp.data)) enaIntegrity.seedBatch(resp.data); })
+    .catch(() => { enaProjectPrefetched.delete(proj); });
+}
+
+async function discoverCncbSource(run, options = {}) {
+  const normalizedRun = String(run || '').trim().toUpperCase();
+  const fastqOnly = Boolean(options?.fastqOnly);
+  if (!fastqOnly || /^CRR\d+$/.test(normalizedRun)) {
+    let cachedCra = craRunFilesCache.get(normalizedRun);
+    if ((!cachedCra || cachedCra.expires <= Date.now()) && /^CRR\d+$/.test(normalizedRun)) {
+      const meta = crrToCraMeta.get(normalizedRun);
+      if (meta && meta.expires > Date.now() && meta.seg) {
+        await ensureCraMd5Loaded(meta.cra, meta.seg);
+        cachedCra = craRunFilesCache.get(normalizedRun);
+      }
+    }
+    if (cachedCra && cachedCra.expires > Date.now() && cachedCra.files?.length) {
+      return { state: 'official_file_link', files: cachedCra.files.map(f => ({ ...f })) };
+    }
+  }
+  const result = await rawDiscoverCncbSource(run, { fastqOnly });
   if (result.state === 'official_file_link') for (const f of result.files || []) {
     if (f.format === 'fastq' && f.manifestProvenance === 'cncb-official-manifest' && f.size > 0 && /^[a-f0-9]{32}$/.test(f.md5)) {
       if (cncbOfficialManifests.size >= 10000) cncbOfficialManifests.delete(cncbOfficialManifests.keys().next().value);
@@ -1078,7 +1240,7 @@ async function discoverCncbSource(run) {
   return result;
 }
 const projectSources = require('./src/main/project-sources').createProjectSources({
-  discover: discoverCncbSource, ena: enaIntegrity, head: (url, options) => axios.head(url, options)
+  discover: discoverCncbSource, ena: enaIntegrity, head: (url, options) => axios.head(url, options), concurrency: 16
 });
 
 async function verifiedCncbFastq(run) {
@@ -1297,15 +1459,174 @@ const hraProbe = require('./src/main/hra-probe').createHraProbe({
   enrich: input => require('./src/main/hra-project').readHraEnrichment(input, {page:cncbPage})
 });
 const projectMetadataJobs = new Map();
-ipcMain.handle('query-bioproject', async (event, { project, checkId }) => {
+ipcMain.handle('query-bioproject', async (event, { project, checkId, mode }) => {
   const key = projectCheckKey(event, checkId);
   const controller = new AbortController();
   if (key) projectMetadataJobs.set(key, controller);
+  const queryMode = String(mode || 'files').trim().toLowerCase() === 'project' ? 'project' : 'files';
   try {
-    const accession = String(project || '').trim().toUpperCase();
+    const rawTokens = String(project || '').trim().toUpperCase().split(/[\s,，;；]+/).filter(Boolean);
+    const tokens = [...new Set(rawTokens)];
+    const accession = tokens[0] || '';
+    if (!accession) throw new Error('请输入有效的项目或测序编号');
+
+    const get = (url, options = {}) => axios.get(url, { signal: controller.signal, timeout: 15000, ...options });
+    const parseCraRunsFast = async (cra) => {
+      const cachedProj = craProjectCache.get(cra);
+      if (cachedProj && cachedProj.expires > Date.now()) {
+        return { ...cachedProj.result, runs: [...cachedProj.result.runs] };
+      }
+      const browseUrl = `https://ngdc.cncb.ac.cn/gsa/browse/${cra}`;
+      const fetchCraPage = async (pageNo) => {
+        try {
+          const resp = await axios.post(browseUrl, `pageNo=${pageNo}&pageSize=500`, {
+            signal: controller.signal,
+            timeout: 12000,
+            proxy: false,
+            headers: {
+              Referer: 'https://ngdc.cncb.ac.cn/gsa/browse/',
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'User-Agent': 'BioDownloader/0.2'
+            },
+            responseType: 'text'
+          });
+          return String(resp.data || '');
+        } catch (err) {
+          if (controller.signal.aborted || pageNo > 1) throw err;
+          const resp = await get(browseUrl, {
+            headers: { Referer: 'https://ngdc.cncb.ac.cn/gsa/browse/', 'User-Agent': 'BioDownloader/0.2' },
+            responseType: 'text'
+          });
+          return String(resp.data || '');
+        }
+      };
+      // Stage 1: single fast POST pageSize=500 (~500ms) returns ALL CRR IDs immediately
+      // without blocking on download.cncb.ac.cn/.../md5sum.txt!
+      const html = await fetchCraPage(1);
+      const dlMatch = html.match(new RegExp(`https?://download(?:2)?\\.(?:cncb|big)\\.ac\\.cn/(gsa\\d*)/${cra}`, 'i'));
+      const seg = dlMatch ? dlMatch[1] : null;
+      const crrSet = new Set();
+      const collectCrrs = (text) => {
+        const rx = /\bCRR\d{5,}\b/gi;
+        let m;
+        while ((m = rx.exec(text)) !== null) crrSet.add(m[0].toUpperCase());
+      };
+      collectCrrs(html);
+      const totalMatch = /Total\s+Items:\s*(?:&nbsp;|\s)*(\d+)/i.exec(html);
+      const totalItems = totalMatch ? Number(totalMatch[1]) : 0;
+      if (totalItems > 500) {
+        const totalPages = Math.min(20, Math.ceil(totalItems / 500));
+        const extraNums = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
+        let idx = 0;
+        await Promise.all(Array.from({ length: Math.min(4, extraNums.length) }, async () => {
+          while (idx < extraNums.length) {
+            const p = extraNums[idx++];
+            try { collectCrrs(await fetchCraPage(p)); } catch { /* ignore extra page error */ }
+          }
+        }));
+      }
+      if (!crrSet.size && seg) {
+        await ensureCraMd5Loaded(cra, seg);
+        for (const [r] of craRunFilesCache.entries()) {
+          if (/^CRR\d+$/.test(r)) crrSet.add(r);
+        }
+      }
+      if (!crrSet.size) throw new Error(`${cra} 下未发现公开 CRR Run`);
+      const expires = Date.now() + 15 * 60 * 1000;
+      for (const run of crrSet) {
+        crrToCraMeta.set(run, { cra, seg, expires });
+      }
+      const resObj = { project: cra, runs: [...crrSet], kind: 'cra', officialUrl: browseUrl };
+      craProjectCache.set(cra, { result: resObj, expires });
+      return resObj;
+    };
+    const lookupHrrParentHra = async (hrr) => {
+      const resp = await get(`https://ngdc.cncb.ac.cn/gsa-human/browse/runDetail/${hrr}`, {
+        headers: { Referer: 'https://ngdc.cncb.ac.cn/gsa-human/browse/', 'User-Agent': 'BioDownloader/0.2' },
+        responseType: 'text'
+      });
+      const html = String(resp.data || '');
+      const dlMatch = html.match(new RegExp(`https?://download(?:2)?\\.(?:cncb|big)\\.ac\\.cn/gsa-human/(HRA\\d+)/${hrr}/`, 'i'));
+      if (dlMatch) return dlMatch[1].toUpperCase();
+      const $ = cheerio.load(html);
+      let crumbHra = '';
+      $('ol.breadcrumb a[href]').each((_, el) => {
+        const href = String($(el).attr('href') || '');
+        const m = href.match(/\/gsa-human\/browse\/(HRA\d+)/i);
+        if (m && !crumbHra) crumbHra = m[1].toUpperCase();
+      });
+      if (!crumbHra) throw new Error(`未找到 ${hrr} 对应的所属 HRA 项目`);
+      return crumbHra;
+    };
+    const lookupCrrParentCra = async (crr) => {
+      const resp = await get(`https://ngdc.cncb.ac.cn/gsa/search?searchTerm=${encodeURIComponent(crr)}`, {
+        headers: { 'User-Agent': 'BioDownloader/0.2' },
+        responseType: 'text'
+      });
+      const html = String(resp.data || '');
+      const exact = html.match(new RegExp(`/gsa/browse/(CRA\\d+)/${crr}\\b`, 'i'));
+      if (exact) return exact[1].toUpperCase();
+      const all = [...new Set((html.match(/\/gsa\/browse\/(CRA\d+)/gi) || []).map(s => s.split('/').pop().toUpperCase()))];
+      if (all.length === 1) return all[0];
+      throw new Error(`未找到 ${crr} 对应的所属 CRA 项目`);
+    };
+
+    // Files mode with single/multiple child Runs (SRR/ERR/DRR/CRR): instant 0ms table for ONLY those entered child IDs!
+    if (queryMode === 'files' && tokens.every(t => /^(?:[SED]RR|CRR)\d+$/.test(t))) {
+      const allCrr = tokens.every(t => /^CRR\d+$/.test(t));
+      return {
+        project: tokens.join(' / '),
+        runs: tokens,
+        kind: allCrr ? 'cra' : 'runs',
+        officialUrl: allCrr
+          ? `https://ngdc.cncb.ac.cn/gsa/search?searchTerm=${encodeURIComponent(tokens[0])}`
+          : `https://www.ebi.ac.uk/ena/browser/view/${encodeURIComponent(tokens[0])}`
+      };
+    }
+
+    // CRA project (fast /gsa/browse + md5sum.txt skeleton)
+    if (/^CRA\d+$/.test(accession)) {
+      const res = await parseCraRunsFast(accession);
+      controller.signal.throwIfAborted();
+      return res;
+    }
+
+    // CRR child Run in Project mode -> reverse-lookup parent CRA -> full CRA skeleton
+    if (/^CRR\d+$/.test(accession) && queryMode === 'project') {
+      const parentCra = await lookupCrrParentCra(accession);
+      controller.signal.throwIfAborted();
+      return await parseCraRunsFast(parentCra);
+    }
+
+    // HRR child Run: reverse-lookup parent HRA (in Files mode filter to this HRR; in Project mode show full HRA!)
+    if (/^HRR\d+$/.test(accession)) {
+      const parentHra = await lookupHrrParentHra(accession);
+      controller.signal.throwIfAborted();
+      const recordEvidence = hraEvidence.begin(parentHra);
+      if (typeof hraNativeObservers !== 'undefined') for (const notify of hraNativeObservers) notify();
+      const recordProbe = hraProbe.begin(parentHra);
+      const fullResult = await queryHraProject(parentHra, { signal: controller.signal, page: cncbPage });
+      controller.signal.throwIfAborted();
+      recordEvidence(fullResult);
+      recordProbe(fullResult);
+      if (queryMode === 'files' && Array.isArray(fullResult.files)) {
+        const targetSet = new Set(tokens);
+        const filtered = fullResult.files.filter(f => targetSet.has(String(f.run || '').toUpperCase()));
+        if (filtered.length) return { ...fullResult, files: filtered, kind: 'hra' };
+      }
+      return { ...fullResult, kind: 'hra' };
+    }
+
+    // GEO: GSM in Project mode -> resolve parent GSE!
     if (/^(?:GSE|GPL|GSM)\d+$/.test(accession)) {
+      let targetGeo = accession;
+      if (queryMode === 'project' && /^GSM\d+$/.test(accession)) {
+        const quickResp = await get(`https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=${encodeURIComponent(accession)}&targ=self&form=text&view=quick`, { responseType: 'text' });
+        const m = String(quickResp.data || '').match(/^\s*!Sample_series_id\s*=\s*(GSE\d+)/m);
+        if (m) targetGeo = m[1].toUpperCase();
+      }
       const { resolveGeoAccession } = require('./src/main/geo-resolver');
-      const result = await resolveGeoAccession(accession, {
+      const result = await resolveGeoAccession(targetGeo, {
         axios,
         cheerioLoad: cheerio.load,
         headRequestSize,
@@ -1318,6 +1639,7 @@ ipcMain.handle('query-bioproject', async (event, { project, checkId }) => {
       controller.signal.throwIfAborted();
       return result;
     }
+
     if (/^HRA\d+$/.test(accession)) {
       const recordEvidence = hraEvidence.begin(accession);
       if (typeof hraNativeObservers !== 'undefined') for (const notify of hraNativeObservers) notify();
@@ -1330,15 +1652,35 @@ ipcMain.handle('query-bioproject', async (event, { project, checkId }) => {
       recordProbe(result);
       return { ...result, kind:'hra' };
     }
-    const get = (url, options) => axios.get(url, options);
     if (/^[SED]RP\d+$/.test(accession)) {
+      prefetchEnaProjectBatch(accession);
       const result = await studyRuns(accession, get, controller.signal);
       controller.signal.throwIfAborted();
       return result;
     }
+    // Multiple child IDs in Project mode -> merge all parent projects' Runs!
+    if (queryMode === 'project' && tokens.length > 1) {
+      const parentSet = new Set();
+      const mergedRuns = [];
+      const seenRun = new Set();
+      for (const tok of tokens) {
+        const projs = await mapProjects(tok, get, controller.signal);
+        controller.signal.throwIfAborted();
+        for (const p of projs.slice(0, 1)) {
+          if (parentSet.has(p)) continue;
+          parentSet.add(p);
+          const sub = await resolveAccessionRuns(p, controller.signal);
+          for (const r of (sub?.runs || [])) {
+            if (!seenRun.has(r)) { seenRun.add(r); mergedRuns.push(r); }
+          }
+        }
+      }
+      return { project: [...parentSet].join(' / '), runs: mergedRuns };
+    }
     const projects = await mapProjects(accession, get, controller.signal);
     controller.signal.throwIfAborted();
     if (projects.length > 1) return { projects, requiresSelection: true };
+    prefetchEnaProjectBatch(projects[0]);
     const result = await resolveAccessionRuns(projects[0], controller.signal);
     controller.signal.throwIfAborted();
     return { ...result, project: projects[0] };
@@ -1349,7 +1691,7 @@ function projectCheckKey(event, id) {
   if (typeof id !== 'string' || !/^[a-zA-Z0-9:_-]{1,96}$/.test(id)) throw new Error('无效核验请求编号');
   return `${event?.sender?.id ?? 'loopback'}:${id}`;
 }
-ipcMain.handle('check-project-source', async (event, { runs, source, checkId }) => projectSources.check(runs, source, projectCheckKey(event, checkId)));
+ipcMain.handle('check-project-source', async (event, { runs, source, checkId, formatMode }) => projectSources.check(runs, source, projectCheckKey(event, checkId), formatMode));
 ipcMain.handle('check-hra-source', async (event, input) => hraProbe.check(input, projectCheckKey(event, input.checkId)));
 ipcMain.handle('cancel-project-check', async (event, { checkId }) => { const key = projectCheckKey(event, checkId); const metadata = projectMetadataJobs.get(key); metadata?.abort(); const hra = hraProbe.cancel(key); const ordinary = projectSources.cancel(key); return Boolean(metadata || hra || ordinary); });
 ipcMain.handle('query-biosample', async (event, { biosample }) => {

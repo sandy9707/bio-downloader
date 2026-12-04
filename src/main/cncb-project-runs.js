@@ -38,22 +38,28 @@ async function cncbProjectRuns(accession, page, load, signal) {
   if (!count || rows.length !== Number(count[1])) throw failure('incomplete', 'CNCB 项目实验总数与列表不符，可能截断或分页');
   const experiments = rows.toArray().map(row => accessionLink($, $(row).children('td').first(), '/bioproject/', /^\/gsa\/browse\/insdc\/[SED]RA\d+\/([SED]RX\d+)$/));
   if (new Set(experiments.map(e => e.accession)).size !== experiments.length) throw failure('invalid', 'CNCB 项目含重复实验');
+  if (experiments.length > 16) throw failure('incomplete', 'CNCB 项目实验数较多，跳过逐页展开以由直连索引源返回');
   const runs = new Set();
-  for (const experiment of experiments) {
-    signal.throwIfAborted();
-    const detail = document(await page(experiment.url, {Referer:url}, {signal}), load);
-    if (labelledCell(detail, /^(?:项目编号|BioProject(?: accession)?|Project accession)$/i) !== accession ||
-        labelledCell(detail, /^(?:实验编号|Experiment(?: accession)?)$/i) !== experiment.accession) throw failure('invalid', 'CNCB 实验归属与项目不匹配');
-    const runHeader = detail('th').filter((_, th) => /^(?:Run编号|Run(?: accession)?)$/i.test(detail(th).text().trim()));
-    const runTable = runHeader.closest('table');
-    const runRows = runTable.children('tbody').children('tr').filter((_, tr) => tr !== runHeader.parent()[0]);
-    if (runHeader.length !== 1 || !runRows.length) throw failure('incomplete', 'CNCB 实验未提供完整 Run 表');
-    for (const tr of runRows.toArray()) {
-      const item = accessionLink(detail, detail(tr).children('td').first(), '/gsa/', /^\/gsa\/browse\/insdc\/[SED]RA\d+\/([SED]RR\d+)$/);
-      if (item.url.slice(0,item.url.lastIndexOf('/')) !== experiment.url.slice(0,experiment.url.lastIndexOf('/')) || runs.has(item.accession)) throw failure('invalid', 'CNCB Run 提交编号不匹配或重复');
-      runs.add(item.accession);
+  const limit = Math.min(6, experiments.length);
+  let nextIdx = 0;
+  await Promise.all(Array.from({ length: limit }, async () => {
+    while (nextIdx < experiments.length) {
+      const experiment = experiments[nextIdx++];
+      signal.throwIfAborted();
+      const detail = document(await page(experiment.url, {Referer:url}, {signal}), load);
+      if (labelledCell(detail, /^(?:项目编号|BioProject(?: accession)?|Project accession)$/i) !== accession ||
+          labelledCell(detail, /^(?:实验编号|Experiment(?: accession)?)$/i) !== experiment.accession) throw failure('invalid', 'CNCB 实验归属与项目不匹配');
+      const runHeader = detail('th').filter((_, th) => /^(?:Run编号|Run(?: accession)?)$/i.test(detail(th).text().trim()));
+      const runTable = runHeader.closest('table');
+      const runRows = runTable.children('tbody').children('tr').filter((_, tr) => tr !== runHeader.parent()[0]);
+      if (runHeader.length !== 1 || !runRows.length) throw failure('incomplete', 'CNCB 实验未提供完整 Run 表');
+      for (const tr of runRows.toArray()) {
+        const item = accessionLink(detail, detail(tr).children('td').first(), '/gsa/', /^\/gsa\/browse\/insdc\/[SED]RA\d+\/([SED]RR\d+)$/);
+        if (item.url.slice(0,item.url.lastIndexOf('/')) !== experiment.url.slice(0,experiment.url.lastIndexOf('/')) || runs.has(item.accession)) throw failure('invalid', 'CNCB Run 提交编号不匹配或重复');
+        runs.add(item.accession);
+      }
     }
-  }
+  }));
   return { accession, runs:[...runs], count:runs.size, recordCount:experiments.length, complete:true, metadataSource:'cncb' };
 }
 module.exports = { cncbProjectRuns };

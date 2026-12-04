@@ -14,15 +14,29 @@ document.addEventListener('DOMContentLoaded', () => {
     title.style.fontWeight = '600';
     title.textContent = '高级更新通道';
     const box = document.createElement('div');
-    box.style.cssText = 'display:flex;flex-direction:column;gap:.35rem;margin-top:.45rem;padding:.75rem;background:var(--bg-input);border-radius:8px;border:1px solid var(--border-color)';
-    const label = document.createElement('label');
-    label.style.cssText = 'display:inline-flex;align-items:center;gap:.5rem;font-size:.9rem;color:var(--text-main);cursor:pointer';
-    label.append(advanced, ' 高级模式（接收预览版更新）');
+    box.style.cssText = 'display:flex;flex-direction:column;gap:.45rem;margin-top:.45rem;padding:.75rem;background:var(--bg-input);border-radius:8px;border:1px solid var(--border-color)';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:1rem';
+    const textWrap = document.createElement('div');
+    textWrap.style.cssText = 'flex:1;min-width:0';
+    const nameEl = document.createElement('div');
+    nameEl.style.cssText = 'font-size:.9rem;font-weight:600;color:var(--text-main)';
+    nameEl.textContent = '高级模式（接收预览版更新）';
     const hint = document.createElement('div');
-    hint.style.cssText = 'font-size:.8rem;color:var(--text-muted);line-height:1.5';
+    hint.style.cssText = 'font-size:.8rem;color:var(--text-muted);line-height:1.5;margin-top:.2rem';
     hint.textContent = '开启后将检查并接收测试阶段的预览版更新；日常科研使用建议保持关闭，仅接收正式稳定版。';
-    box.append(label, hint);
-    advancedSlot.replaceChildren(title, box);
+    textWrap.append(nameEl, hint);
+    advanced.setAttribute('aria-label', '高级模式（接收预览版更新）');
+    const switchLabel = document.createElement('label');
+    switchLabel.className = 'switch';
+    switchLabel.style.cssText = 'flex:0 0 44px;margin-left:auto';
+    const slider = document.createElement('span');
+    slider.className = 'switch-slider';
+    switchLabel.append(advanced, slider);
+    row.append(textWrap, switchLabel);
+    box.append(row);
+    if (typeof advancedSlot.replaceChildren === 'function') advancedSlot.replaceChildren(title, box);
+    else { advancedSlot.innerHTML = ''; advancedSlot.append(title, box); }
   } else {
     const label = document.createElement('label');
     label.append(advanced, ' 高级模式（接收预览版更新）');
@@ -36,7 +50,20 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const check = button(controls, 'checkStableUpdate', '检查更新');
   const install = button(controls, 'installStableUpdate', '下载更新并重启');
+  const downloadInApp = button(controls, 'downloadUpdateInApp', '在下载中心下载安装包');
   const downloadPage = button(controls, 'openLiteDownloadPage', '前往官网下载页');
+  downloadInApp.onclick = async () => {
+    if (!offer || !offer.download_url) return;
+    if (typeof window.enqueueDirectDownloadInLite === 'function') {
+      await window.enqueueDirectDownloadInLite({
+        name: offer.file_name || `BioDownloader-Lite-${offer.version}`,
+        url: offer.download_url,
+        sourceLabel: 'Lite 安装包'
+      });
+    } else {
+      status.textContent = '下载中心尚未就绪，请稍后再试或点击「下载更新并重启」。';
+    }
+  };
   downloadPage.onclick = async () => {
     const url = 'https://biodown.ye.aimeals.cn/downloads/lite/download.html';
     try {
@@ -63,11 +90,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const persist = () => { try { localStorage.setItem(cacheKey(mode.advanced), JSON.stringify(cache)); } catch (_) {} };
   const buttons = () => {
     advanced.disabled = changing || !mode || operation?.committing === true;
-    check.disabled = install.disabled = changing || !mode || !!operation;
+    check.disabled = install.disabled = downloadInApp.disabled = changing || !mode || !!operation;
   };
   const showOffer = value => {
     offer = value;
-    visible(install, !!offer); visible(notice, !!offer);
+    visible(install, !!offer); visible(downloadInApp, Boolean(offer && offer.download_url)); visible(notice, !!offer);
     install.textContent = '下载更新并重启';
     if (offer) {
       const kind = offer.channel === 'preview' ? '预览版' : '正式版';

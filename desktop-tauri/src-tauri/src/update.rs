@@ -21,7 +21,7 @@ struct Progress<'a> { revision: u64, version: &'a str, channel: Channel, phase: 
 #[derive(Clone, Serialize)]
 struct CheckStatus { detail: String, fallback: bool }
 #[derive(Serialize)]
-pub struct Offer { version: String, notes: String, channel: Channel, source: String, mode: String, used_fallback: bool }
+pub struct Offer { version: String, notes: String, channel: Channel, source: String, mode: String, used_fallback: bool, download_url: String, file_name: String }
 
 const BACKUP_ROOT: &str = "https://biodown-pro.ye.aimeals.cn/downloads/lite/tauri";
 
@@ -150,13 +150,24 @@ pub async fn check_stable_update(app: AppHandle, window: WebviewWindow, revision
     let mut lease = policy(&app)?.lease(revision)?;
     let result = newest(lease.mode.advanced, |channel| fetch(&app, &window, channel));
     let candidate = lease.until_changed(result).await?;
-    lease.commit(|| Ok(candidate.map(|c| Offer {
-        version: c.value.update.version,
-        notes: c.value.update.body.unwrap_or_default(),
-        channel: c.channel,
-        source: c.value.source.into(),
-        mode: c.value.mode.into(),
-        used_fallback: c.value.used_fallback,
+    lease.commit(|| Ok(candidate.map(|c| {
+        let download_url = c.value.update.download_url.to_string();
+        let file_name = c.value.update.download_url
+            .path_segments()
+            .and_then(|s| s.last())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("BioDownloader-Lite-Update")
+            .to_string();
+        Offer {
+            version: c.value.update.version,
+            notes: c.value.update.body.unwrap_or_default(),
+            channel: c.channel,
+            source: c.value.source.into(),
+            mode: c.value.mode.into(),
+            used_fallback: c.value.used_fallback,
+            download_url,
+            file_name,
+        }
     })))
 }
 
