@@ -119,10 +119,12 @@ pub fn effective_browse_roots(ctx: &HostContext) -> Vec<PathBuf> {
 
 /// Validate that `requested` is strictly contained within one of `roots`, contains no
 /// dot-prefixed relative components, and traverses zero symlinks under the matched root.
-/// Returns `(matched_root, canonical_target_path)`.
-pub fn validate_dir_within_roots(
+/// When `allow_missing_tail` is true, non-existent trailing path components inside an
+/// otherwise verified ancestor are permitted (for creatable target subdirectories).
+fn validate_dir_within_roots_impl(
     roots: &[PathBuf],
     requested: &Path,
+    allow_missing_tail: bool,
 ) -> Result<(PathBuf, PathBuf), DispatchError> {
     if !requested.is_absolute() {
         return Err(DispatchError::forbidden("仅允许访问已授权根目录下的绝对路径"));
@@ -135,18 +137,18 @@ pub fn validate_dir_within_roots(
         .filter(|r| requested.starts_with(r))
         .max_by_key(|r| r.as_os_str().len())
         .cloned()
-        .ok_or_else(|| DispatchError::forbidden("目录不在允许浏览的根目录范围内"))?;
+        .ok_or_else(|| DispatchError::forbidden("目录不在允许访问的根目录范围内"))?;
 
     let rel = requested
         .strip_prefix(&matched_root)
-        .map_err(|_| DispatchError::forbidden("目录不在允许浏览的根目录范围内"))?;
+        .map_err(|_| DispatchError::forbidden("目录不在允许访问的根目录范围内"))?;
 
     for comp in rel.components() {
         match comp {
             Component::Normal(seg) => {
                 let s = seg.to_string_lossy();
                 if s.is_empty() || s.starts_with('.') {
-                    return Err(DispatchError::forbidden("不允许浏览隐藏目录"));
+                    return Err(DispatchError::forbidden("不允许访问隐藏目录"));
                 }
             }
             _ => return Err(DispatchError::forbidden("路径包含非法相对跳转")),
@@ -187,8 +189,12 @@ pub fn validate_dir_within_roots(
                     libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
                 )
             };
+            let errno = std::io::Error::last_os_error().raw_os_error();
             unsafe { libc::close(cur_fd) };
             if next_fd < 0 {
+                if allow_missing_tail && errno == Some(libc::ENOENT) {
+                    return Ok((matched_root, requested.to_path_buf()));
+                }
                 return Err(DispatchError::forbidden(
                     "目标目录不存在、非目录或包含符号链接",
                 ));
@@ -206,15 +212,75 @@ pub fn validate_dir_within_roots(
                 return Err(DispatchError::forbidden("路径包含非法组件"));
             };
             cursor.push(seg);
-            let meta = std::fs::symlink_metadata(&cursor)
-                .map_err(|_| DispatchError::forbidden("目标目录不存在或无法访问"))?;
-            if meta.file_type().is_symlink() || !meta.is_dir() {
-                return Err(DispatchError::forbidden("不允许穿越符号链接或非目录路径"));
+            match std::fs::symlink_metadata(&cursor) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() || !meta.is_dir() {
+                        return Err(DispatchError::forbidden("不允许穿越符号链接或非目录路径"));
+                    }
+                }
+                Err(e) if allow_missing_tail && e.kind() == std::io::ErrorKind::NotFound => {
+                    return Ok((matched_root, requested.to_path_buf()));
+                }
+                Err(_) => return Err(DispatchError::forbidden("目标目录不存在或无法访问")),
             }
         }
     }
 
     Ok((matched_root, requested.to_path_buf()))
+}
+
+pub fn validate_dir_within_roots(
+    roots: &[PathBuf],
+    requested: &Path,
+) -> Result<(PathBuf, PathBuf), DispatchError> {
+    validate_dir_within_roots_impl(roots, requested, false)
+}
+
+pub fn validate_creatable_dir_within_roots(
+    roots: &[PathBuf],
+    requested: &Path,
+) -> Result<(PathBuf, PathBuf), DispatchError> {
+    validate_dir_within_roots_impl(roots, requested, true)
+}
+
+fn validate_safe_file_name(name: &str) -> Result<(), DispatchError> {
+    let trimmed = name.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('.')
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains('\0')
+    {
+        return Err(DispatchError::forbidden("文件名包含非法或隐藏路径字符"));
+    }
+    Ok(())
+}
+
+fn validate_optional_subfolder(
+    roots: &[PathBuf],
+    base_dir: &Path,
+    folder: Option<&str>,
+) -> Result<(), DispatchError> {
+    let Some(raw) = folder.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(());
+    };
+    if raw.contains('\\') || raw.contains('\0') || Path::new(raw).is_absolute() {
+        return Err(DispatchError::forbidden("子目录名包含非法路径字符"));
+    }
+    let joined = base_dir.join(raw);
+    validate_creatable_dir_within_roots(roots, &joined)?;
+    Ok(())
+}
+
+fn validate_submit_request_target(
+    roots: &[PathBuf],
+    req: &crate::transfers::SubmitRequest,
+    allow_missing_dir: bool,
+) -> Result<(), DispatchError> {
+    validate_dir_within_roots_impl(roots, &req.directory, allow_missing_dir)?;
+    validate_optional_subfolder(roots, &req.directory, req.folder.as_deref())?;
+    validate_safe_file_name(&req.name)?;
+    Ok(())
 }
 
 fn list_allowed_dir(ctx: &HostContext, path: Option<String>) -> Result<Value, DispatchError> {
@@ -402,6 +468,27 @@ pub async fn dispatch_command(
                 request: crate::preferences::UpdateRequest,
             }
             let a: Args = decode(args)?;
+            let roots = effective_browse_roots(ctx);
+            if let Some(dir) = a
+                .request
+                .preferences
+                .default_download_directory
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                validate_dir_within_roots(&roots, Path::new(dir))?;
+            }
+            if let Some(dir) = a
+                .request
+                .preferences
+                .staging_dir
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                validate_dir_within_roots(&roots, Path::new(dir))?;
+            }
             let snap =
                 crate::commands::update_preferences(&ctx.transfers, &ctx.preferences, a.request)
                     .await?;
@@ -542,6 +629,10 @@ pub async fn dispatch_command(
         // --- Transfers & Repair ---
         "submit_transfers" => {
             let a: SubmitTransfersArgs = decode(args)?;
+            let roots = effective_browse_roots(ctx);
+            for req in &a.requests {
+                validate_submit_request_target(&roots, req, false)?;
+            }
             let res =
                 crate::commands::submit_transfers(&ctx.transfers, a.requests, a.repair_md5)
                     .await?;
@@ -553,9 +644,34 @@ pub async fn dispatch_command(
                 request: crate::commands::OfficialDownloadRequest,
             }
             let a: Args = decode(args)?;
+            let roots = effective_browse_roots(ctx);
+            validate_safe_file_name(&a.request.name)?;
             let fallback = crate::host::os_default_download_directory()
                 .map(PathBuf::from)
                 .or_else(|| Some(ctx.data_dir.join("downloads")));
+            let resolved_dir = if let Some(custom_dir) = a
+                .request
+                .directory
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                PathBuf::from(custom_dir)
+            } else if let Some(saved) = ctx
+                .preferences
+                .get()
+                .ok()
+                .and_then(|s| s.preferences.default_download_directory)
+                .filter(|p| Path::new(p).is_dir())
+            {
+                PathBuf::from(saved)
+            } else if let Some(ref fb) = fallback {
+                fb.clone()
+            } else {
+                return Err(DispatchError::forbidden("无法定位允许的默认下载目录"));
+            };
+            validate_creatable_dir_within_roots(&roots, &resolved_dir)?;
+            validate_optional_subfolder(&roots, &resolved_dir, a.request.folder.as_deref())?;
             let res = crate::commands::submit_official_download(
                 fallback,
                 &ctx.transfers,
@@ -656,6 +772,8 @@ pub async fn dispatch_command(
         }
         "authorize_transfer" => {
             let a: AuthorizeTransferArgs = decode(args)?;
+            let roots = effective_browse_roots(ctx);
+            validate_submit_request_target(&roots, &a.request, false)?;
             crate::commands::authorize_transfer(&ctx.transfers, a.key, a.request).await?;
             DispatchOutcome::ok(Value::Null).map_err(Into::into)
         }
@@ -715,6 +833,8 @@ pub async fn dispatch_command(
         }
         "external_direct" => {
             let a: ExternalDirectArgs = decode(args)?;
+            let roots = effective_browse_roots(ctx);
+            validate_submit_request_target(&roots, &a.request, false)?;
             let bytes = crate::external_engine::external_direct_core(
                 &ctx.data_dir,
                 ctx.resource_dir.as_deref(),
@@ -743,6 +863,22 @@ pub async fn dispatch_command(
         }
         "external_install_downloaded_plugin" => {
             let a: ExternalInstallPluginArgs = decode(args)?;
+            let roots = effective_browse_roots(ctx);
+            let archive = Path::new(a.archive_path.trim());
+            let parent = archive
+                .parent()
+                .ok_or_else(|| DispatchError::forbidden("插件压缩包路径无效"))?;
+            validate_dir_within_roots(&roots, parent)?;
+            let fname = archive
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| DispatchError::forbidden("插件文件名无效"))?;
+            validate_safe_file_name(fname)?;
+            let meta = std::fs::symlink_metadata(archive)
+                .map_err(|_| DispatchError::forbidden("无法读取插件压缩包"))?;
+            if meta.file_type().is_symlink() || !meta.is_file() {
+                return Err(DispatchError::forbidden("不允许安装符号链接或非普通文件插件包"));
+            }
             let path = crate::external_engine::external_install_downloaded_plugin_core(
                 ctx.data_dir.clone(),
                 a.kind,
@@ -1117,7 +1253,24 @@ mod tests {
                 validate_dir_within_roots(&roots, &link).unwrap_err().status,
                 403
             );
+            assert_eq!(
+                validate_creatable_dir_within_roots(&roots, &link.join("nested"))
+                    .unwrap_err()
+                    .status,
+                403
+            );
         }
+        // Creatable non-existent subdir inside allowed root is permitted, but dot-prefixed is denied.
+        assert!(validate_creatable_dir_within_roots(&roots, &canon_allowed.join("new_sub/deep")).is_ok());
+        assert_eq!(
+            validate_creatable_dir_within_roots(&roots, &canon_allowed.join(".hidden_new"))
+                .unwrap_err()
+                .status,
+            403
+        );
+        assert_eq!(validate_safe_file_name(".bashrc").unwrap_err().status, 403);
+        assert_eq!(validate_safe_file_name("../evil").unwrap_err().status, 403);
+        assert!(validate_safe_file_name("md5sum.txt").is_ok());
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

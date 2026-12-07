@@ -257,8 +257,7 @@ fn check_auth(state: &ServerState, req: &Request<Incoming>) -> Option<AuthKind> 
 
 fn origin_matches_host(origin: &str, host_header: &str) -> bool {
     let expected_http = format!("http://{}", host_header.trim());
-    let expected_https = format!("https://{}", host_header.trim());
-    origin.eq_ignore_ascii_case(&expected_http) || origin.eq_ignore_ascii_case(&expected_https)
+    origin.eq_ignore_ascii_case(&expected_http)
 }
 
 fn verify_origin_for_request(
@@ -812,6 +811,19 @@ mod tests {
             .unwrap();
         assert_eq!(r.status().as_u16(), 403);
 
+        // 6b. HTTPS scheme mismatch on Origin -> 403 (strict http://<Host> per Revision 3)
+        let https_origin = base.replacen("http://", "https://", 1);
+        let r = client
+            .post(format!("{base}/api/invoke"))
+            .header("Cookie", &cookie_pair)
+            .header("Origin", &https_origin)
+            .header("Content-Type", "application/json")
+            .body(r#"{"command":"runtime_info","args":{}}"#)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status().as_u16(), 403);
+
         // 7. DNS-rebinding foreign Host -> 403
         let r = client
             .get(format!("{base}/"))
@@ -873,6 +885,74 @@ mod tests {
             .unwrap();
         let body: Value = r.json().await.unwrap();
         assert_eq!(body["ok"], false);
+
+        // 10b. Direct JSON API directory-boundary enforcement (P1-4):
+        // submit_transfers, submit_official_download, and update_preferences must all reject
+        // directories outside allowlisted roots with HTTP 403.
+        let outside = tmp.join("forbidden_outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        let outside_str = std::fs::canonicalize(&outside).unwrap().display().to_string();
+
+        let r = client
+            .post(format!("{base}/api/invoke"))
+            .header("Authorization", format!("Bearer {token}"))
+            .header("Content-Type", "application/json")
+            .body(serde_json::to_string(&serde_json::json!({
+                "command": "submit_transfers",
+                "args": {
+                    "requests": [{
+                        "url": "https://download.cncb.ac.cn/gsa5/CRA029136/md5sum.txt",
+                        "directory": outside_str,
+                        "name": "md5sum.txt",
+                        "network_mode": { "mode": "direct" }
+                    }]
+                }
+            })).unwrap())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status().as_u16(), 403);
+
+        let r = client
+            .post(format!("{base}/api/invoke"))
+            .header("Authorization", format!("Bearer {token}"))
+            .header("Content-Type", "application/json")
+            .body(serde_json::to_string(&serde_json::json!({
+                "command": "submit_official_download",
+                "args": {
+                    "request": {
+                        "url": "https://biodown.ye.aimeals.cn/downloads/pro3/3.0.21/SHA256SUMS.txt",
+                        "directory": outside_str,
+                        "name": "SHA256SUMS.txt"
+                    }
+                }
+            })).unwrap())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status().as_u16(), 403);
+
+        let r = client
+            .post(format!("{base}/api/invoke"))
+            .header("Authorization", format!("Bearer {token}"))
+            .header("Content-Type", "application/json")
+            .body(serde_json::to_string(&serde_json::json!({
+                "command": "update_preferences",
+                "args": {
+                    "request": {
+                        "expectedRevision": 0,
+                        "preferences": {
+                            "theme": "system",
+                            "defaultDownloadDirectory": outside_str,
+                            "verifyMd5Default": false
+                        }
+                    }
+                }
+            })).unwrap())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status().as_u16(), 403);
 
         // 11. SSE /api/events responds 200 with X-Accel-Buffering: no
         let r = client
