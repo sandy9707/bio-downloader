@@ -67,7 +67,10 @@ const { BiodlServer } = require('../packages/cli/server');
     const home = await (await fetch(base)).text();
     assert(home.includes('btnVerifyCompleted') && home.includes('settingsDeepIntegrityToggle') && home.includes('transferBatchError'));
     assert(home.includes('id="cloud-tab"') && home.includes('id="profile-tab"') && home.includes('id="store-tab"'));
-    const page = await (await fetch(base + '/speedtest.html')).text(); assert(page.includes('web-bridge.js') && page.includes('startNetworkTest'));
+    assert(home.includes('id="liteAccountForm"') && home.includes('id="liteAccountLogin"') && home.includes('id="storeCheckout"') && home.includes('id="cdCenterPanel"'));
+    assert(home.includes('shared/payment-qrcode.js') && home.includes('shared/desktop-store.js') && home.includes('shared/desktop-cloud.js'));
+    const page = await (await fetch(base + '/speedtest.html')).text();
+    assert(page.includes('web-bridge.js') && page.includes('shared/speedtest-window.js') && page.includes('btnDownloaderTest'));
     const events = {}; let opened, progress = 0, eventSources = 0;
     const window = { open: url => { opened = url; } };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../packages/web/web-bridge.js'), 'utf8'), {
@@ -104,9 +107,17 @@ const { BiodlServer } = require('../packages/cli/server');
     } finally { clearTimeout(timer); controller.abort(); }
     baselineUrl = base + '/renderer.js';
     const result = await window.api.speedtestNetwork({ requestId: 'server-small', timeoutMs: 1500 }); assert(result.success && result.bytesReceived > 1000, JSON.stringify(result));
-    assert.equal(window.api.speedtestDownloader, undefined);
-    const denied = await fetch(base + '/api/ipc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: 'speedtest-downloader' }) });
-    assert.equal(denied.status, 403);
+    assert.equal(typeof window.api.speedtestDownloader, 'function');
+    assert.equal(typeof window.api.liteIdentityLogin, 'function');
+    assert.equal(typeof window.api.liteStore, 'function');
+    assert.equal(typeof window.api.liteCloud, 'function');
+    assert.equal(typeof window.api.uploadLog, 'function');
+    assert.equal(typeof window.api.selectPluginFile, 'function');
+    const pluginSpec = await window.api.getPluginDownloadSpec('aria2');
+    assert(pluginSpec && typeof pluginSpec === 'object', 'plugin-download-spec must be allowed on Linux Web');
+    const invalidSource = await fetch(base + '/api/ipc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: 'speedtest-downloader', payload: { pageId: require('node:crypto').randomUUID(), requestId: 'bad-src', source: 'invalid-source' } }) });
+    assert.equal(invalidSource.status, 200);
+    assert.equal((await invalidSource.json()).success, false);
     let arrived, closed;
     let arrival = new Promise(r => { arrived = r; }), release = new Promise(r => { closed = r; });
     const origin = require('node:http').createServer((_req, res) => { res.once('close', closed); arrived(); });
@@ -129,7 +140,7 @@ const { BiodlServer } = require('../packages/cli/server');
       assert(Date.now() - at < 1000, 'closing the invoking HTTP response must abort the source immediately');
       assert.equal(server.speedtestPages.size, 0);
     } finally { origin.closeAllConnections(); await new Promise(r => origin.close(r)); }
-    console.log('LINUX_WEB_RUNTIME_OK', JSON.stringify({ version: require('../package.json').version, bytes: result.bytesReceived, accountFreeSSE: true, crossOriginRejected: true }));
+    console.log('LINUX_WEB_RUNTIME_OK', JSON.stringify({ version: require('../package.json').version, bytes: result.bytesReceived, desktopAlignedUI: true, crossOriginRejected: true }));
   } finally { controller?.abort(); await server.stop(); }
   assert.equal(bus.listenerCount('download-progress'), baseline, 'stop removes forwarding listeners');
   assert.equal(server.sseClients.size, 0);
@@ -138,6 +149,71 @@ const { BiodlServer } = require('../packages/cli/server');
     assert.equal(bus.listenerCount('download-progress'), baseline + 1, 'restart forwards exactly once');
     await assert.rejects(server.start(), /已启动/);
   } finally { await server.stop(); }
+  assert.equal(bus.listenerCount('download-progress'), baseline);
+
+  // Verify Linux Web with Lite Identity Runtime enabled (matches `biodl-lite start` / desktop sidecar).
+  const idProfile = path.join(profile, 'identity-session');
+  const stubIdentityRequest = async input => {
+    const url = String(input?.url || '');
+    if (url.endsWith('/api/auth/login')) {
+      if (input.data?.password === 'wrong-pass') throw Object.assign(Error('invalid'), { response: { status: 401 } });
+      return { status: 200, data: { token: 'fixture-token-123', uid: '42', accountId: '42' } };
+    }
+    if (url.endsWith('/api/lite/entitlement')) {
+      return { status: 200, data: JSON.stringify({ accountId: '42', product: 'lite', status: 'permanent', expiresAt: null, revision: 'r1', validForMs: 300000, serverNow: new Date().toISOString() }) };
+    }
+    if (url.endsWith('/api/lite/pioneer')) {
+      return { status: 200, data: JSON.stringify({ product: 'lite', capacity: 200, claimed: 20, remaining: 180, amountCents: 3980, accountId: '42', rank: 7, isPioneer: true }) };
+    }
+    if (url.endsWith('/api/lite/plans')) {
+      return { status: 200, data: JSON.stringify({ success: true, firstMonthlyPurchaseAvailable: true, plans: [
+        { plan: 'month', amountCents: 680, originalPriceCents: 980 },
+        { plan: 'quarter', amountCents: 1980 },
+        { plan: 'year', amountCents: 3980 },
+        { plan: 'permanent', amountCents: 3980 }
+      ] }) };
+    }
+    if (url.includes('/api/user/info?token=')) {
+      return { status: 200, data: JSON.stringify({ id: 42, uid: '42', username: 'linux_tester', balance: 10, remainingTraffic: 1073741824 }) };
+    }
+    if (url.endsWith('/api/user/upload-log')) {
+      return { status: 200, data: JSON.stringify({ success: true, message: '日志上传成功' }) };
+    }
+    throw Object.assign(Error('unexpected stub url ' + url), { response: { status: 404 } });
+  };
+  const idServer = new BiodlServer({ host: '127.0.0.1', port: 0, enableIdentity: true, identityRequest: stubIdentityRequest, identitySessionDir: idProfile });
+  await idServer.start();
+  try {
+    const idBase = `http://127.0.0.1:${idServer.server.address().port}`;
+    const call = async (channel, payload) => (await fetch(idBase + '/api/ipc', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel, payload })
+    })).json();
+    const initial = await call('lite-identity-state');
+    assert.equal(initial.success, true); assert.equal(initial.result.authenticated, false);
+    const blockedStart = await call('start-download', { files: [{ name: 'a.bin', url: 'https://example.invalid/a.bin' }], targetDir: profile });
+    assert.equal(blockedStart.success, false); assert.equal(blockedStart.code, 'LOGIN_REQUIRED');
+    const badLogin = await call('lite-identity-login', { username: 'linux_tester', password: 'wrong-pass' });
+    assert.equal(badLogin.success, false); assert.equal(badLogin.code, 'IDENTITY_REJECTED');
+    const goodLogin = await call('lite-identity-login', { username: 'linux_tester', password: 'correct-pass' });
+    assert.equal(goodLogin.success, true); assert.equal(goodLogin.result.authenticated, true); assert.equal(goodLogin.result.accountId, '42');
+    const member = await call('lite-membership-status', true);
+    assert.equal(member.success, true); assert.equal(member.result.allowed, true); assert.equal(member.result.status, 'permanent');
+    const pioneer = await call('lite-pioneer-status');
+    assert.equal(pioneer.success, true); assert.equal(pioneer.result.amountCents, 3980);
+    const store = await call('lite-store', { action: 'plans', expectedAccountId: '42' });
+    assert.equal(store.success, true); assert.equal(store.result.plans[0].amountCents, 680);
+    const cloud = await call('lite-cloud', { action: 'quota', expectedAccountId: '42' });
+    assert.equal(cloud.success, true); assert.equal(cloud.result.username, 'linux_tester');
+    const uploaded = await call('lite-upload-log', { filename: 'test.log', content: 'hello' });
+    assert.equal(uploaded.success, true);
+    const loggedOut = await call('lite-identity-logout');
+    assert.equal(loggedOut.success, true); assert.equal(loggedOut.result.authenticated, false);
+    const blockedAgain = await call('start-download', { files: [{ name: 'a.bin', url: 'https://example.invalid/a.bin' }], targetDir: profile });
+    assert.equal(blockedAgain.success, false); assert.equal(blockedAgain.code, 'LOGIN_REQUIRED');
+    console.log('LINUX_WEB_IDENTITY_RUNTIME_OK');
+  } finally {
+    await idServer.stop();
+  }
   assert.equal(bus.listenerCount('download-progress'), baseline);
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => {
   const absolute = fs.realpathSync(profile), root = fs.realpathSync(os.tmpdir());

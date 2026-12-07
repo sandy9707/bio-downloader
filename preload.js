@@ -28,7 +28,7 @@ contextBridge.exposeInMainWorld('api', {
   checkSize: (type, inputVal, source) => ipcRenderer.invoke('check-download-size', { type, inputVal, source }),
   queryBioProject: (project, checkId, mode) => ipcRenderer.invoke('query-bioproject', { project, checkId, mode }),
   checkHraSource: (input) => ipcRenderer.invoke('check-hra-source', input),
-  checkProjectSource: (runs, source, checkId, formatMode) => ipcRenderer.invoke('check-project-source', { runs, source, checkId, formatMode }),
+  checkProjectSource: (runs, source, checkId, formatMode, forceRefresh) => ipcRenderer.invoke('check-project-source', { runs, source, checkId, formatMode, forceRefresh }),
   cancelProjectCheck: (checkId) => ipcRenderer.invoke('cancel-project-check', { checkId }),
   queryBioSample: (biosample) => ipcRenderer.invoke('query-biosample', { biosample }),
   startDownload: (files, targetDir, token, maxConcurrent) => ipcRenderer.invoke('start-download', { files, targetDir, token, maxConcurrent }),

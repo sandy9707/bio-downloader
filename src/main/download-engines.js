@@ -61,8 +61,12 @@ function resolveDownloadPlan(file, settings = {}, filename, options = {}) {
     if (hasJournal && !binding) { const e = new Error('native journal 需要已验证的绑定 (nativeBinding)'); e.code = 'NATIVE_BINDING_REQUIRED'; throw e; }
     rangeTransport = binding?.rangeTransport || 'axios';
   }
+  const segmentMode = policy.normalizeCurlRangeSegments(settings?.curlRangeSegments);
+  const curlConnections = segmentMode === 'auto' ? 24 : segmentMode;
   return { engine, rangeTransport, source: policy.classifySource(file.url), protocol: new URL(file.url).protocol.slice(0,-1), group: policy.protocolGroup(file.url),
-    selectedBy: 'checkpoint', reason: 'checkpoint', explicit: true, allowAutomaticRoute: false, connections: rangeTransport === 'curl-range' ? 4 : null };
+    selectedBy: 'checkpoint', reason: 'checkpoint', explicit: true, allowAutomaticRoute: false,
+    connections: rangeTransport === 'curl-range' ? curlConnections : null,
+    adaptiveSegments: rangeTransport === 'curl-range' ? segmentMode === 'auto' : false };
 }
 function selectEngine(file, settings = {}, filename) {
   // Legacy synchronous callers only need the engine. Full transport selection
@@ -86,6 +90,7 @@ function ariaWorkingDirectory(binary) {
 function ariaArgs({ url, filename, threads = 16, proxy = '', binary }) {
   const path = require('path');
   return ['--no-conf=true', '--no-netrc=true', '--enable-color=false', '--human-readable=false',
+    '--disable-ipv6=true',
     '--continue=true', '--always-resume=true', '--auto-save-interval=1',
     '--auto-file-renaming=false', '--allow-overwrite=false', '--file-allocation=none',
     '--follow-torrent=false', '--follow-metalink=false', '--check-integrity=false', '--summary-interval=1', '--console-log-level=warn',

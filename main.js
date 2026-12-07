@@ -1691,7 +1691,7 @@ function projectCheckKey(event, id) {
   if (typeof id !== 'string' || !/^[a-zA-Z0-9:_-]{1,96}$/.test(id)) throw new Error('无效核验请求编号');
   return `${event?.sender?.id ?? 'loopback'}:${id}`;
 }
-ipcMain.handle('check-project-source', async (event, { runs, source, checkId, formatMode }) => projectSources.check(runs, source, projectCheckKey(event, checkId), formatMode));
+ipcMain.handle('check-project-source', async (event, { runs, source, checkId, formatMode, forceRefresh }) => projectSources.check(runs, source, projectCheckKey(event, checkId), formatMode, Boolean(forceRefresh)));
 ipcMain.handle('check-hra-source', async (event, input) => hraProbe.check(input, projectCheckKey(event, input.checkId)));
 ipcMain.handle('cancel-project-check', async (event, { checkId }) => { const key = projectCheckKey(event, checkId); const metadata = projectMetadataJobs.get(key); metadata?.abort(); const hra = hraProbe.cancel(key); const ordinary = projectSources.cancel(key); return Boolean(metadata || hra || ordinary); });
 ipcMain.handle('query-biosample', async (event, { biosample }) => {

@@ -748,7 +748,7 @@ function renderBioProjectSources() {
   }
   const thead = document.createElement('thead'); thead.appendChild(head); table.appendChild(thead);
   const tbody = document.createElement('tbody'); table.appendChild(tbody);
-  const labels = { unknown: '未知 · 待核实', notfound: '本来源无已核实文件', absent: '本来源无已核实文件', no_files: '无下载文件（非全库不存在）', no_format: '无此格式', error: '查询 / 连接失败' };
+  const labels = { checking: '核验中…', unknown: '未知 · 待核实', notfound: '本来源无已核实文件', absent: '本来源无已核实文件', no_files: '无下载文件（非全库不存在）', no_format: '无此格式', error: '查询 / 连接失败' };
   runs.slice(projectPage * PROJECT_PAGE_SIZE, (projectPage + 1) * PROJECT_PAGE_SIZE).forEach(run => {
     const tr = document.createElement('tr');
     const id = document.createElement('td'), label = document.createElement('label');
@@ -760,25 +760,41 @@ function renderBioProjectSources() {
       if (checkbox.checked) selectedProjectKeys.add(run); else selectedProjectKeys.delete(run);
       renderBioProjectSources();
     };
-    name.textContent = run; label.appendChild(checkbox); label.appendChild(name); id.appendChild(label); tr.appendChild(id);
-    tr.className = 'project-run';
-    tr.onclick = event => {
+    name.textContent = run; label.appendChild(checkbox); label.appendChild(name); id.appendChild(label);
+    id.className = 'project-id-cell';
+    id.title = '点击勾选/取消勾选此行';
+    id.onclick = event => {
       if (event.target.closest('label, input') || window.getSelection()?.toString()) return;
       checkbox.click();
     };
+    tr.appendChild(id);
+    tr.className = 'project-run';
     for (const source of activeCols) {
       const resultsMap = sourceResultsMap(source, fmt);
       const cell = document.createElement('td'), checked = resultsMap.get(run);
-      cell.className = 'project-state-' + (checked?.state || 'pending');
-      if (checked?.state === 'available') {
+      const cellState = checked?.state || 'pending';
+      cell.className = 'project-source-cell project-state-' + cellState;
+      if (cellState === 'available') {
         const size = checked.files.reduce((total, file) => total + (file.size || 0), 0);
         const formats = [...new Set(checked.files.map(file => file.format.toUpperCase()))];
         const partial = checked.files.some(file => !file.size);
         cell.textContent = `${size ? formatBytes(size) + (partial ? '+' : '') : '大小未知'} · ${formats.join('/')}`;
-        cell.title = checked.files.map(f => `${f.name} · ${f.format.toUpperCase()} · ${f.size || '未知'} bytes · MD5 ${f.md5 || '未提供'}`).join('\n');
+        cell.title = checked.files.map(f => `${f.name} · ${f.format.toUpperCase()} · ${f.size || '未知'} bytes · MD5 ${f.md5 || '未提供'}`).join('\n') + '\n点击勾选/取消勾选此行（入队请点列底「加入队列」）';
+        cell.onclick = () => {
+          if (generation !== bioProjectGeneration || window.getSelection()?.toString()) return;
+          checkbox.click();
+        };
+      } else if (cellState === 'checking') {
+        cell.textContent = '核验中…';
+        cell.title = '正在校验此来源…';
       } else {
-        cell.textContent = checked ? (labels[checked.state] || '待核实') : '—';
-        cell.title = checked?.reason || checked?.error || (checked ? cell.textContent : '待核验');
+        cell.textContent = checked ? (labels[cellState] || '待核实') : '—';
+        const baseTitle = checked?.reason || checked?.error || (checked ? cell.textContent : '待核验');
+        cell.title = `${baseTitle} · ${checked ? '点击重新校验' : '点击校验此来源'}`;
+        cell.onclick = () => {
+          if (generation !== bioProjectGeneration || window.getSelection()?.toString()) return;
+          void checkBioProjectCell(run, source.id);
+        };
       }
       if (Number.isFinite(checked?.latencyMs) && checked.latencyMs >= 0) {
         const timing = document.createElement('small'); timing.className = 'project-timing';
@@ -794,12 +810,13 @@ function renderBioProjectSources() {
     const resultsMap = sourceResultsMap(source, fmt);
     const cell = document.createElement('td');
     const verified = [...resultsMap.values()].filter(r => r.state === 'available');
+    const checkedCount = [...resultsMap.values()].filter(r => r.state !== 'checking').length;
     const summary = document.createElement('div');
     const total = window.bioProjectRuns.length;
     summary.className = 'project-stats';
-    summary.textContent = `已核 ${resultsMap.size} / ${total} · 待核 ${total - resultsMap.size}\n可用 ${verified.length} · 未获文件 ${resultsMap.size - verified.length}`;
+    summary.textContent = `已核 ${checkedCount} / ${total} · 待核 ${total - checkedCount}\n可用 ${verified.length} · 未获文件 ${Math.max(0, checkedCount - verified.length)}`;
     cell.appendChild(summary);
-    const check = document.createElement('button'); check.className = 'btn project-check btn-sm'; check.textContent = source.busy ? `检查中 ${source.done || 0}/${window.bioProjectRuns.length}` : resultsMap.size === total ? '来源检查完成' : '全部校验'; check.disabled = bioProjectBusy || resultsMap.size === total;
+    const check = document.createElement('button'); check.className = 'btn project-check btn-sm'; check.textContent = source.busy ? `检查中 ${source.done || 0}/${window.bioProjectRuns.length}` : checkedCount === total ? '来源检查完成' : '全部校验'; check.disabled = bioProjectBusy || checkedCount === total;
     const generation = bioProjectGeneration;
     check.onclick = () => generation === bioProjectGeneration && checkBioProjectColumn(source.id); cell.appendChild(check);
     const retryRuns = window.bioProjectRuns.filter(run => {
@@ -905,15 +922,44 @@ function renderHraFiles(host) {
     const run = document.createElement('small'); run.className = 'project-timing';
     run.textContent = file.run + (file.size > 0 ? ` · ${formatBytes(file.size)}` : '');
     if (file.md5) run.title = `MD5 ${file.md5}`;
-    label.appendChild(checkbox); label.appendChild(name); id.appendChild(label); id.appendChild(run); tr.appendChild(id);
+    label.appendChild(checkbox); label.appendChild(name); id.appendChild(label); id.appendChild(run);
+    id.className = 'project-id-cell';
+    id.title = '点击勾选/取消勾选此行';
+    id.onclick = event => {
+      if (event.target.closest('label, input') || window.getSelection()?.toString()) return;
+      checkbox.click();
+    };
+    tr.appendChild(id);
     for (const { label, field } of hraProtocols) {
       const protocol = label.toLowerCase(), checked = hraProject.results[protocol].get(key);
+      const cellState = checked?.state || 'pending';
       const cell = document.createElement('td');
-      cell.className = 'project-state-' + (checked?.state || 'pending');
-      cell.textContent = ({available:'可用', checking:'核验中', failed:'不可用', blocked:'已停止 · 访问受限', unavailable:'未取得官方链接'})[checked?.state] || '待核验';
+      cell.className = 'project-source-cell project-state-' + cellState;
+      cell.textContent = ({available:'可用', checking:'核验中…', failed:'不可用', blocked:'已停止 · 访问受限', unavailable:'未取得官方链接'})[cellState] || '待核验';
       if (!checked && file.candidateState === 'unresolved') cell.textContent = '待解析 · 待核验';
-      if (checked?.state === 'available') cell.textContent += ` · ${checked.size != null ? formatBytes(checked.size) : file.size > 0 ? formatBytes(file.size) : '大小未知'}`;
-      cell.title = checked?.error || checked?.code || checked?.url || file[field] || (file.candidateState === 'unresolved' ? '官方文件已列出，协议地址将在核验时解析' : '未取得官方链接');
+      if (cellState === 'available') cell.textContent += ` · ${checked.size != null ? formatBytes(checked.size) : file.size > 0 ? formatBytes(file.size) : '大小未知'}`;
+      const baseTitle = checked?.error || checked?.code || checked?.url || file[field] || (file.candidateState === 'unresolved' ? '官方文件已列出，协议地址将在核验时解析' : '未取得官方链接');
+      if (cellState === 'available') {
+        cell.title = `${baseTitle}\n点击勾选/取消勾选此行（入队请点列底「加入队列」）`;
+        cell.onclick = () => {
+          if (generation !== bioProjectGeneration || window.getSelection()?.toString()) return;
+          checkbox.click();
+        };
+      } else if (cellState !== 'checking') {
+        cell.title = `${baseTitle} · ${checked ? '点击重新校验' : '点击校验此来源'}`;
+        cell.onclick = () => {
+          if (bioProjectBusy || generation !== bioProjectGeneration || window.getSelection()?.toString() || !hraProject) return;
+          hraProject.blocked = false;
+          const activeCheckId = beginProjectCheck();
+          bioProjectBusy = true;
+          renderBioProjectSources();
+          void Promise.resolve(probeHraFile(hraProject, key, protocol, generation, activeCheckId, true)).finally(() => {
+            if (generation === bioProjectGeneration) { bioProjectBusy = false; renderBioProjectSources(); }
+          });
+        };
+      } else {
+        cell.title = '正在校验此来源…';
+      }
       if (Number.isFinite(checked?.responseMs)) {
         const timing = document.createElement('small'); timing.className = 'project-timing';
         timing.textContent = `来源检查响应 ${Math.round(checked.responseMs)} ms`;
@@ -1365,6 +1411,32 @@ async function queryBioProject(selectedProject, mode = 'files') {
     if (generation === bioProjectGeneration) { bioProjectBusy = false; renderBioProjectSources(); }
   }
 }
+async function checkBioProjectCell(run, sourceId) {
+  if (bioProjectBusy) return;
+  const source = bioProjectSourceRows.find(s => s.id === sourceId);
+  if (!source || source.busy) return;
+  const fmt = effectiveLiteFormatMode();
+  const resultsMap = sourceResultsMap(source, fmt);
+  if (resultsMap.get(run)?.state === 'checking') return;
+  const generation = bioProjectGeneration;
+  const checkId = beginProjectCheck();
+  bioProjectBusy = true;
+  resultsMap.set(run, { run, state: 'checking' });
+  renderBioProjectSources();
+  let checked;
+  try {
+    const results = await window.api.checkProjectSource([run], source.id, checkId, fmt, true);
+    checked = results.find(row => row.run === run) || { run, state: 'error', error: '来源未返回核验结果' };
+  } catch (error) {
+    checked = { run, state: 'error', error: error.message };
+  } finally {
+    if (generation === bioProjectGeneration) bioProjectBusy = false;
+  }
+  if (generation !== bioProjectGeneration) return;
+  resultsMap.set(run, checked);
+  projectWinner = recomputeProjectWinner(fmt);
+  renderBioProjectSources();
+}
 async function checkBioProjectColumn(id, selectedRuns) {
   if (bioProjectBusy) return;
   const source = bioProjectSourceRows.find(s => s.id === id);
@@ -1372,7 +1444,7 @@ async function checkBioProjectColumn(id, selectedRuns) {
   const fmt = effectiveLiteFormatMode();
   const resultsMap = sourceResultsMap(source, fmt);
   const checkId = beginProjectCheck();
-  const generation = bioProjectGeneration, runs = selectedRuns || window.bioProjectRuns.filter(run => !resultsMap.has(run));
+  const generation = bioProjectGeneration, runs = selectedRuns || window.bioProjectRuns.filter(run => { const s = resultsMap.get(run)?.state; return !s || s === 'checking'; });
   if (!runs.length) return;
   bioProjectBusy = true;
   try { await runProjectColumn(source, runs, generation, checkId, fmt); }
@@ -5021,9 +5093,9 @@ window.addEventListener('DOMContentLoaded', () => {
   }));
 });
 
-// Admission for explicit desktop UI actions. Keep only the first click's snapshot
+// Admission for explicit desktop & Linux Web UI actions. Keep only the first click's snapshot
 // while the login form is open. Main still enforces membership at transfer intake.
-if (window.api?.isElectron === true) {
+if (window.api?.isElectron === true || typeof window.api?.liteMembershipStatus === 'function') {
   let pending = null;
   function openProfile(message, login) {
     switchTab('profile-tab');
@@ -5051,7 +5123,12 @@ if (window.api?.isElectron === true) {
       const ticket = pending = { run, waiting: false };
       let value;
       try { value = await window.api.liteMembershipStatus(); }
-      catch { value = null; }
+      catch (error) {
+        if (window.api?.isElectron === false && /Handler not found|No handler (?:registered|found)/i.test(String(error?.message || ''))) {
+          return consume(ticket);
+        }
+        value = null;
+      }
       if (ticket !== pending) return;
       if (value?.allowed === true && ['active', 'trial', 'permanent'].includes(value.status)) return consume(ticket);
       ticket.waiting = true;

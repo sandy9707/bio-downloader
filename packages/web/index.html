@@ -1329,7 +1329,13 @@
     #bioProjectSelected { margin-inline-end:auto; }
     .project-table label { display:flex; align-items:center; gap:.45rem; margin:0; cursor:pointer; }
     .project-table input[type=checkbox] { width:1.05rem; height:1.05rem; accent-color:#41ab71; }
-    .project-run { cursor:pointer; }
+    .project-table td.project-id-cell,
+    .project-table td.project-source-cell { cursor:pointer; transition: background-color 0.14s ease; }
+    .project-table td.project-id-cell:hover,
+    .project-table td.project-source-cell:not(.project-state-checking):hover { background: rgba(0, 88, 204, 0.06); }
+    body.dark-mode .project-table td.project-id-cell:hover,
+    body.dark-mode .project-table td.project-source-cell:not(.project-state-checking):hover { background: rgba(96, 165, 250, 0.10); }
+    .project-table .project-state-checking { color: var(--text-muted); font-style: italic; cursor: progress; }
     .project-table .project-check:enabled { background:var(--card-bg); color:var(--text-primary); border:1px solid currentColor; }
     .project-table .project-adopt:enabled { background:transparent; color:var(--text-primary); border:1px solid var(--border-color); }
     .project-table .project-first-choice:enabled { background:#177144; color:white; border-color:#177144; }
@@ -1742,21 +1748,253 @@
     </div>
 
     <div class="tab-view" id="store-tab">
-      <section class="card lite-store-card"><h3>会员商店</h3>
-        <p class="settings-hint">选择套餐，在官网使用自己的账号付款。</p>
+      <section class="card lite-store-card" aria-labelledby="storeTitle">
+        <header class="lite-section-head"><h3 id="storeTitle">会员套餐</h3><button type="button" class="btn btn-secondary lite-compact" id="storeRefresh">刷新套餐</button></header>
+        <p class="lite-notice" id="storeFeedback" role="status"></p>
         <div class="package-grid">
-          <article class="package-card"><h4>月会员</h4><strong>¥6.80</strong><small>30 天 · 首购 ¥6.80，续购 ¥9.80</small><a class="btn btn-primary" href="https://biodown.ye.aimeals.cn/user?plan=month#purchase" target="_blank" rel="noopener noreferrer">购买月会员</a></article>
-          <article class="package-card"><h4>季会员</h4><strong>¥19.80</strong><small>90 天</small><a class="btn btn-primary" href="https://biodown.ye.aimeals.cn/user?plan=quarter#purchase" target="_blank" rel="noopener noreferrer">购买季会员</a></article>
-          <article class="package-card"><h4>年会员</h4><strong>¥39.80</strong><small>365 天</small><a class="btn btn-primary" href="https://biodown.ye.aimeals.cn/user?plan=year#purchase" target="_blank" rel="noopener noreferrer">购买年会员</a></article>
-          <article class="package-card"><h4>永久会员</h4><div><strong id="webPermanentPrice">¥39.80</strong> <s id="webRegularPrice">¥99</s></div><small>前 200 位获金色「先锋 VIP」，满额 ¥99</small><small id="webPioneerStock" aria-live="polite">正在查询剩余名额…</small><a class="btn btn-primary" href="https://biodown.ye.aimeals.cn/user?plan=permanent#purchase" target="_blank" rel="noopener noreferrer">购买永久会员</a></article>
+          <article class="package-card">
+            <h4>月会员</h4><div class="lite-prices"><strong data-store-price="month">¥6.80</strong><s id="storeMonthRegular" aria-label="月会员原价" hidden></s></div>
+            <small id="storeMonthTerm">30 天</small><button type="button" class="btn btn-primary" data-store-plan="month">选择月会员</button>
+          </article>
+          <article class="package-card">
+            <h4>季会员</h4><div class="lite-prices"><strong data-store-price="quarter">¥19.80</strong></div>
+            <small>90 天</small><button type="button" class="btn btn-primary" data-store-plan="quarter">选择季会员</button>
+          </article>
+          <article class="package-card">
+            <h4>年会员</h4><div class="lite-prices"><strong data-store-price="year">¥39.80</strong></div>
+            <small>365 天</small><button type="button" class="btn btn-primary" data-store-plan="year">选择年会员</button>
+          </article>
+          <article class="package-card lite-permanent-plan">
+            <header class="lite-plan-head"><h4>永久会员</h4><span class="lite-recommend">推荐</span></header>
+            <div class="lite-prices"><strong data-store-price="permanent">¥39.80</strong><s id="storeRegularPrice" aria-label="永久会员原价">¥99</s></div>
+            <small>前 200 位获先锋 VIP，满额 ¥99</small><button type="button" class="btn btn-primary" data-store-plan="permanent">选择永久会员</button>
+          </article>
         </div>
+        <dialog id="storeCheckout" aria-labelledby="storeHeading" style="border:1px solid var(--border-color);border-radius:12px;padding:1.4rem;width:min(400px,90vw);color:var(--text-color);background:var(--bg-card,#fff)">
+          <h3 id="storeHeading">会员支付</h3><p id="storeAmount"></p>
+          <div id="storeMethods" style="display:flex;gap:.6rem"><button class="btn btn-success" data-store-pay="wxpay">微信支付</button><button class="btn btn-primary" data-store-pay="alipay">支付宝</button></div>
+          <img hidden id="storeQr" alt="订单付款二维码" style="display:block;max-width:100%;margin:.8rem auto;image-rendering:pixelated" />
+          <p id="storeStatus" aria-live="polite"></p><small id="storeOrderRef" style="overflow-wrap:anywhere"></small>
+          <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem"><button class="btn btn-primary" id="storeQuery" hidden>查询付款结果</button><button class="btn btn-secondary" id="storeReopen" hidden>重新生成付款码</button><button class="btn btn-secondary" id="storeCancel" hidden>关闭订单</button><button class="btn btn-secondary" id="storeDismiss">返回商店</button></div>
+        </dialog>
       </section>
     </div>
     <div class="tab-view" id="cloud-tab">
-      <section class="card lite-profile-card"><h3>云下载工作台</h3><p>Linux 网页控制端不含在线账户会话，请在官方 Lite 用户中心提交与管理云下载任务（按 2× 云流量计费，50G 仅需 10 元）。</p><a class="btn btn-primary" href="https://biodown.ye.aimeals.cn/downloads/lite/user.html?tab=cloud" target="_blank" rel="noopener noreferrer">打开网页云下载工作台</a></section>
+      <div class="cd-banner" role="status">
+        <strong>云下载服务已上线（50G 仅需 10 元）</strong>
+        <p>按 <strong>2 倍</strong>流量计费（100G 套餐 10 元 = <strong>50G 实际云下载</strong>）。实测拉取速度：单文件约 <strong>6–7 GB/小时</strong>，多文件并发约 <strong>15–20 GB/小时</strong>（全天不限速；上传百度网盘实测约 <strong>10.8 MiB/s</strong>）。</p>
+      </div>
+
+      <div class="cd-account-bar">
+        <div class="cd-account-metrics">
+          <span>账号：<strong id="cdAccountLabel">检查登录中…</strong></span>
+          <span>可用额度：<strong id="cdQuotaValue">—</strong></span>
+          <span>账户余额：<strong id="cdBalanceValue">—</strong></span>
+        </div>
+        <div class="cd-account-actions">
+          <button type="button" class="btn btn-primary lite-compact" id="cdGoLoginBtn" hidden>前往「我的」登录</button>
+          <button type="button" class="btn btn-secondary lite-compact" id="cdRefreshQuotaBtn">刷新额度</button>
+          <button type="button" class="btn btn-secondary lite-compact" id="cdOpenWebUserBtn">网页版打开</button>
+        </div>
+      </div>
+
+      <div class="cd-page-tabs" role="tablist" aria-label="云下载功能切换">
+        <button type="button" class="cd-page-tab active" data-cd-sub="center">云下载中心</button>
+        <button type="button" class="cd-page-tab" data-cd-sub="transfers">云传输列表</button>
+        <button type="button" class="cd-page-tab" data-cd-sub="tutorial">使用教程</button>
+        <button type="button" class="cd-page-tab" data-cd-sub="store">流量商店</button>
+      </div>
+
+      <div id="cdActionFeedback" class="cd-status-line" role="status" aria-live="polite"></div>
+
+      <!-- Sub-tab 1: 云下载中心 -->
+      <div id="cdCenterPanel" class="cd-panel">
+        <div class="card">
+          <h3 style="margin-bottom:0.65rem;">提交云端下载任务</h3>
+          <div class="cd-notice-warn">
+            <strong>计费说明：</strong>按云端实际下载字节数的 <strong>2 倍</strong>扣费（50G 实际云下载 = 10 元）。提交时按预计大小冻结，中途取消按实际已下载量（2×）结算并自动退还剩余；网盘上传失败重试<strong>不重复扣费</strong>。本地缓存上传后自动清理，云端文件保存一个月后自动清理。
+          </div>
+
+          <div class="form-group">
+            <label>选择下载数据源</label>
+            <select id="cdType" hidden></select>
+            <div class="cd-source-grid" id="cdSourceGrid"></div>
+            <div class="cd-example-row" id="cdOtherSources" hidden>
+              <span>较少使用的数据源：</span>
+              <div id="cdOtherSourceButtons" style="display:flex;gap:0.4rem;flex-wrap:wrap;"></div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="cd-input-toolbar">
+              <label for="cdIds" id="cdIdsLabel" style="margin:0;font-weight:600;">综合查询（支持 BioProject / SRP / SRR / ERR / GSE）</label>
+              <div class="cd-toolbar-right">
+                <small style="color:var(--text-muted);" id="cdIdsCount">0 项</small>
+                <div class="example-picker-wrap has-menu" id="cdExampleWrap">
+                  <button type="button" class="btn btn-secondary example-picker-btn" id="cdUseExampleBtn" title="点击填入默认示例；悬停可选更多代表性编号">填入示例：PRJNA727404 ▾</button>
+                  <div class="example-picker-menu" id="cdExampleMenu" role="menu" aria-label="云下载综合查询示例编号">
+                    <div class="example-picker-head">点击填入 · 悬停选择代表性编号</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <textarea id="cdIds" rows="4" placeholder="支持 PRJNA / PRJEB / PRJDB / SRP / SRR / ERR / GSE 编号或直链，多个用空格或换行分隔"></textarea>
+            <p class="settings-hint" id="cdNormalizeHint" style="margin:0.35rem 0 0;">支持空格、逗号或换行分隔；自动识别 BioProject、SRA/EBI Run、GEO 或直链。</p>
+          </div>
+
+          <div style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-primary" id="cdResolveBtn">核验文件与大小</button>
+            <button type="button" class="btn btn-success" id="cdStartBtn" disabled>开始云下载</button>
+            <span id="cdSelectedSummary" style="font-size:0.82rem;color:var(--text-muted);"></span>
+          </div>
+
+          <div id="cdProjectResult" class="cd-project-result" hidden></div>
+        </div>
+
+        <div class="card" id="cdResolveCard" hidden style="margin-top:0.9rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+            <h4 style="margin:0;">核验结果</h4>
+            <small id="cdResolveInfo" style="color:var(--text-muted);"></small>
+          </div>
+          <div class="cd-table-wrap">
+            <table class="cd-table">
+              <thead>
+                <tr>
+                  <th style="width:34px;"><input type="checkbox" id="cdSelectAllFiles" checked aria-label="全选文件"></th>
+                  <th>文件</th>
+                  <th>大小</th>
+                  <th>目录</th>
+                </tr>
+              </thead>
+              <tbody id="cdResolveList"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-tab 2: 云传输列表 -->
+      <div id="cdTransfersPanel" class="cd-panel" hidden>
+        <div class="cd-transfer-tabs">
+          <div class="cd-filter-group">
+            <button type="button" class="cd-transfer-tab active" data-cd-filter="active">正在传输</button>
+            <button type="button" class="cd-transfer-tab" data-cd-filter="completed">已完成</button>
+            <button type="button" class="cd-transfer-tab" data-cd-filter="failed">失败</button>
+            <button type="button" class="cd-transfer-tab" data-cd-filter="all">全部</button>
+          </div>
+          <button type="button" class="btn btn-secondary lite-compact" id="cdRefreshTasksBtn">刷新列表</button>
+        </div>
+        <div id="cdHistoryList">
+          <div class="card"><p style="margin:0;color:var(--text-muted);">正在加载传输记录…</p></div>
+        </div>
+      </div>
+
+      <!-- Sub-tab 3: 使用教程 -->
+      <div id="cdTutorialPanel" class="cd-panel" hidden>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem;">
+            <h3 style="margin:0;">云下载零基础使用教程</h3>
+            <button type="button" class="btn btn-secondary lite-compact" id="cdOpenGuideExternalBtn">浏览器查看完整版</button>
+          </div>
+          <p class="settings-hint" style="margin-bottom:0.9rem;">由云端海外高速节点代为拉取原始测序数据，校验完整性后自动转存百度网盘，免去本地长时间挂机。</p>
+
+          <h4 style="margin:0.8rem 0 0.5rem;">一、操作步骤</h4>
+          <div class="cd-guide-step"><span class="cd-guide-num">1</span><div>在「<strong>云下载中心</strong>」选择数据源（BioProject、SRA、EBI FASTQ、GEO、Zenodo、Hugging Face 或直链）。</div></div>
+          <div class="cd-guide-step"><span class="cd-guide-num">2</span><div>输入编号后点击「<strong>查询 Run 编号</strong>」或「<strong>核验文件与大小</strong>」，确认文件列表、体积及 2× 预估流量后勾选目标文件。</div></div>
+          <div class="cd-guide-step"><span class="cd-guide-num">3</span><div>点击「<strong>开始云下载</strong>」，自动切换至「<strong>云传输列表</strong>」实时查看拉取进度、网速、gzip 校验与网盘上传进度。</div></div>
+          <div class="cd-guide-step"><span class="cd-guide-num">4</span><div>全部上传完成后点击「<strong>获取分享链接</strong>」，即可在百度网盘一键保存或高速取回本地。</div></div>
+
+          <h4 style="margin:1rem 0 0.5rem;">二、计费、速度与清理规则</h4>
+          <div class="cd-notice-info" style="margin-bottom:0.5rem;">
+            <ul>
+              <li><strong>2× 云流量计费</strong>：购买 100G 套餐（10 元）= 50G 实际云下载额度；中途取消按实际已下载字节数（2×）结算并自动退还剩余冻结流量。</li>
+              <li><strong>重传不重复扣费</strong>：若仅网盘上传失败，在「云传输列表」点击「重试」继续上传不会二次扣费。</li>
+              <li><strong>实测速率</strong>：海外节点全天不限速，单文件约 6–7 GB/小时，多文件并发约 15–20 GB/小时，上传百度网盘约 10.8 MiB/s。</li>
+              <li><strong>自动清理策略</strong>：服务器本地缓存会在上传百度网盘完成后自动删除；网盘云端分享文件默认保存一个月后自动清理，请及时转存。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-tab 4: 流量商店 -->
+      <div id="cdStorePanel" class="cd-panel" hidden>
+        <div class="cd-notice-info">
+          <strong>云下载流量计费与全端账号通用说明</strong>
+          <ul>
+            <li><strong>云下载计费方式</strong>：按云端实际下载字节数的 <strong>2 倍</strong>扣除流量（购买 <strong>100G 套餐 = 50G 实际云下载</strong>，提交时按预计体积冻结，取消退还剩余；网盘重传不重复扣费）。</li>
+            <li><strong>全端账号通用</strong>：此处购买的限时流量套餐与永久流量包计入当前同一账号，除用于云下载（2× 计费）外，也与客户端高速下载体系无缝互通（本地加速下载按 1× 正常流量计费）。</li>
+          </ul>
+        </div>
+
+        <div class="card" style="margin-bottom:0.9rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+            <h4 style="margin:0;">限时流量套餐 <small style="color:var(--text-muted);font-weight:400;">云下载与客户端通用</small></h4>
+            <button type="button" class="btn btn-secondary lite-compact" id="cdOpenWalletBtn">前往网页充值余额</button>
+          </div>
+          <div class="cd-shop-grid" id="cdLimitedPlans"><p style="color:var(--text-muted);">正在加载套餐…</p></div>
+        </div>
+
+        <div class="card">
+          <h4 style="margin:0;">永久流量包 <small style="color:var(--text-muted);font-weight:400;">永不过期 · 云下载通用</small></h4>
+          <div class="cd-shop-grid" id="cdPermPlans"><p style="color:var(--text-muted);">正在加载永久流量包…</p></div>
+        </div>
+      </div>
+
+      <dialog id="cdShareDialog" class="cd-dialog" aria-labelledby="cdShareHeading">
+        <h3 id="cdShareHeading" style="margin:0 0 0.65rem;">百度网盘分享链接</h3>
+        <input type="text" id="cdShareUrl" readonly>
+        <p id="cdShareFeedback" style="font-size:0.82rem;color:var(--text-muted);margin:0.5rem 0 0.9rem;"></p>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:flex-end;">
+          <button type="button" class="btn btn-primary" id="cdShareCopyBtn">复制链接</button>
+          <button type="button" class="btn btn-success" id="cdShareOpenBtn">浏览器打开</button>
+          <button type="button" class="btn btn-secondary" id="cdShareCloseBtn">关闭</button>
+        </div>
+      </dialog>
+
+      <dialog id="cdPayDialog" class="cd-dialog" aria-labelledby="cdPayHeading">
+        <h3 id="cdPayHeading" style="margin:0 0 0.5rem;">流量包订单支付</h3>
+        <p id="cdPayOrderRef" style="font-size:0.8rem;color:var(--text-muted);margin:0 0 0.5rem;"></p>
+        <img id="cdPayQr" hidden alt="支付二维码" style="display:block;max-width:240px;margin:0.65rem auto;image-rendering:pixelated;">
+        <p id="cdPayStatus" style="font-size:0.84rem;color:var(--text-color);margin:0.5rem 0 0.9rem;"></p>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:flex-end;">
+          <button type="button" class="btn btn-primary" id="cdPayOpenBrowserBtn">浏览器打开收银台</button>
+          <button type="button" class="btn btn-secondary" id="cdPayRefreshBtn">我已付款，刷新额度</button>
+          <button type="button" class="btn btn-secondary" id="cdPayCloseBtn">关闭</button>
+        </div>
+      </dialog>
     </div>
     <div class="tab-view" id="profile-tab">
-      <section class="card lite-profile-card"><h3>我的会员</h3><p>在官网账户中心查看会员有效期和先锋编号。</p><a class="btn btn-primary" href="https://biodown.ye.aimeals.cn/user" target="_blank" rel="noopener noreferrer">打开会员中心</a></section>
+      <div class="card profile-card lite-profile-card">
+        <section aria-labelledby="liteAccountHeading">
+          <header class="lite-section-head"><h3 id="liteAccountHeading">账户登录</h3><button class="btn btn-secondary lite-compact" type="button" id="liteAccountRefresh" disabled>刷新权益</button></header>
+          <form id="liteAccountForm" autocomplete="on">
+            <div class="form-group"><label for="liteAccountUsername">用户名 / UID</label><input id="liteAccountUsername" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="256" required disabled></div>
+            <div class="form-group"><label for="liteAccountPassword">密码</label><input type="password" id="liteAccountPassword" autocomplete="current-password" maxlength="1024" required disabled></div>
+            <button class="btn btn-primary" type="submit" id="liteAccountLogin" disabled>登录</button>
+            <button class="btn btn-secondary" type="button" id="liteAccountCancel" hidden>取消登录</button>
+            <p class="settings-hint">已有 BioDownloader Pro 账号可直接登录。两版共用账号，Lite 会员与 Pro 流量权益分别计算。</p>
+            <button class="btn btn-secondary" type="button" id="liteAccountRegister" aria-describedby="liteRegistrationHelp">前往官网注册</button>
+            <p class="settings-hint" id="liteRegistrationHelp">将在浏览器打开 biodown.ye.aimeals.cn 官方用户中心，请选择“注册”；注册后返回此处登录。</p>
+          </form>
+          <section id="liteAccountMember" hidden>
+            <div class="lite-membership-summary" data-state="loading" id="liteAccountSummary">
+              <div><div class="lite-tier"><h4 id="liteAccountTier">正在查询会员状态…</h4><strong data-pioneer-badge hidden></strong></div><p id="liteAccountExpiry"></p></div>
+              <button class="btn btn-primary" type="button" id="liteAccountStoreLink" onclick="switchTab('store-tab')">购买会员</button>
+            </div>
+            <dl class="lite-account-details"><div><dt>登录账号</dt><dd id="liteAccountName">—</dd></div><div><dt>用户 UID</dt><dd id="liteAccountIdentity">—</dd></div></dl>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.75rem 0;">
+              <button class="btn btn-secondary lite-compact" type="button" onclick="window.api?.openExternalUrl('https://biodown.ye.aimeals.cn/downloads/lite/user.html')">余额充值 / 剩余流量 / 分享</button>
+              <button class="btn btn-secondary lite-compact" type="button" onclick="switchTab('cloud-tab')">云下载工作台</button>
+            </div>
+            <form id="liteAccountVoucherForm">
+              <label for="liteAccountVoucher">Lite 会员兑换券</label>
+              <div class="lite-voucher-entry"><input type="text" id="liteAccountVoucher" placeholder="LITE-…" maxlength="37" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="liteVoucherHelp"><button class="btn btn-secondary" type="submit" id="liteAccountRedeem">兑换会员</button></div>
+              <p id="liteVoucherHelp">支持 Lite 月、季、年会员券。Pro 流量券和余额券请在 Pro 中使用。</p>
+              <p id="liteAccountVoucherNotice" class="lite-notice" role="status"></p>
+            </form>
+            <footer class="lite-account-actions"><button class="btn btn-secondary lite-compact" type="button" id="liteAccountLogout" disabled>退出账号</button></footer>
+          </section><p id="liteAccountStatus" class="settings-hint" role="status" aria-live="polite"></p>
+        </section>
+      </div>
     </div>
     <div class="tab-view" id="settings-tab">
       <div class="card" style="max-width: 800px; margin: 0 auto; width: 100%;">
@@ -2033,7 +2271,7 @@
   <script src="web-bridge.js"></script>
   <script src="shared/download-sources.js"></script>
   <script src="shared/download-engine-policy.js"></script>
-  <script src="shared/lite-pioneer.js"></script><script src="renderer.js"></script>
+  <script src="shared/payment-qrcode.js"></script><script src="shared/desktop-store.js"></script><script src="shared/desktop-cloud.js"></script><script src="shared/lite-pioneer.js"></script><script src="renderer.js"></script>
   <script>
     function openQrLightbox(imgSrc) {
       var lb = document.createElement('div');

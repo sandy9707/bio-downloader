@@ -1,57 +1,42 @@
 <!doctype html>
 <html lang="zh-CN"><head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>服务器网络测速 · BioDownloader Lite</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>下载测速 · BioDownloader Lite</title>
   <link rel="stylesheet" href="shared/speedtest.css">
-  <style>main{max-width:680px}header .back{position:static;display:block;text-align:left}section{margin-top:16px}</style>
-</head><body><main>
-  <header><a class="back" href="/">返回下载中心</a><h1>服务器网络测速</h1>
-    <p>测量 Linux 服务器到国内 CDN 的单连接速度。测速与服务器上的下载任务共享带宽。</p>
-  </header>
-  <section aria-labelledby="heading"><h2 id="heading">网络基准速度</h2>
-    <p class="endpoint"><span>基准节点</span><strong>cdn.npmmirror.com</strong></p>
-    <div class="baseline-result"><span class="label">平均下载速度</span>
-      <div class="baseline-rate"><strong id="networkSpeed">—</strong> <span id="networkUnit">MB/s</span></div></div>
-    <dl><div><dt>实收数据</dt><dd id="networkBytes">—</dd></div><div><dt>耗时</dt><dd id="networkElapsed">—</dd></div></dl>
-    <div class="state" id="networkStatus" role="status">采样最多 10 秒，可随时停止并查看结果。</div>
-    <button type="button" class="primary" id="btnNetworkTest">测网络基准</button>
-  </section>
+</head><body>
+<main>
+  <header><button type="button" class="back" id="back">返回下载中心</button><h1>下载测速</h1><p>测速和正在下载的任务共享带宽。同时测三源时，结果是各来源当时的实收速度。</p></header>
+  <div class="panels">
+    <section aria-labelledby="networkHeading">
+      <h2 id="networkHeading">网络基准速度</h2>
+      <p>单连接直连国内 CDN。采样最多 10 秒，可随时停止并查看结果。</p>
+      <p class="endpoint"><span>基准节点</span><strong>cdn.npmmirror.com</strong></p>
+      <div class="baseline-result">
+        <span class="label">平均下载速度</span>
+        <div class="baseline-rate"><strong id="networkSpeed">—</strong> <span id="networkUnit">MB/s</span></div>
+        <span id="networkBits" class="detail">— Mbps</span>
+      </div>
+      <dl><div><dt>实收数据</dt><dd id="networkBytes">—</dd></div><div><dt>耗时</dt><dd id="networkElapsed">—</dd></div></dl>
+      <div class="state" id="networkStatus" role="status">等待测速</div>
+      <button type="button" class="primary" id="btnNetworkTest">测网络基准</button>
+    </section>
+    <section aria-labelledby="sourcesHeading">
+      <h2 id="sourcesHeading">下载源实收速度</h2>
+      <p>使用当前下载器分段读取样本，每源最多 4 个连接。需要有效 Lite 会员或试用权益。</p>
+      <div class="sources" id="sourceRows"></div>
+      <button type="button" class="primary" id="btnDownloaderTest">同时测三源</button>
+    </section>
+  </div>
+  <p class="footnote">均速按实收字节除以耗时计算，包含建立连接的时间。每个数据源最多采样 10 秒或 16 MiB。</p>
+  <details id="history" hidden><summary>本窗口测速记录</summary><ol id="records"></ol></details>
 </main>
-<script src="web-bridge.js"></script><script>
-  const el = id => document.getElementById(id);
-  const button = el('btnNetworkTest'), status = el('networkStatus');
-  let requestId, stopping = false;
-  function draw(data) {
-    const rate = data.bytesPerSecond || 0;
-    const unit = rate >= 1e6 ? 'MB/s' : rate >= 1e3 ? 'KB/s' : 'B/s';
-    el('networkSpeed').textContent = data.bytesReceived || data.reason ? (rate / (unit === 'MB/s' ? 1e6 : unit === 'KB/s' ? 1e3 : 1)).toFixed(unit === 'B/s' ? 0 : 2) : '—';
-    el('networkUnit').textContent = unit;
-    el('networkBytes').textContent = `${data.bytesReceived.toLocaleString('zh-CN')} B`;
-    el('networkElapsed').textContent = `${data.elapsedSeconds.toFixed(2)} 秒`;
-  }
-  window.api.onSpeedtestProgress(data => {
-    if (!requestId || data.requestId !== requestId) return;
-    draw(data); if (data.bytesReceived) status.textContent = '正在采样…';
-  });
-  async function startNetworkTest() {
-    if (requestId) {
-      if (stopping) return;
-      stopping = true; button.disabled = true;
-      try { await window.api.stopSpeedtest(requestId); }
-      catch (error) { stopping = false; button.disabled = false; status.textContent = error.message; }
-      return;
-    }
-    requestId = crypto.getRandomValues(new Uint32Array(4)).join('-');
-    button.textContent = '停止并查看结果'; status.textContent = '正在连接基准节点…'; status.dataset.state = 'running';
-    draw({ bytesReceived: 0, elapsedSeconds: 0 });
-    try {
-      const r = await window.api.speedtestNetwork({ requestId }); draw(r);
-      const label = r.reason === 'stopped' ? '已停止' : r.success ? '采样完成' : '测速失败';
-      status.textContent = r.success ? label : `${label} · ${r.error || '尚未收到样本数据'}`;
-      status.dataset.state = r.success ? 'done' : 'error';
-    } catch (error) { status.textContent = error.message; status.dataset.state = 'error'; }
-    finally { requestId = null; stopping = false; button.textContent = '测网络基准'; button.disabled = false; }
-  }
-  button.addEventListener('click', startNetworkTest);
-  window.addEventListener('pagehide', () => { if (requestId) window.api.stopSpeedtest(requestId).catch(() => {}); });
-</script></body></html>
+<template id="sourceRow"><div class="source-row">
+  <div class="source-top"><h3></h3><span class="sample"></span><button type="button" class="single">单测</button></div>
+  <div class="source-values"><strong class="source-rate">—</strong><span class="source-details"></span></div>
+  <div class="state" role="status">等待测速</div>
+</div></template>
+<script src="web-bridge.js"></script>
+<script src="shared/speedtest-sources.js"></script>
+<script src="shared/speedtest-window.js"></script>
+</body></html>

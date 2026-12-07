@@ -32,8 +32,15 @@ program
     const { BiodlServer } = require('./server');
     const server = new BiodlServer({
       host: options.host,
-      port: Number(options.port)
+      port: Number(options.port),
+      enableIdentity: true
     });
+
+    const shutdown = () => {
+      Promise.resolve(server.stop()).finally(() => process.exit(0));
+    };
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
 
     try {
       await server.start();

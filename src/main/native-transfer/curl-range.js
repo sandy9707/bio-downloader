@@ -5,7 +5,7 @@ const path = require('path');
 const { TransferError } = require('./journal');
 const { setTimeout: delay } = require('timers/promises');
 const PARTIAL_CODES = new Set([18, 28, 56]);
-const PREHEADER_NETWORK_CODES = new Set([6, 7, 18, 28, 52, 56]);
+const PREHEADER_NETWORK_CODES = new Set([6, 7, 18, 28, 35, 52, 55, 56, 97]);
 function parseRetryAfterMs(header) {
   if (!header) return 0;
   const trimmed = String(header).trim();
@@ -35,7 +35,7 @@ function validateHeaders(status, h, start, end, meta) {
 function request(owner, url, start, end, meta, onChunk, timeoutMs) {
   return new Promise((resolve, reject) => {
     const controller = new AbortController(); owner.controllers.add(controller);
-    const args = ['-q', '--silent', '--show-error', '--globoff', '--no-netrc', '--proxy', '', '--noproxy', '*', '--proto', '=http,https', '--proto-redir', '=https', '--max-time', String(timeoutMs / 1000), '--connect-timeout', String(Math.min(timeoutMs, 30000) / 1000), '--include', '--header', `Range: bytes=${start}-${end}`, '--header', 'Accept-Encoding: identity', ...(meta ? ['--header', `If-Match: ${meta.etag}`] : []), '--url', url];
+    const args = ['-q', '--silent', '--show-error', '--globoff', '--no-netrc', '--http1.1', '--proxy', '', '--noproxy', '*', '--proto', '=http,https', '--proto-redir', '=https', '--speed-time', '30', '--speed-limit', '1', '--max-time', String(timeoutMs / 1000), '--connect-timeout', String(Math.min(timeoutMs, 30000) / 1000), '--include', '--header', `Range: bytes=${start}-${end}`, '--header', 'Accept-Encoding: identity', ...(meta ? ['--header', `If-Match: ${meta.etag}`] : []), '--url', url];
     const child = spawn(owner.options.curlBinary, args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let header = Buffer.alloc(0), headerBytes = 0, parsed, status, headers, error, spawnError, killTimer, stderrBytes = 0, received = 0;
     const chunks = [];

@@ -86,20 +86,27 @@
   let speedtestPage;
   const pageId = () => speedtestPage ||= globalThis.crypto.getRandomValues(new Uint32Array(4)).join('-');
 
-  // 2. 通用 IPC 调用映射表 (对齐 preload.js 48 个接口)
+  // 2. 通用 IPC 调用映射表 (对齐 preload.js 全部桌面接口)
   const channelMap = {
+    liteIdentityLogin: ({ username, password } = {}) => ({ channel: 'lite-identity-login', payload: { username, password } }),
+    liteIdentityLogout: 'lite-identity-logout',
+    liteIdentityState: 'lite-identity-state',
+    liteRedeemVoucher: (code) => ({ channel: 'lite-voucher-redeem', payload: code }),
+    liteAccountProfile: 'lite-account-profile',
+    liteStore: (input) => ({ channel: 'lite-store', payload: input }),
+    liteCloud: (input) => ({ channel: 'lite-cloud', payload: input }),
+    litePioneerStatus: 'lite-pioneer-status',
+    liteMembershipStatus: (force) => ({ channel: 'lite-membership-status', payload: force === true }),
+
     getSettings: 'get-settings',
     saveSettings: (settings) => ({ channel: 'save-settings', payload: settings }),
     selectDirectory: 'select-directory',
     getAppVersion: 'get-app-version',
 
-
-
-
     checkSize: (type, inputVal, source) => ({ channel: 'check-download-size', payload: { type, inputVal, source } }),
     queryBioProject: (project, checkId, mode) => ({ channel: 'query-bioproject', payload: { project, checkId, mode } }),
     checkHraSource: (payload) => ({ channel: 'check-hra-source', payload }),
-    checkProjectSource: (runs, source, checkId, formatMode) => ({ channel: 'check-project-source', payload: { runs, source, checkId, formatMode } }),
+    checkProjectSource: (runs, source, checkId, formatMode, forceRefresh) => ({ channel: 'check-project-source', payload: { runs, source, checkId, formatMode, forceRefresh } }),
     cancelProjectCheck: (checkId) => ({ channel: 'cancel-project-check', payload: { checkId } }),
     queryBioSample: (biosample) => ({ channel: 'query-biosample', payload: { biosample } }),
     verifyTransferMd5: (payload) => ({ channel: 'verify-transfer-md5', payload }),
@@ -117,16 +124,18 @@
     parseCurl: (text) => ({ channel: 'parse-curl', payload: { text } }),
     downloadCurl: (payload) => ({ channel: 'download-curl', payload }),
 
-
     openExternalUrl: (url) => ({ channel: 'open-external-url', payload: { url } }),
 
     openSpeedtestPage: 'open-speedtest-page',
+    closeSpeedtestPage: 'close-speedtest-page',
     speedtestNetwork: (opts) => ({ channel: 'speedtest-network', payload: { ...opts, pageId: pageId() } }),
+    speedtestDownloader: (opts) => ({ channel: 'speedtest-downloader', payload: { ...opts, pageId: pageId() } }),
     stopSpeedtest: requestId => ({ channel: 'speedtest-stop', payload: { requestId, pageId: pageId() } }),
 
     getLogsList: 'get-logs-list',
     readLogContent: (f) => ({ channel: 'read-log-content', payload: f }),
     deleteLog: (f) => ({ channel: 'delete-log', payload: f }),
+    uploadLog: (filename, content) => ({ channel: 'lite-upload-log', payload: { filename, content } }),
 
     getPluginVersions: 'plugin-get-versions',
     getPluginStatus: 'plugin-get-status',
@@ -134,6 +143,7 @@
     setPluginPath: (id, binaryPath) => ({ channel: 'plugin-set-path', payload: { pluginId: id, binaryPath } }),
     getPluginDownloadSpec: (id) => ({ channel: 'plugin-download-spec', payload: { pluginId: id } }),
     installPluginArchive: (id, archivePath) => ({ channel: 'plugin-install-archive', payload: { pluginId: id, archivePath } }),
+    selectPluginFile: 'select-plugin-file',
 
     sshTunnelStatus: 'ssh-tunnel-status',
     sshTunnelStart: options => ({ channel: 'ssh-tunnel-start', payload: options }),
@@ -191,7 +201,7 @@
       keepalive
     }); } catch (_) { throw new Error('与Linux服务的连接已中断，请检查服务日志/反向代理超时后重试；不要重复提交同一下载'); }
     const json = await res.json();
-    if (json && json.error) throw Object.assign(new Error(json.error), json.code === 'TRANSFER_HISTORY_CONFLICT' ? { code: json.code } : {});
+    if (json && json.error) throw Object.assign(new Error(json.error), typeof json.code === 'string' ? { code: json.code } : {});
     return json ? json.result : undefined;
   }
 
@@ -220,9 +230,24 @@
       if (prop === 'openSpeedtestPage') {
         return () => { window.open('/speedtest.html', '_blank', 'noopener'); return Promise.resolve({ success: true }); };
       }
+      if (prop === 'closeSpeedtestPage') {
+        return () => {
+          try { window.close(); } catch (_) {}
+          if (typeof window !== 'undefined' && window.location && window.location.pathname === '/speedtest.html') {
+            window.location.href = '/';
+          }
+          return Promise.resolve({ success: true });
+        };
+      }
       if (prop === 'selectDirectory') {
         return async () => {
           const p = prompt('请输入保存目录路径 (例如 /home/user/downloads):');
+          return p ? p.trim() : null;
+        };
+      }
+      if (prop === 'selectPluginFile') {
+        return async () => {
+          const p = prompt('请输入服务器上的插件压缩包或可执行文件绝对路径 (例如 /home/user/aria2c):');
           return p ? p.trim() : null;
         };
       }
@@ -230,7 +255,10 @@
         return (dir) => alert(`文件已保存在服务器路径:\n${dir}`);
       }
       if (prop === 'openExternalUrl') {
-        return (url) => window.open(url, '_blank', 'noopener');
+        return (url) => {
+          const opened = window.open(url, '_blank', 'noopener');
+          return Promise.resolve({ success: opened !== null });
+        };
       }
 
       // 常规方法映射

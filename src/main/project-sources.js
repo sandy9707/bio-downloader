@@ -152,13 +152,15 @@ function createProjectSources({ discover, ena, head, now = Date.now, clock = () 
   // Shared across renderer generations, source columns and direct callers.
   let checking = 0;
   const waiting = [];
-  async function resolve(run, source, signal, formatMode = 'all') {
+  async function resolve(run, source, signal, formatMode = 'all', forceRefresh = false) {
     signal?.throwIfAborted();
     const fmt = normalizeFormatMode(formatMode);
     const cacheKey = `${run}|${source}|${fmt}`;
-    const hit = cellCache.get(cacheKey);
-    if (hit && hit.expires > now()) {
-      return { ...hit.result, latencyMs: 1 };
+    if (!forceRefresh) {
+      const hit = cellCache.get(cacheKey);
+      if (hit && hit.expires > now()) {
+        return { ...hit.result, latencyMs: 1 };
+      }
     }
     if (checking >= limit) {
       await new Promise((acquire, reject) => {
@@ -201,7 +203,7 @@ function createProjectSources({ discover, ena, head, now = Date.now, clock = () 
     for (const controller of group) controller.abort();
     return true;
   }
-  async function check(runs, source, key, formatMode = 'all') {
+  async function check(runs, source, key, formatMode = 'all', forceRefresh = false) {
     if (!SOURCES.some(item => item.id === source)) throw new Error('无效的指定下载来源');
     if (!Array.isArray(runs) || runs.length > 100) throw new Error('单次来源核验最多 100 个 Run');
     const fmt = normalizeFormatMode(formatMode);
@@ -220,7 +222,7 @@ function createProjectSources({ discover, ena, head, now = Date.now, clock = () 
       await Promise.all(Array.from({ length: Math.min(limit, unique.length) }, async () => {
         while (next < unique.length && !controller.signal.aborted) {
           const run = unique[next++];
-          try { results.set(run, await resolve(run, source, controller.signal, fmt)); }
+          try { results.set(run, await resolve(run, source, controller.signal, fmt, forceRefresh)); }
           catch (error) { results.set(run, { run, state: 'error', error: error.message }); }
         }
       }));
