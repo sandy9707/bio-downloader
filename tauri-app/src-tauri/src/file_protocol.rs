@@ -79,7 +79,20 @@ fn program(name: &str) -> Result<PathBuf, String> {
         base.join("OpenSSH").join(format!("{name}.exe"))
     };
     #[cfg(not(windows))]
-    let path = Path::new("/usr/bin").join(name);
+    let path = {
+        let usr = Path::new("/usr/bin").join(name);
+        if usr.is_file() {
+            usr
+        } else {
+            std::env::var_os("PATH")
+                .and_then(|pv| {
+                    std::env::split_paths(&pv)
+                        .map(|d| d.join(name))
+                        .find(|p| p.is_file())
+                })
+                .unwrap_or(usr)
+        }
+    };
     path.is_file()
         .then_some(path)
         .ok_or_else(|| format!("系统未安装 {name}，请安装后重试"))
@@ -196,6 +209,11 @@ pub(super) fn download(
         .arg(url.as_str())
         .stdin(Stdio::null());
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
     let mut child = Guard(
         cmd.current_dir(&stage.0)
             .stdout(Stdio::null())
@@ -240,7 +258,11 @@ pub(super) fn download(
     if token.is_cancelled() {
         return Ok(None);
     }
-    fs::hard_link(&payload, destination)
-        .map_err(|_| "无法发布文件，请确认目标磁盘支持硬链接且同名文件不存在")?;
+    if fs::hard_link(&payload, destination).is_err()
+        && fs::rename(&payload, destination).is_err()
+    {
+        fs::copy(&payload, destination)
+            .map_err(|_| "无法发布文件，请确认目标目录权限与磁盘空间且同名文件不存在")?;
+    }
     Ok(Some(bytes))
 }

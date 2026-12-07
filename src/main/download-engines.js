@@ -58,6 +58,7 @@ function ariaWorkingDirectory(binary) {
 function ariaArgs({ url, filename, threads = 16, proxy = '', binary }) {
   const path = require('path');
   return ['--no-conf=true', '--no-netrc=true', '--enable-color=false', '--human-readable=false',
+    '--disable-ipv6=true',
     '--continue=true', '--always-resume=true', '--auto-save-interval=1',
     '--auto-file-renaming=false', '--allow-overwrite=false', '--file-allocation=none',
     '--follow-torrent=false', '--follow-metalink=false', '--check-integrity=false', '--summary-interval=1', '--console-log-level=warn',

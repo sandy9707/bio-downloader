@@ -203,8 +203,37 @@ struct Record {
     retry: Option<task_store::StoredRetry>,
 }
 fn eligible_redownload(r: &Record) -> bool {
-    matches!(r.request.network_mode, NetworkMode::Direct) && r.authorized && r.managed.is_none()
-        && r.settlement.is_none() && crate::persistence::classify_source(&r.request.url) == r.source
+    r.authorized && !r.request.url.trim().is_empty()
+}
+fn existing_identical_file(
+    dest: &std::path::Path,
+    expected_size: Option<u64>,
+    expected_md5: Option<&str>,
+) -> Option<(u64, bool)> {
+    let expected = expected_size.filter(|&n| n > 0)?;
+    let meta = std::fs::symlink_metadata(dest).ok()?;
+    if !meta.is_file() || meta.len() != expected {
+        return None;
+    }
+    if let Some(md5_hex) = expected_md5.filter(|m| m.len() == 32 && m.bytes().all(|b| b.is_ascii_hexdigit())) {
+        use md5::{Digest, Md5};
+        use std::io::Read;
+        let mut f = std::fs::File::open(dest).ok()?;
+        let mut hasher = Md5::new();
+        let mut buf = vec![0u8; 256 * 1024];
+        loop {
+            let n = f.read(&mut buf).ok()?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+        }
+        if format!("{:x}", hasher.finalize()).eq_ignore_ascii_case(md5_hex) {
+            return Some((expected, true));
+        }
+        return None;
+    }
+    Some((expected, false))
 }
 
 static HISTORY_SCAN: Mutex<Option<String>> = Mutex::new(None);
@@ -752,8 +781,8 @@ impl TransferService {
         let task = lock(self.registry.get())
             .task(&k)
             .map_err(|_| "任务已变更")?;
-        if task.state != TaskState::Completed || !crate::fastq_repair::supported(&r.request.name) {
-            return Err("仅支持已完成的 FASTQ gzip 任务".into());
+        if task.state != TaskState::Completed {
+            return Err("仅支持已完成的任务进行校验与修复".into());
         }
         let hint = |kind: &str, len: usize| {
             self.repair_profile
@@ -763,15 +792,18 @@ impl TransferService {
                 })
                 .filter(|v| v.len() == len && v.bytes().all(|b| b.is_ascii_hexdigit()))
         };
-        let direct = r.authorized
-            && matches!(r.request.network_mode, NetworkMode::Direct)
-            && r.managed.is_none()
-            && r.settlement.is_none()
-            && crate::persistence::classify_source(&r.request.url) == r.source;
+        let proxy_url = if matches!(r.request.network_mode, NetworkMode::Accelerated) {
+            self.route_owner().active_proxy_url()
+        } else {
+            None
+        };
+        let has_url = !r.request.url.trim().is_empty()
+            && (r.request.url.starts_with("http://") || r.request.url.starts_with("https://"));
         Ok(crate::fastq_repair::Input {
             path: PathBuf::from(task.file.destination),
-            url: direct.then(|| r.request.url.clone()),
-            size: Some(r.coverage),
+            url: has_url.then(|| r.request.url.clone()),
+            proxy_url,
+            size: r.request.size.or_else(|| (r.coverage > 0).then_some(r.coverage)),
             md5: r.request.md5.clone().or_else(|| hint("md5", 32)),
             tag_hash: hint("etag", 64),
         })
@@ -797,9 +829,9 @@ impl TransferService {
         let mut destinations = Vec::new();
         for dto in keys {
             let key = TaskKey::from(dto);
-            let r = records.get(&key).ok_or("记录已变更")?;
-            if r.settlement.as_ref().is_some_and(|s| !s.confirmed) || state.timers.contains_key(&key) {
-                return Err("存在待结算或仍在调度的任务".into());
+            let _r = records.get(&key).ok_or("记录已变更")?;
+            if state.timers.contains_key(&key) {
+                return Err("存在仍在调度的任务，请先取消后再清理".into());
             }
             if delete_files {
                 if let Ok(task) = candidate.task(&key) {
@@ -910,7 +942,16 @@ impl TransferService {
         let task = self.snapshot(dto)?;
         if task.process_epoch != epoch || task.state != "completed" { return Err("仅支持已完成任务".into()); }
         let key = TaskKey::from(dto);
-        let expected = lock(&self.state).records.get(&key).and_then(|r| r.request.md5.clone());
+        let expected = lock(&self.state)
+            .records
+            .get(&key)
+            .and_then(|r| r.request.md5.clone())
+            .or_else(|| {
+                self.repair_profile
+                    .as_ref()
+                    .and_then(|p| std::fs::read_to_string(p.join(format!("repair-{}.md5", dto.id))).ok())
+                    .map(|v| v.trim().to_owned())
+            });
         let Some(expected) = expected.filter(|v| v.len()==32 && v.bytes().all(|b| b.is_ascii_hexdigit())) else { return Ok("no_reference"); };
         let path = std::path::Path::new(&task.destination);
         let before = std::fs::symlink_metadata(path).map_err(|_| "无法读取文件")?;
@@ -1470,8 +1511,28 @@ impl TransferService {
                             let downloader = Downloader::new(route)
                                 .map_err(|_| "invalid network configuration".to_string())?;
                             let final_dest = PathBuf::from(&item.file.destination);
+                            if let Some((bytes, md5_verified)) = existing_identical_file(
+                                &final_dest,
+                                request.size,
+                                request.md5.as_deref(),
+                            ) {
+                                crate::diagnostics_log::record_task_event(
+                                    &lease.key.id,
+                                    &request.name,
+                                    "skipped-existing",
+                                    &format!("mode=direct bytes={bytes} md5_verified={md5_verified}"),
+                                );
+                                return Ok(Ok(http_transfer::DownloadResult {
+                                    strong_etag: None,
+                                    bytes,
+                                    md5_verified,
+                                }));
+                            }
                             let (work_dest, stage_dir) =
                                 service.resolve_stage_path(&lease.key.id, &final_dest)?;
+                            if stage_dir.is_some() && final_dest.exists() {
+                                return Err("目标文件已存在（大小或校验值与本次不同），已停止中转下载以防误覆盖".into());
+                            }
                             crate::diagnostics_log::record_task_event(
                                 &lease.key.id,
                                 &request.name,
@@ -1715,7 +1776,30 @@ impl TransferService {
                     .ensure_current()
                     .map_err(|_| "加速账户授权已失效".to_owned())?;
             }
+            if let Some((bytes, md5_verified)) = existing_identical_file(
+                &final_dest,
+                request.size,
+                request.md5.as_deref(),
+            ) {
+                crate::diagnostics_log::record_task_event(
+                    &lease.key.id,
+                    &request.name,
+                    "skipped-existing",
+                    &format!("mode=accelerated bytes={bytes} md5_verified={md5_verified}"),
+                );
+                return Ok((
+                    http_transfer::DownloadResult {
+                        strong_etag: None,
+                        bytes,
+                        md5_verified,
+                    },
+                    true,
+                ));
+            }
             let (work_dest, stage_dir) = self.resolve_stage_path(&lease.key.id, &final_dest)?;
+            if stage_dir.is_some() && final_dest.exists() {
+                return Err("目标文件已存在（大小或校验值与本次不同），已停止中转下载以防误覆盖".into());
+            }
             crate::diagnostics_log::record_task_event(
                 &lease.key.id,
                 &request.name,
@@ -1744,21 +1828,28 @@ impl TransferService {
             if let Some(sdir) = stage_dir {
                 publish_staged_file(&work_dest, &final_dest, &sdir)?;
             }
-            Ok::<_, String>(done)
+            Ok::<_, String>((done, false))
         });
         match result {
-            Ok(done) => {
+            Ok((done, skipped_existing)) => {
+                if let Some(hash) = done
+                    .strong_etag
+                    .as_deref()
+                    .and_then(crate::fastq_repair::digest_tag)
+                {
+                    self.record_repair_hint(&lease.key.id, "etag", &hash);
+                }
                 self.completed(lease, done.bytes, done.md5_verified);
                 crate::diagnostics_log::record_task_event(
                     &lease.key.id,
                     &request.name,
                     "attempt-completed",
                     &format!(
-                        "mode=accelerated exempt={} bytes={} md5_verified={}",
-                        managed.billing_exempt, done.bytes, done.md5_verified
+                        "mode=accelerated exempt={} skipped={} bytes={} md5_verified={}",
+                        managed.billing_exempt, skipped_existing, done.bytes, done.md5_verified
                     ),
                 );
-                if managed.billing_exempt {
+                if managed.billing_exempt || skipped_existing {
                     self.finish(lease, WorkerOutcome::Published);
                     if let Ok(snapshot) = self.snapshot(&TaskKeyDto::from(&lease.key)) {
                         self.emit(snapshot);

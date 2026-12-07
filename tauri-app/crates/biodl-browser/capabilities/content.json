@@ -1,0 +1,9 @@
+{
+  "identifier": "browser-content-sniffer",
+  "description": "Allow external content webview to report sniffed resource URLs only",
+  "webviews": ["content"],
+  "remote": {
+    "urls": ["https://*", "http://*"]
+  },
+  "permissions": []
+}

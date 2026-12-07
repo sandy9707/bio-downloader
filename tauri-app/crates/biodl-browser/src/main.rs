@@ -196,13 +196,17 @@ fn report_sniffed(
 }
 
 #[tauri::command]
-fn send_to_pro(
+async fn send_to_pro(
     webview: tauri::Webview,
     cfg: tauri::State<'_, BridgeConfig>,
     items: Vec<EnqueueItem>,
 ) -> Result<(), String> {
     require_chrome(&webview)?;
-    post_to_pro(&cfg.bridge_url, &cfg.token, &items)
+    let bridge_url = cfg.bridge_url.clone();
+    let token = cfg.token.clone();
+    tauri::async_runtime::spawn_blocking(move || post_to_pro(&bridge_url, &token, &items))
+        .await
+        .map_err(|e| format!("内部转发失败：{e}"))?
 }
 
 #[tauri::command]
@@ -258,19 +262,34 @@ fn browser_navigate(
                     .filter(|s| !s.is_empty())
                     .unwrap_or("download")
                     .to_string();
-                let _ = post_to_pro(
-                    &bridge_url,
-                    &token,
-                    &[EnqueueItem {
-                        url: raw.clone(),
-                        name: name.clone(),
-                    }],
-                );
-                let _ = app_for_dl.emit_to(
-                    "chrome",
-                    "download-intercepted",
-                    serde_json::json!({ "url": raw, "name": name }),
-                );
+                let bridge = bridge_url.clone();
+                let tok = token.clone();
+                let app_handle = app_for_dl.clone();
+                std::thread::spawn(move || {
+                    match post_to_pro(
+                        &bridge,
+                        &tok,
+                        &[EnqueueItem {
+                            url: raw.clone(),
+                            name: name.clone(),
+                        }],
+                    ) {
+                        Ok(()) => {
+                            let _ = app_handle.emit_to(
+                                "chrome",
+                                "download-intercepted",
+                                serde_json::json!({ "url": raw, "name": name }),
+                            );
+                        }
+                        Err(err) => {
+                            let _ = app_handle.emit_to(
+                                "chrome",
+                                "download-intercept-failed",
+                                serde_json::json!({ "url": raw, "name": name, "error": err }),
+                            );
+                        }
+                    }
+                });
                 return false;
             }
             true

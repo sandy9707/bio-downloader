@@ -724,7 +724,13 @@ impl Downloader {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                 return Err(Error::DestinationExists)
             }
-            Err(e) => return Err(e.into()),
+            Err(_) => {
+                // Fallback for FAT32 / exFAT filesystems that do not support hard links.
+                if tokio::fs::try_exists(&request.destination).await.unwrap_or(false) {
+                    return Err(Error::DestinationExists);
+                }
+                tokio::fs::rename(partial, &request.destination).await?;
+            }
         }
         // Publication succeeded; cleanup failures must not misreport a failed transfer.
         let _ = tokio::fs::remove_file(partial).await;

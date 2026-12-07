@@ -7,7 +7,7 @@ import {
   submitRequest, newQuery, queryReducer, removeSubmitted, newTransfers,
   transferReducer, controlReason, formatBytes, progress, accountAction,
   accountSucceeded, newAccount, accountReducer, httpUrl, createAccountQueue,
-  uncertainBridgeError, validSnapshot, settlementText,
+  uncertainBridgeError, validSnapshot, settlementText, safeComponent,
   destinationKey, requestDestination, findActiveDestinationConflict
 } from './state.mjs';
 import { acceptRates, projectRate, aggregateRates, rateText } from './rate.mjs';
@@ -21,7 +21,6 @@ import { mountCloudWorkspace } from './cloud-workspace.mjs';
 import { mountFirstRunGuide } from './first-run-guide.mjs';
 import { mountSourceAuthorization } from './source-authorization.mjs';
 import { mountLinuxWeb } from './linux-web.mjs';
-import { mountGuidedExtraction } from './guided-extract.mjs';
 import { createPurchase } from './purchase.mjs';
 
 let probe = newProbe();
@@ -157,6 +156,21 @@ function showToast(text, error = false) {
   toastTimer = setTimeout(() => { banner.hidden = true; }, 3200);
 }
 
+let lastTunWarnAt = 0;
+function isTunConflictError(text) {
+  return /TUN|tun_conflict|10013|wintun|WSEACCES|虚拟网卡|managed process exited early|managed startup timed out|address already in use|bind:/i.test(String(text || ''));
+}
+function maybeShowTunWarning(text) {
+  const raw = String(text || '');
+  if (!isTunConflictError(raw)) return false;
+  const dialog = $('tun-warning-dialog');
+  if (!dialog || dialog.open || Date.now() - lastTunWarnAt < 4000) return true;
+  lastTunWarnAt = Date.now();
+  if ($('tun-warning-detail')) $('tun-warning-detail').textContent = `错误详情：${raw}`;
+  try { dialog.showModal?.(); } catch { /* ignore */ }
+  return true;
+}
+
 const message = (id, text, error = false) => {
   const element = $(id);
   if (!element) return;
@@ -237,6 +251,7 @@ async function setAcceleration(enable, { silent = false } = {}) {
     acceleration.ready = false;
     const errText = `${originalError}${acceleration.message ? `（${acceleration.message}）` : ''}`;
     message('acceleration-status', errText, true);
+    maybeShowTunWarning(errText);
     if (!silent) showToast(originalError, true);
   } finally {
     accelerationBusy = false;
@@ -346,16 +361,6 @@ function renderPreferences() {
   }
   if ($('preferences-form')) $('preferences-form').setAttribute('aria-busy', String(s.busy || settingsPicker.busy));
   message('preferences-status', s.error ? `${s.message} ${s.error}` : s.message, !!s.error);
-  if ($('legacy-settings-read')) $('legacy-settings-read').disabled = !connected || s.busy || settingsPicker.busy || !s.baseline || preferences.dirty();
-  if ($('legacy-settings-preview')) $('legacy-settings-preview').hidden = !s.legacyPreview;
-  if ($('legacy-settings-apply')) $('legacy-settings-apply').disabled = !connected || s.busy || preferences.dirty();
-  if ($('legacy-settings-cancel')) $('legacy-settings-cancel').disabled = s.busy;
-  if (s.legacyPreview) {
-    const p = s.legacyPreview;
-    $('legacy-settings-directory').textContent = p.defaultDirectory ?? '旧版未设置，保留当前目录';
-    $('legacy-settings-md5').textContent = p.verifyMd5 === null ? '旧版未设置，保留当前开关' : p.verifyMd5 ? '开启参考 MD5 核验' : '关闭参考 MD5 核验';
-    $('legacy-settings-engines').textContent = p.engines.length ? p.engines.map(e => `${e.protocol}: ${e.engine}`).join('；') : '没有已保存的引擎选择';
-  }
 }
 
 const migration = $('migration-panel') ? mountMigration($('migration-panel'), { invoke: (command, args) => native.core.invoke(command, args), available: () => connected && !disposed }) : null;
@@ -476,7 +481,7 @@ async function downloadPluginInApp(kind) {
 async function openRealExtractionBrowser() {
   if (!connected || disposed) return;
   try {
-    const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    const theme = document.body.classList.contains('dark-mode') ? 'dark' : 'light';
     const res = await invoke('launch_extraction_browser', { theme });
     if (!res?.installed) {
       showView('plugins-tab');
@@ -504,20 +509,6 @@ for (const btn of document.querySelectorAll('[data-tool-status]')) {
 }
 for (const btn of document.querySelectorAll('[data-download-tool]')) {
   btn.addEventListener('click', () => void downloadPluginInApp(btn.dataset.downloadTool));
-}
-
-for (const button of document.querySelectorAll('[data-engine-panel]')) {
-  button.addEventListener('click', () => {
-    const target = button.dataset.enginePanel;
-    showView('download-hub');
-    const panel = $(target);
-    if (!panel) return;
-    const details = panel.closest('details');
-    if (details) details.open = true;
-    panel.scrollIntoView({ block: 'center' });
-    if (!panel.matches('textarea,input,button')) panel.tabIndex = -1;
-    panel.focus({ preventScroll: true });
-  });
 }
 
 function showView(id) {
@@ -674,18 +665,29 @@ function renderGates() {
   const chosen = effectiveSelectedItems();
   const selected = chosen.length;
   const hasSystemProto = chosen.some(d => d.sources[d.sourceIndex]?.systemProtocol);
-  const accelDisabled = hasSystemProto || blocked || submitBusy || !!probe.busy || !selected || accelerationBusy;
+  const allSystemProto = selected > 0 && chosen.every(d => d.sources[d.sourceIndex]?.systemProtocol);
+  const accelDisabled = blocked || submitBusy || !!probe.busy || !selected || accelerationBusy;
 
-  const accelText = submitBusy ? '正在提交…' : accelerationBusy ? '正在开启加速器…' : `加速下载已选 ${selected} 项`;
+  const accelText = submitBusy
+    ? '正在提交…'
+    : accelerationBusy
+      ? '正在开启加速器…'
+      : allSystemProto
+        ? `直连下载已选 ${selected} 项 (FTP/SFTP)`
+        : hasSystemProto
+          ? `下载已选 ${selected} 项（含 FTP 直连）`
+          : `加速下载已选 ${selected} 项`;
   const accelHint = !selected
     ? '请先在上方查询并勾选至少 1 个文件'
-    : !account.user
-      ? '请先登录账号后再开始加速下载（点击将跳转登录页）'
-      : !acceleration.ready
-        ? '点击后将自动开启加速器并开始高速下载'
-        : hasSystemProto
-          ? 'FTP/SFTP 协议仅支持 Lite 本地直连'
-          : '走专属高速加速通道下载，成功后按文件大小结算流量';
+    : allSystemProto
+      ? 'FTP / SFTP 文件将通过系统直连协议下载，不消耗加速流量'
+      : !account.user
+        ? '请先登录账号后再开始加速下载（点击将跳转登录页）'
+        : !acceleration.ready
+          ? '点击后将自动开启加速器并开始高速下载'
+          : hasSystemProto
+            ? 'HTTP(S) 文件走专属高速加速通道，FTP/SFTP 文件自动走直连协议'
+            : '走专属高速加速通道下载，成功后按文件大小结算流量';
 
   for (const id of ['submit-accelerated', 'hub-submit-accelerated']) {
     const btn = $(id);
@@ -698,7 +700,6 @@ function renderGates() {
 
   if ($('enable-acceleration')) $('enable-acceleration').disabled = !connected || !account.user || !acceleration.supported || accelerationBusy || acceleration.ready;
   if ($('disable-acceleration')) $('disable-acceleration').disabled = !connected || (!acceleration.ready && !accelerationBusy);
-  if ($('refresh-transfers')) $('refresh-transfers').disabled = !connected || !listenerReady || transfers.syncing;
   if ($('retry-persistence')) {
     $('retry-persistence').disabled = !connected || saveBusy;
     $('retry-persistence').textContent = saveBusy ? '正在恢复保存…' : '重试保存状态';
@@ -913,10 +914,25 @@ function applyFormatSelection(items = candidates) {
   }
 }
 
+let ptSingleProbeCount = 0;
+let ptSingleProbeSerial = 0;
+
 function stopMeasurements() {
   measureSerial++;
   measuring = false;
-  if (projectTable) projectTable.colBusy.clear();
+  ptSingleProbeCount = 0;
+  ptSingleProbeSerial = 0;
+  if (projectTable) {
+    projectTable.colBusy.clear();
+    for (const [key, cell] of projectTable.cells.entries()) {
+      if (cell?.state === 'checking') projectTable.cells.set(key, { state: 'pending' });
+    }
+  }
+  for (const d of candidates) {
+    for (const s of d.sources || []) {
+      if (s?.checking) s.checking = false;
+    }
+  }
 }
 
 function resetResults() {
@@ -1071,7 +1087,7 @@ function renderProjectTable() {
   const cols = projectTableColumns(projectTable, fmt);
   const totalRuns = projectTable.runs.length;
   const pages = Math.max(1, Math.ceil(totalRuns / RUN_PAGE_SIZE));
-  resultPage = Math.min(resultPage, pages);
+  resultPage = Math.max(1, Math.min(resultPage, pages));
   const start = (resultPage - 1) * RUN_PAGE_SIZE;
   const pageRuns = projectTable.runs.slice(start, start + RUN_PAGE_SIZE);
   const recCol = computeRecommendedColumn(fmt);
@@ -1119,10 +1135,10 @@ function renderProjectTable() {
     const cellsHtml = cols.map(colId => {
       const c = getProjectCell(run, colId, fmt);
       if (c.state === 'pending') {
-        return `<td><button type="button" class="pt-cell-btn" data-pt-cell-probe="${escape(run)}" data-pt-col="${escape(colId)}" title="点击单独核验此项，或点列底「全部校验」"><span class="pt-cell-dash">—</span></button></td>`;
+        return `<td class="pt-source-cell"><button type="button" class="pt-cell-btn" data-pt-cell-probe="${escape(run)}" data-pt-col="${escape(colId)}" title="点击校验此来源，或点列底「全部校验」"><span class="pt-cell-dash">—</span></button></td>`;
       }
       if (c.state === 'checking') {
-        return `<td><span class="pt-cell-checking">核验中…</span></td>`;
+        return `<td class="pt-source-cell is-checking"><span class="pt-cell-checking">核验中…</span></td>`;
       }
       if (c.state === 'available') {
         const files = c.files || [];
@@ -1137,21 +1153,21 @@ function renderProjectTable() {
           ? `<span class="pt-cell-files">${escape(fileNames.join(' · '))}</span>`
           : '';
         const timingText = `${c.latencyMs != null ? `来源检查响应 ${c.latencyMs} ms` : '来源检查可用'}${hasMd5 ? ' · 含 MD5' : ''}`;
-        const titleTip = files.map(f => `${f.filename}${f.size ? ` (${formatBytes(f.size)})` : ''}${f.md5 ? ` · MD5 ${f.md5}` : ''}`).join('\n') + '\n点击此格可直接加入队列';
-        return `<td><button type="button" class="pt-cell-btn" data-pt-cell-adopt="${escape(run)}" data-pt-col="${escape(colId)}" title="${escape(titleTip)}"><span class="pt-cell-main">${escape(mainText)}</span>${fileLineHtml}<span class="pt-cell-timing">${escape(timingText)}</span></button></td>`;
+        const titleTip = files.map(f => `${f.filename}${f.size ? ` (${formatBytes(f.size)})` : ''}${f.md5 ? ` · MD5 ${f.md5}` : ''}`).join('\n') + '\n点击勾选/取消勾选此行（入队请点列底「加入队列」）';
+        return `<td class="pt-source-cell is-available"><button type="button" class="pt-cell-btn" data-pt-cell-toggle="${escape(run)}" data-pt-col="${escape(colId)}" title="${escape(titleTip)}"><span class="pt-cell-main">${escape(mainText)}</span>${fileLineHtml}<span class="pt-cell-timing">${escape(timingText)}</span></button></td>`;
       }
       if (c.state === 'no_format') {
         const label = c.reason || '本来源无此格式';
-        return `<td><span class="pt-cell-muted" title="${escape(label)}">${escape(label)}</span></td>`;
+        return `<td class="pt-source-cell"><button type="button" class="pt-cell-btn" data-pt-cell-probe="${escape(run)}" data-pt-col="${escape(colId)}" title="${escape(label)} · 点击重新校验"><span class="pt-cell-muted">${escape(label)}</span></button></td>`;
       }
       if (c.state === 'notfound') {
         const label = c.reason || '本来源无已核实文件';
-        return `<td><button type="button" class="pt-cell-btn" data-pt-cell-probe="${escape(run)}" data-pt-col="${escape(colId)}" title="${escape(label)} · 点击可重测"><span class="pt-cell-muted">本来源无已核实文件</span></button></td>`;
+        return `<td class="pt-source-cell"><button type="button" class="pt-cell-btn" data-pt-cell-probe="${escape(run)}" data-pt-col="${escape(colId)}" title="${escape(label)} · 点击重新校验"><span class="pt-cell-muted">本来源无已核实文件</span></button></td>`;
       }
       const errLabel = c.reason || (c.state === 'stopped' ? '源站暂不可访问' : '查询失败');
-      return `<td><button type="button" class="pt-cell-btn" data-pt-cell-probe="${escape(run)}" data-pt-col="${escape(colId)}" title="${escape(errLabel)} · 点击重试"><span class="pt-cell-error">${escape(errLabel)}</span></button></td>`;
+      return `<td class="pt-source-cell"><button type="button" class="pt-cell-btn" data-pt-cell-probe="${escape(run)}" data-pt-col="${escape(colId)}" title="${escape(errLabel)} · 点击重新校验"><span class="pt-cell-error">${escape(errLabel)}</span></button></td>`;
     }).join('');
-    return `<tr class="project-run" data-pt-row="${escape(run)}"><td><label class="row-label"><input type="checkbox" data-pt-row-check="${escape(run)}" ${rowChecked ? 'checked' : ''}><span>${escape(run)}</span></label></td>${cellsHtml}</tr>`;
+    return `<tr class="project-run" data-pt-row="${escape(run)}"><td class="pt-id-cell" data-pt-id-toggle="${escape(run)}" title="点击勾选/取消勾选此行"><label class="row-label"><input type="checkbox" data-pt-row-check="${escape(run)}" ${rowChecked ? 'checked' : ''}><span>${escape(run)}</span></label></td>${cellsHtml}</tr>`;
   }).join('')}</tbody>`;
 
   const tfoot = `<tfoot><tr><td></td>${cols.map(colId => {
@@ -1204,7 +1220,7 @@ function renderCandidates() {
   }
   const allRows = groupedCandidateRows();
   const pages = Math.max(1, Math.ceil(allRows.length / RUN_PAGE_SIZE));
-  resultPage = Math.min(resultPage, pages);
+  resultPage = Math.max(1, Math.min(resultPage, pages));
   const pageRows = visibleRunRows();
   $('result-prev').disabled = resultPage <= 1;
   $('result-next').disabled = resultPage >= pages;
@@ -1258,19 +1274,23 @@ function renderCandidates() {
         const sizeVal = s.observedSize ?? d.size;
         const officialManifestReady = s.pending === false && s.available && Boolean(d.md5);
         const sizeText = sizeVal != null ? formatBytes(sizeVal) : (officialManifestReady ? '官方清单已确认' : '大小待核验');
-        const stateText = s.latencyMs != null
-          ? `${s.latencyMs} ms`
-          : s.pending === false
-            ? (s.available ? (d.md5 ? '可用 · 含 MD5' : '可用') : `不可用 · ${probeErrorLabel(s.probeError, s.httpStatus)}`)
-            : '待核验';
-        return `<button type="button" class="cell-source-btn ${active ? 'is-active' : ''} ${failed ? 'is-failed' : ''}" data-pick-item="${escape(d.id)}" data-pick-source="${idx}" title="${escape(s.url)}">
+        const stateText = s.checking
+          ? '核验中…'
+          : s.latencyMs != null
+            ? `${s.latencyMs} ms`
+            : s.pending === false
+              ? (s.available ? (d.md5 ? '可用 · 含 MD5' : '可用') : `不可用 · ${probeErrorLabel(s.probeError, s.httpStatus)}`)
+              : '待核验';
+        const verifiedAvail = s.pending === false && s.available === true;
+        const tipSuffix = s.checking ? '正在校验…' : verifiedAvail ? '点击勾选/取消勾选此行' : '点击校验/重新校验此来源';
+        return `<button type="button" class="cell-source-btn ${active ? 'is-active' : ''} ${failed ? 'is-failed' : ''}" data-pick-item="${escape(d.id)}" data-pick-source="${idx}" title="${escape(`${s.url}\n${tipSuffix}`)}">
           <span class="cell-title"><span class="fmt-badge fmt-${fmt}">${fmt.toUpperCase()}</span>${escape(d.filename)}</span>
           <span class="cell-meta">${escape(sizeText)} · ${escape(stateText)}</span>
         </button>`;
       }).join('')}</div></td>`;
     }).join('');
     const subTag = row.labelSub ? `<span class="cell-meta" style="display:block;font-weight:400;">${escape(row.labelSub)}</span>` : '';
-    return `<tr><td><label class="row-label"><input type="checkbox" data-row-check="${escape(row.key)}" ${rowChecked ? 'checked' : ''}><span>${escape(row.key)}${subTag}</span></label></td>${cells}</tr>`;
+    return `<tr><td class="pt-id-cell" data-row-id-toggle="${escape(row.key)}" title="点击勾选/取消勾选此行"><label class="row-label"><input type="checkbox" data-row-check="${escape(row.key)}" ${rowChecked ? 'checked' : ''}><span>${escape(row.key)}${subTag}</span></label></td>${cells}</tr>`;
   }).join('')}</tbody>`;
 
   const tfoot = `<tfoot><tr><td><strong>加入清单</strong></td>${cols.map(col => {
@@ -1315,7 +1335,7 @@ function visibleDrafts() { return drafts.slice((draftPage - 1) * PAGE_SIZE, draf
 function renderDrafts() {
   if (!$('draft-rows')) return;
   const pages = Math.max(1, Math.ceil(drafts.length / PAGE_SIZE));
-  draftPage = Math.min(draftPage, pages);
+  draftPage = Math.max(1, Math.min(draftPage, pages));
   const selected = drafts.filter(d => d.selected);
   const known = selected.reduce((n, d) => n + (d.size ?? 0), 0);
   const unknown = selected.filter(d => d.size == null).length;
@@ -1379,7 +1399,7 @@ async function runQuery(event, queryMode = 'files') {
     if (source === 'remoteFile') {
       const fresh = adopt(drafts, systemFileDrafts(input, generation));
       drafts.push(...fresh);
-      query = queryReducer(query, { type: 'success', generation, message: `已加入 ${fresh.length} 个 FTP/SFTP 文件（FTP/SFTP 请使用 BioDownloader Lite 进行本地直连）。` });
+      query = queryReducer(query, { type: 'success', generation, message: `已加入 ${fresh.length} 个 FTP/SFTP 文件，选择保存目录后即可点击下载（通过系统直连协议，不消耗加速流量）。` });
     } else if (source === 'ftp') {
       const files = await officialFtpDrafts(input, generation, request => invoke('probe_source', { request }), () => generation === query.generation);
       if (generation !== query.generation) return;
@@ -1489,8 +1509,16 @@ async function runQuery(event, queryMode = 'files') {
 
 function absorb(snapshot) {
   const previousEpoch = transfers.epoch;
+  const prior = snapshot?.key?.id ? transfers.tasks.get(snapshot.key.id) : null;
   reduceTransfers({ type: 'snapshot', snapshot });
   if (previousEpoch !== transfers.epoch) requests.clear();
+  if (
+    snapshot?.state === 'failed'
+    && snapshot?.error
+    && (prior?.state !== 'failed' || prior?.key?.generation !== snapshot?.key?.generation)
+  ) {
+    maybeShowTunWarning(snapshot.error);
+  }
   if (snapshot?.state === 'completed' && snapshot?.key?.id && pendingPluginInstalls.has(snapshot.key.id)) {
     const info = pendingPluginInstalls.get(snapshot.key.id);
     pendingPluginInstalls.delete(snapshot.key.id);
@@ -1563,6 +1591,8 @@ function engineChoice(url) {
   }
 }
 
+const enginePrevValues = { http: 'native', bio: 'inherit' };
+
 async function loadEngineAssignments() {
   if (!connected) return;
   try {
@@ -1570,7 +1600,10 @@ async function loadEngineAssignments() {
     for (const [slot, id] of [['http', 'engine-http'], ['bio', 'engine-bio']]) {
       const select = $(id);
       const val = map?.[slot];
-      if (select && val && [...select.options].some(o => o.value === val)) select.value = val;
+      if (select && val && [...select.options].some(o => o.value === val)) {
+        select.value = val;
+        enginePrevValues[slot] = val;
+      }
     }
   } catch {
     // Optional on test harness stubs
@@ -1579,11 +1612,16 @@ async function loadEngineAssignments() {
 
 for (const [slot, id] of [['http', 'engine-http'], ['bio', 'engine-bio']]) {
   $(id)?.addEventListener('change', async event => {
+    const prev = enginePrevValues[slot] || (slot === 'bio' ? 'inherit' : 'native');
+    const next = event.target.value;
     try {
-      await invoke('external_set_engine_assignment', { slot, engine: event.target.value });
+      await invoke('external_set_engine_assignment', { slot, engine: next });
+      enginePrevValues[slot] = next;
       message('engine-assign-status', '引擎分配已保存至本地配置。');
     } catch (error) {
+      event.target.value = prev;
       message('engine-assign-status', String(error), true);
+      showToast(String(error), true);
     }
   });
 }
@@ -1628,15 +1666,18 @@ async function runExternalBatch(batch) {
   try {
     for (const entry of batch) {
       if (cancelExternalBatch) break;
-      message('external-progress', `${entry.engine} 正在加速下载 ${entry.request.name}…`);
+      const via = entry.request.network_mode?.mode === 'accelerated' ? '加速通道' : '直连';
+      message('external-progress', `${entry.engine} 正在通过${via}下载 ${entry.request.name}…`);
       const item = document.createElement('li');
       try {
         const bytes = await invoke('external_direct', { kind: entry.engine, request: entry.request });
-        item.textContent = `${entry.request.name} · ${entry.engine} · 已完成（${formatBytes(bytes)}）`;
+        item.textContent = `${entry.request.name} · ${entry.engine}（${via}）· 已完成（${formatBytes(bytes)}）`;
         drafts = removeSubmitted(drafts, [entry.id]);
         renderDrafts();
       } catch (error) {
-        item.textContent = `${entry.request.name} · ${entry.engine} · ${String(error)}`;
+        const errStr = String(error);
+        maybeShowTunWarning(errStr);
+        item.textContent = `${entry.request.name} · ${entry.engine}（${via}）· ${errStr}`;
       }
       $('external-receipts').prepend(item);
     }
@@ -1649,23 +1690,25 @@ async function runExternalBatch(batch) {
 async function submit(mode = 'accelerated') {
   const triggerBtn = $('submit-accelerated');
   if (triggerBtn?.disabled || submitBusy) return;
-  if (!account.user) {
-    message('submit-status', '请先登录账号后再开始加速下载。', true);
-    showToast('请先登录账号', true);
-    showView('profile-tab');
-    return;
-  }
   if (!$('directory').value.trim()) {
     message('submit-status', '请先选择「下载目标位置」文件夹后再开始下载。', true);
     showToast('请先选择保存文件夹', true);
     $('directory').focus();
     return;
   }
+  const chosenPreview = effectiveSelectedItems();
+  const needsAccel = mode === 'accelerated' && chosenPreview.some(d => !d.sources[d.sourceIndex]?.systemProtocol);
+  if (needsAccel && !account.user) {
+    message('submit-status', '请先登录账号后再开始加速下载。', true);
+    showToast('请先登录账号', true);
+    showView('profile-tab');
+    return;
+  }
   submitBusy = true;
   const generation = ++submitGeneration;
   renderGates();
   try {
-    if (mode === 'accelerated' && !acceleration.ready) {
+    if (needsAccel && !acceleration.ready) {
       message('submit-status', '正在自动开启下载加速器…');
       await setAcceleration(true);
       if (generation !== submitGeneration) return;
@@ -1729,7 +1772,8 @@ async function submit(mode = 'accelerated') {
           d.selected = false;
           continue;
         }
-        const request = submitRequest(d, $('directory').value.trim(), $('folder').value.trim(), $('verify-md5').checked, mode);
+        const itemMode = cur?.systemProtocol ? 'direct' : mode;
+        const request = submitRequest(d, $('directory').value.trim(), $('folder').value.trim(), $('verify-md5').checked, itemMode);
         const existing = findActiveDestinationConflict(transfers.tasks, request);
         if (existing) {
           skippedActive.push({ name: d.name, state: STATES[existing.state] || existing.state });
@@ -1778,8 +1822,11 @@ async function submit(mode = 'accelerated') {
     const epoch = transfers.epoch, syncGeneration = transfers.syncGeneration;
     message('submit-status', '正在创建下载任务…');
     try {
-      if (mode === 'direct' && $('engine-http')) {
-        batch.forEach(entry => { entry.engine = engineChoice(entry.request.url); });
+      if ($('engine-http')) {
+        batch.forEach(entry => {
+          const isHttp = /^https?:\/\//i.test(entry.request.url);
+          entry.engine = isHttp ? engineChoice(entry.request.url) : 'native';
+        });
         const external = batch.filter(entry => entry.engine !== 'native');
         if (external.length) {
           await runExternalBatch(external);
@@ -1876,7 +1923,7 @@ function renderTransfers() {
   const focusedAction = activeElement?.dataset?.action, focusedId = activeElement?.closest?.('[data-task]')?.dataset?.task;
   const all = [...transfers.tasks.values()], matched = filteredTasks();
   const pages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
-  transferPage = Math.min(transferPage, pages);
+  transferPage = Math.max(1, Math.min(transferPage, pages));
   const totals = { active: 0, completed: 0, failed: 0, cancelled: 0 };
   const labels = { active: '正在下载', completed: '已完成', failed: '下载失败', cancelled: '已取消' };
   for (const t of all) totals[['completed', 'failed', 'cancelled'].includes(t.state) ? t.state : 'active']++;
@@ -1905,18 +1952,13 @@ function renderTransfers() {
     $('history-stop').hidden = !historyScan;
     $('history-stop').disabled = historyStop;
   }
-  const mismatches = scope.filter(t => t.redownloadable_mismatch);
-  if ($('history-redownload')) {
-    $('history-redownload').hidden = filter !== 'completed' || !mismatches.length;
-    $('history-redownload').disabled = batchBusy || repairBusy || !connected || !transfers.ready || !!fault() || !mismatches.length;
-    $('history-redownload').textContent = `一键重下 MD5 不一致文件 (${mismatches.length})`;
-  }
-  const repairable = scope.filter(t => t.state === 'completed' && /\.(?:fq|fastq)\.gz$/i.test(t.name));
+  const repairable = scope.filter(t => t.state === 'completed');
   if ($('history-repair-all')) {
     $('history-repair-all').hidden = filter !== 'completed';
     $('history-repair-all').disabled = batchBusy || repairBusy || !connected || !transfers.ready || !!fault() || !repairable.length;
     $('history-repair-all').textContent = repairable.length ? `一键校验修复 (${repairable.length})` : '一键校验修复';
   }
+  const unverifiedMd5 = scope.filter(t => !t.md5_verified);
   for (const [id, visible] of [
     ['history-md5', filter === 'completed'],
     ['history-cancel', filter === 'active'],
@@ -1929,7 +1971,7 @@ function renderTransfers() {
     button.disabled = batchBusy || repairBusy || !connected || !transfers.ready || !!fault() || !scope.length;
     if (visible) {
       button.textContent = id === 'history-md5'
-        ? `校验 MD5 (${scope.length})`
+        ? (unverifiedMd5.length ? `校验未核验 MD5 (${unverifiedMd5.length})` : `重验 MD5 (${scope.length})`)
         : id === 'history-forget'
           ? `清空记录 (${scope.length})`
           : id === 'history-forget-files'
@@ -1977,7 +2019,8 @@ function renderTransfers() {
       const canReauthorize = Boolean(t.needs_authorization && ['paused', 'failed', 'cancelled'].includes(t.state));
       if (canReauthorize) actions.unshift('authorize');
       const disabledMask = actions.map(a => controlReason(t, a, options) ? '1' : '0').join('');
-      const sig = `${t.key.id}:${t.key.generation}:${t.state}:${t.control || ''}:${disabledMask}:${pct !== null ? 1 : 0}:${canReauthorize ? 1 : 0}:${t.md5_verified ? 1 : 0}:${t.redownloadable_mismatch ? 1 : 0}:${t.billing_exempt ? 1 : 0}:${t.settlement?.confirmed ? 1 : 0}:${connected ? 1 : 0}:${transfers.ready ? 1 : 0}:${batchBusy ? 1 : 0}:${repairBusy ? 1 : 0}`;
+      const settleState = t.settlement ? (t.settlement.confirmed ? 2 : 1) : 0;
+      const sig = `${t.key.id}:${t.key.generation}:${t.state}:${t.control || ''}:${disabledMask}:${pct !== null ? 1 : 0}:${canReauthorize ? 1 : 0}:${t.md5_verified ? 1 : 0}:${t.redownloadable_mismatch ? 1 : 0}:${t.billing_exempt ? 1 : 0}:${settleState}:${connected ? 1 : 0}:${transfers.ready ? 1 : 0}:${batchBusy ? 1 : 0}:${repairBusy ? 1 : 0}`;
       return { t, pct, options, actions, canReauthorize, sig };
     };
     const rowsMeta = pageItems.map(describeTaskRow);
@@ -2008,6 +2051,8 @@ function renderTransfers() {
               ? taskPhaseText(t) || STATES[t.state]
               : STATES[t.state];
         }
+        const settleEl = row.querySelector('[data-settlement-text]');
+        if (settleEl) settleEl.textContent = settlementText(t);
         const error = row.querySelector('[data-error-text]');
         if (error) {
           error.textContent = taskErrorText(t);
@@ -2029,7 +2074,8 @@ function renderTransfers() {
           const progressHtml = pct === null
             ? `<span>${['running', 'preparing', 'queued'].includes(t.state) ? '正在获取文件总大小…' : '大小未知'}</span>`
             : `<progress max="100" value="${pct}" aria-label="${escape(t.name)} 下载进度"></progress><span data-pct>${pct.toFixed(1)}%</span>`;
-          return `<article class="transfer-item" data-task="${escape(t.key.id)}"><div class="tl-body"><label class="transfer-name"><input type="checkbox" data-select-transfer aria-label="选择 ${escape(t.name)}" ${transferSelection.get(t.key.id) === t.key.generation ? 'checked' : ''} ${batchBusy || !transfers.ready ? 'disabled' : ''}> ${escape(t.name)}</label><div class="transfer-progress-row">${progressHtml}</div><div class="transfer-meta"><span data-bytes>${formatBytes(t.bytes)} / ${formatBytes(t.total)}</span><span data-rate>—</span><span class="state">${escape(stateLabel)}</span><span>${t.md5_verified ? 'MD5 已核验一致' : t.redownloadable_mismatch ? 'MD5 不一致' : 'MD5 未核验'}</span></div><p class="task-detail">保存位置：${escape(t.destination)}</p><p class="task-detail">${escape(settlementText(t))}</p><p class="task-detail retry-text"></p>${canReauthorize ? `<p class="auth-warning">该带凭证/非公开直链未落盘保存，请先点击右侧「重供链接」确认原始地址，再点击「${nextActionLabel}」。</p>` : ''}<p class="task-error" data-error-text hidden></p></div><div class="tl-actions">${actions.map(action => { const reason = controlReason(t, action, options); return `<button data-action="${action}" ${reason ? 'disabled' : ''} title="${escape(reason || names[action])}" aria-label="${names[action]} ${escape(t.name)}">${names[action]}</button>`; }).join('')}${t.state === 'completed' ? `<button data-action="md5one" ${!connected || !transfers.ready || batchBusy ? 'disabled' : ''}>校验 MD5</button>` : ''}${t.state === 'completed' && /\.(?:fq|fastq)\.gz$/i.test(t.name) ? `<button data-action="repair" ${!connected || !transfers.ready || repairBusy ? 'disabled' : ''} title="扫描全部 gzip 块，损坏时定向修复生成新副本">校验并修复</button>` : ''}<button data-action="folder" ${!connected || !transfers.ready ? 'disabled' : ''}>打开目录</button></div></article>`;
+          const isTerminal = ['completed', 'failed', 'cancelled'].includes(t.state);
+          return `<article class="transfer-item" data-task="${escape(t.key.id)}"><div class="tl-body"><label class="transfer-name"><input type="checkbox" data-select-transfer aria-label="选择 ${escape(t.name)}" ${transferSelection.get(t.key.id) === t.key.generation ? 'checked' : ''} ${batchBusy || !transfers.ready ? 'disabled' : ''}> ${escape(t.name)}</label><div class="transfer-progress-row">${progressHtml}</div><div class="transfer-meta"><span data-bytes>${formatBytes(t.bytes)} / ${formatBytes(t.total)}</span><span data-rate>—</span><span class="state">${escape(stateLabel)}</span><span>${t.md5_verified ? 'MD5 已核验一致' : t.redownloadable_mismatch ? 'MD5 不一致' : 'MD5 未核验'}</span></div><p class="task-detail">保存位置：${escape(t.destination)}</p><p class="task-detail" data-settlement-text>${escape(settlementText(t))}</p><p class="task-detail retry-text"></p>${canReauthorize ? `<p class="auth-warning">该带凭证/非公开直链未落盘保存，请先点击右侧「重供链接」确认原始地址，再点击「${nextActionLabel}」。</p>` : ''}<p class="task-error" data-error-text hidden></p></div><div class="tl-actions">${actions.map(action => { const reason = controlReason(t, action, options); return `<button data-action="${action}" ${reason ? 'disabled' : ''} title="${escape(reason || names[action])}" aria-label="${names[action]} ${escape(t.name)}">${names[action]}</button>`; }).join('')}${t.state === 'completed' ? `<button data-action="md5one" ${!connected || !transfers.ready || batchBusy ? 'disabled' : ''}>校验 MD5</button><button data-action="repair" ${!connected || !transfers.ready || repairBusy ? 'disabled' : ''} title="校验完整性与 MD5，损坏或不一致时自动局部修补或原位重下替换">一键校验修复</button>` : ''}<button data-action="folder" ${!connected || !transfers.ready ? 'disabled' : ''}>打开目录</button>${isTerminal ? `<button data-action="deleteone" class="btn-danger" ${!connected || !transfers.ready || batchBusy ? 'disabled' : ''} title="删除此条记录（可选保留或删除本地文件）">删除</button>` : ''}</div></article>`;
         }).join('')
         : `<div class="empty-state"><div class="empty-icon">${emptyIcons[filter]}</div><p>${emptyTexts[filter]}</p></div>`;
 
@@ -2050,8 +2096,15 @@ function renderTransfers() {
     }
   }
   if ($('transfer-page')) $('transfer-page').textContent = `第 ${transferPage} / ${pages} 页`;
+  if ($('transfer-first')) $('transfer-first').disabled = transferPage <= 1;
   if ($('transfer-prev')) $('transfer-prev').disabled = transferPage <= 1;
   if ($('transfer-next')) $('transfer-next').disabled = transferPage >= pages;
+  if ($('transfer-last')) $('transfer-last').disabled = transferPage >= pages;
+  if ($('transfer-jump-input')) {
+    $('transfer-jump-input').max = String(pages);
+    $('transfer-jump-input').disabled = pages <= 1;
+  }
+  if ($('transfer-jump-go')) $('transfer-jump-go').disabled = pages <= 1;
   renderRates();
   renderGates();
 }
@@ -2090,18 +2143,39 @@ async function startRepair(task) {
   repairBusy = true;
   const panel = $('fastq-repair-status');
   panel.hidden = false;
-  panel.textContent = `正在扫描校验 ${task.name}…`;
+  panel.classList?.remove?.('error');
+  panel.textContent = `正在校验 ${task.name}…`;
   renderTransfers();
+  let lastReport = null;
   try {
     await invoke('start_fastq_repair', { key: task.key });
     while (!disposed) {
       const r = await invoke('fastq_repair_status');
-      panel.textContent = `${task.name} · ${r.phase} · 已扫描 ${formatBytes(r.scanned)} / ${formatBytes(r.total)} · 补取 ${formatBytes(r.fetched)} · 修补 ${r.patched} 块${r.verified_md5 ? ' · 全文 MD5 通过' : ''}${r.output ? ` · 输出：${r.output}` : ''}`;
+      lastReport = r;
+      const md5Ok = Boolean(r.verifiedMd5 ?? r.verified_md5);
+      const errSuffix = r.error ? ` · ${r.error}` : '';
+      panel.textContent = `${task.name} · ${r.phase} · 已扫描 ${formatBytes(r.scanned)} / ${formatBytes(r.total)} · 补取 ${formatBytes(r.fetched)} · 修补 ${r.patched} 块${md5Ok ? ' · 全文 MD5 通过' : ''}${errSuffix}`;
       if (!r.busy) break;
-      await new Promise(resolve => setTimeout(resolve, 650));
+      await new Promise(resolve => setTimeout(resolve, 600));
+    }
+    if (lastReport) {
+      const ok = lastReport.ok === true;
+      panel.classList?.toggle?.('error', !ok);
+      if (ok && lastReport.repaired) showToast(`${task.name} 已原地修复完成`);
+      else if (ok) showToast(`${task.name} 完整性校验通过，无需修复`);
+      else {
+        const errMsg = lastReport.error || lastReport.phase || '修复失败';
+        maybeShowTunWarning(errMsg);
+        showToast(`${task.name} 校验修复失败：${errMsg}`, true);
+      }
+      await syncTransfers();
     }
   } catch (e) {
-    panel.textContent = `校验修复结果：${String(e)}`;
+    panel.classList?.add?.('error');
+    const errMsg = String(e);
+    panel.textContent = `校验修复失败：${errMsg}`;
+    maybeShowTunWarning(errMsg);
+    showToast(errMsg, true);
   } finally {
     repairBusy = false;
     if (!disposed) renderTransfers();
@@ -2113,12 +2187,13 @@ async function startBatchRepair(tasks) {
   repairBusy = true;
   const panel = $('fastq-repair-status');
   panel.hidden = false;
+  panel.classList?.remove?.('error');
   let healthy = 0, repaired = 0, failed = 0;
   renderTransfers();
   try {
     for (let i = 0; i < tasks.length && !disposed; i++) {
       const task = tasks[i];
-      panel.textContent = `一键校验修复 (${i + 1}/${tasks.length})：正在扫描 ${task.name}…`;
+      panel.textContent = `一键校验修复 (${i + 1}/${tasks.length})：正在校验 ${task.name}…`;
       try {
         await invoke('start_fastq_repair', { key: task.key });
         let lastReport = null;
@@ -2129,16 +2204,25 @@ async function startBatchRepair(tasks) {
           if (!r.busy) break;
           await new Promise(resolve => setTimeout(resolve, 600));
         }
-        if (lastReport?.patched > 0) repaired++;
-        else healthy++;
+        if (lastReport?.ok === true) {
+          if (lastReport.repaired || lastReport.patched > 0) repaired++;
+          else healthy++;
+        } else {
+          failed++;
+          if (lastReport?.error) maybeShowTunWarning(lastReport.error);
+        }
       } catch (e) {
         failed++;
-        panel.textContent = `一键校验修复 (${i + 1}/${tasks.length}) · ${task.name} 异常：${String(e)}`;
+        const errMsg = String(e);
+        maybeShowTunWarning(errMsg);
+        panel.textContent = `一键校验修复 (${i + 1}/${tasks.length}) · ${task.name} 异常：${errMsg}`;
       }
     }
     const summaryText = `一键校验修复完成：共检查 ${tasks.length} 项（健康 ${healthy} · 已修复 ${repaired} · 失败 ${failed}）`;
+    panel.classList?.toggle?.('error', failed > 0);
     panel.textContent = summaryText;
     showToast(summaryText, failed > 0);
+    await syncTransfers();
   } finally {
     repairBusy = false;
     if (!disposed) renderTransfers();
@@ -2148,12 +2232,130 @@ async function startBatchRepair(tasks) {
 $('history-repair-all')?.addEventListener('click', () => {
   const matched = filteredTasks();
   const selected = matched.filter(t => transferSelection.get(t.key.id) === t.key.generation);
-  const scope = (selected.length ? selected : matched).filter(t => t.state === 'completed' && /\.(?:fq|fastq)\.gz$/i.test(t.name));
+  const scope = (selected.length ? selected : matched).filter(t => t.state === 'completed');
   if (!scope.length) {
-    showToast('当前列表没有可扫描修复的 .fastq.gz / .fq.gz 文件');
+    showToast('当前列表没有已完成的下载文件');
     return;
   }
   void startBatchRepair(scope);
+});
+
+async function deleteSingleTask(task) {
+  if (!task || batchBusy || !connected || !transfers.ready || fault()) return;
+  if (!['completed', 'failed', 'cancelled'].includes(task.state)) {
+    showToast('仅支持删除已完成、失败或已取消的记录', true);
+    return;
+  }
+  const dialog = $('single-delete-dialog');
+  if (!dialog) return;
+  if ($('single-delete-name')) $('single-delete-name').textContent = task.name || task.key.id;
+  if ($('single-delete-path')) $('single-delete-path').textContent = task.destination ? `保存路径：${task.destination}` : '';
+  dialog.returnValue = '';
+  const choice = new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
+  dialog.showModal();
+  const picked = await choice;
+  if (!['record', 'files'].includes(picked)) return;
+  const epoch = transfers.epoch;
+  if (disposed || !transfers.ready || fault()) return;
+  batchBusy = true;
+  renderTransfers();
+  try {
+    const keys = [{ ...task.key }];
+    if (picked === 'record') {
+      await invoke('forget_transfer_history', { epoch, keys });
+      reduceTransfers({ type: 'history-forgotten', epoch, keys });
+      showToast(`已删除「${task.name}」的记录，本地文件完整保留`);
+    } else {
+      const report = await invoke('forget_transfer_history_and_files', { epoch, keys });
+      reduceTransfers({ type: 'history-forgotten', epoch, keys });
+      const deleted = report?.deletedFiles ?? 0;
+      const failed = Array.isArray(report?.failedFiles) ? report.failedFiles : [];
+      showToast(
+        failed.length
+          ? `已删除记录，但本地文件删除失败：${failed[0]}`
+          : `已删除「${task.name}」的记录${deleted ? '及本地文件' : '（本地文件已不存在）'}`,
+        failed.length > 0
+      );
+    }
+  } catch (error) {
+    showToast(`删除失败：${String(error)}`, true);
+  } finally {
+    batchBusy = false;
+    if (!disposed) renderTransfers();
+  }
+}
+
+let contextTaskId = null;
+function closeTransferContextMenu() {
+  const menu = $('transfer-context-menu');
+  if (menu) menu.hidden = true;
+  contextTaskId = null;
+}
+
+function openTransferContextMenu(task, clientX, clientY) {
+  const menu = $('transfer-context-menu');
+  if (!menu || !task) return;
+  contextTaskId = task.key.id;
+  const reqUrl = requests.get(`${transfers.epoch}:${task.key.id}`)?.url || '';
+  const copyUrlBtn = menu.querySelector('[data-ctx-action="copy-url"]');
+  if (copyUrlBtn) copyUrlBtn.disabled = !reqUrl;
+  const copyPathBtn = menu.querySelector('[data-ctx-action="copy-path"]');
+  if (copyPathBtn) copyPathBtn.disabled = !task.destination;
+  const repairBtn = menu.querySelector('[data-ctx-action="repair"]');
+  if (repairBtn) {
+    repairBtn.hidden = task.state !== 'completed';
+    repairBtn.disabled = !connected || !transfers.ready || repairBusy;
+  }
+  const delBtn = menu.querySelector('[data-ctx-action="delete-one"]');
+  if (delBtn) {
+    const isTerminal = ['completed', 'failed', 'cancelled'].includes(task.state);
+    delBtn.hidden = !isTerminal;
+    delBtn.disabled = !connected || !transfers.ready || batchBusy || !isTerminal;
+  }
+  menu.hidden = false;
+  const mw = menu.offsetWidth || 184;
+  const mh = menu.offsetHeight || 190;
+  const x = Math.max(8, Math.min(clientX, (window.innerWidth || 1000) - mw - 8));
+  const y = Math.max(8, Math.min(clientY, (window.innerHeight || 700) - mh - 8));
+  if (menu.style) {
+    menu.style.left = `${x}px`;
+    menu.style.top = `${y}px`;
+  }
+}
+
+$('transfer-list')?.addEventListener('contextmenu', event => {
+  const row = event.target?.closest?.('[data-task]');
+  if (!row) return;
+  const task = transfers.tasks.get(row.dataset.task);
+  if (!task) return;
+  event.preventDefault();
+  openTransferContextMenu(task, event.clientX, event.clientY);
+});
+
+$('transfer-context-menu')?.addEventListener('click', async event => {
+  const btn = event.target?.closest?.('[data-ctx-action]');
+  if (!btn || btn.disabled) return;
+  const id = contextTaskId;
+  closeTransferContextMenu();
+  const task = id ? transfers.tasks.get(id) : null;
+  if (!task) return;
+  const act = btn.dataset.ctxAction;
+  if (act === 'copy-url') {
+    const reqUrl = requests.get(`${transfers.epoch}:${task.key.id}`)?.url || '';
+    if (!reqUrl) { showToast('此历史任务未保留内存下载链接', true); return; }
+    try { await navigator.clipboard.writeText(reqUrl); showToast('已复制下载链接'); }
+    catch { showToast('复制失败，请检查剪贴板权限', true); }
+  } else if (act === 'copy-path') {
+    if (!task.destination) return;
+    try { await navigator.clipboard.writeText(task.destination); showToast('已复制保存路径'); }
+    catch { showToast('复制失败，请检查剪贴板权限', true); }
+  } else if (act === 'folder') {
+    void control(task.key.id, 'folder');
+  } else if (act === 'repair') {
+    void control(task.key.id, 'repair');
+  } else if (act === 'delete-one') {
+    void deleteSingleTask(task);
+  }
 });
 
 async function verifySingleTaskMd5(task) {
@@ -2195,6 +2397,10 @@ async function control(id, action) {
     if (task.state === 'completed') await startRepair(task);
     return;
   }
+  if (action === 'deleteone') {
+    await deleteSingleTask(task);
+    return;
+  }
   if (!COMMANDS[action]) return;
   const reason = controlReason(task, action, taskOptions(task));
   if (reason) { announce(reason, true); return; }
@@ -2206,13 +2412,21 @@ async function control(id, action) {
   try {
     const args = { key };
     const snapshot = await invoke(COMMANDS[action], args);
-    if (epoch !== transfers.epoch || transfers.tasks.get(id)?.key.generation !== key.generation) return;
+    const curGen = transfers.tasks.get(id)?.key.generation;
+    if (epoch !== transfers.epoch) return;
+    if (action === 'retry') {
+      if (curGen !== key.generation && curGen !== snapshot?.key?.generation) return;
+    } else if (curGen !== key.generation) {
+      return;
+    }
     if (snapshot) absorb(snapshot);
     await refreshSummary();
     return true;
   } catch (error) {
     if (epoch === transfers.epoch && transfers.tasks.get(id)?.key.generation === key.generation) {
-      announce(`操作失败：${String(error)}`, true);
+      const errStr = String(error);
+      maybeShowTunWarning(errStr);
+      announce(`操作失败：${errStr}`, true);
       await syncTransfers();
     }
   } finally {
@@ -2668,14 +2882,8 @@ moreSources?.addEventListener('click', () => {
 });
 
 const guidedToggle = $('guided-toggle');
-const guidedPanel = $('guided-panel');
 guidedToggle?.addEventListener('click', () => {
   void openRealExtractionBrowser();
-});
-$('guided-close')?.addEventListener('click', () => {
-  guidedPanel.hidden = true;
-  guidedToggle?.classList.remove('selected');
-  guidedToggle?.setAttribute('aria-expanded', 'false');
 });
 
 for (const button of document.querySelectorAll('[data-source]')) {
@@ -3199,59 +3407,59 @@ $('hub-result-rows')?.addEventListener('click', e => {
     return;
   }
   const ptCellProbe = e.target.closest('[data-pt-cell-probe]');
-  if (ptCellProbe && !ptCellProbe.disabled && !measuring) {
+  if (ptCellProbe && !ptCellProbe.disabled && projectTable) {
     const run = ptCellProbe.dataset.ptCellProbe;
     const colId = ptCellProbe.dataset.ptCol;
-    const serial = ++measureSerial;
+    const fmt = projectTableFormat();
+    if (projectTable.colBusy.has(colId)) return;
+    if (getProjectCell(run, colId, fmt).state === 'checking') return;
+    if (measuring && ptSingleProbeCount === 0) return;
+    if (ptSingleProbeCount === 0) {
+      ptSingleProbeSerial = ++measureSerial;
+    }
+    const serial = ptSingleProbeSerial;
+    const generation = query.generation;
+    ptSingleProbeCount++;
     measuring = true;
-    void probeProjectCell(run, colId, query.generation, serial).finally(() => {
-      if (serial === measureSerial) { measuring = false; renderCandidates(); }
+    void probeProjectCell(run, colId, generation, serial).finally(() => {
+      if (serial === ptSingleProbeSerial) {
+        ptSingleProbeCount = Math.max(0, ptSingleProbeCount - 1);
+        if (ptSingleProbeCount === 0 && serial === measureSerial) {
+          measuring = false;
+          if (projectTable && generation === query.generation) updateProjectStatusLine(projectTableFormat());
+        }
+        renderCandidates();
+      }
     });
     return;
   }
-  const ptCellAdopt = e.target.closest('[data-pt-cell-adopt]');
-  if (ptCellAdopt && projectTable) {
-    const run = ptCellAdopt.dataset.ptCellAdopt;
-    const colId = ptCellAdopt.dataset.ptCol;
-    const fmt = projectTableFormat();
-    const cell = getProjectCell(run, colId, fmt);
-    if (cell.state === 'available' && cell.files?.length) {
-      const built = cell.files.map(f => ({
-        id: `pt:${query.generation}:${colId}:${run}:${f.filename}`,
-        access: 'public',
-        accession: projectTable.accession || run,
-        run,
-        filename: f.filename,
-        name: f.filename,
-        size: f.size ?? null,
-        md5: f.md5 ?? null,
-        sources: [{
-          sourceName: f.sourceName || COLUMN_LABELS[colId] || colId,
-          url: f.url,
-          protocol: f.protocol || 'https',
-          pending: false,
-          available: true,
-          headerVerified: true,
-          observedSize: f.size ?? null,
-          latencyMs: cell.latencyMs ?? null
-        }],
-        sourceIndex: 0,
-        selected: true
-      }));
-      const fresh = adopt(drafts, built);
-      drafts.push(...fresh);
-      message('submit-status', `已将 ${run}（${COLUMN_LABELS[colId] || colId}，${fresh.length} 个文件）加入待下载队列。`);
-      showToast(`已加入 ${run} 到队列`);
-      renderDrafts();
-    }
-    return;
-  }
-  const ptRow = e.target.closest('tr[data-pt-row]');
-  if (ptRow && projectTable && !e.target.closest('label, input, button')) {
-    const run = ptRow.dataset.ptRow;
+  const ptCellToggle = e.target.closest('[data-pt-cell-toggle]');
+  if (ptCellToggle && projectTable) {
+    if (window.getSelection?.()?.toString()) return;
+    const run = ptCellToggle.dataset.ptCellToggle;
     if (projectTable.selectedRuns.has(run)) projectTable.selectedRuns.delete(run);
     else projectTable.selectedRuns.add(run);
     renderCandidates();
+    return;
+  }
+  const ptIdCell = e.target.closest('td[data-pt-id-toggle]');
+  if (ptIdCell && projectTable && !e.target.closest('label, input')) {
+    if (window.getSelection?.()?.toString()) return;
+    const run = ptIdCell.dataset.ptIdToggle;
+    if (projectTable.selectedRuns.has(run)) projectTable.selectedRuns.delete(run);
+    else projectTable.selectedRuns.add(run);
+    renderCandidates();
+    return;
+  }
+  const rowIdCell = e.target.closest('td[data-row-id-toggle]');
+  if (rowIdCell && !projectTable && !e.target.closest('label, input')) {
+    if (window.getSelection?.()?.toString()) return;
+    const row = groupedCandidateRows().find(r => r.key === rowIdCell.dataset.rowIdToggle);
+    if (row) {
+      const next = !row.items.some(d => d.selected);
+      for (const d of row.items) d.selected = next && selectable(d);
+      renderCandidates();
+    }
     return;
   }
   const colProbeBtn = e.target.closest('[data-col-probe]');
@@ -3277,12 +3485,38 @@ $('hub-result-rows')?.addEventListener('click', e => {
   }
   const pickBtn = e.target.closest('[data-pick-item]');
   if (pickBtn) {
+    if (window.getSelection?.()?.toString()) return;
     const d = candidates.find(x => x.id === pickBtn.dataset.pickItem);
     const idx = Number(pickBtn.dataset.pickSource);
-    if (!d || !Number.isInteger(idx) || !d.sources[idx]) return;
-    d.sourceIndex = idx;
-    d.selected = selectable(d);
+    const s = d && Number.isInteger(idx) ? d.sources[idx] : null;
+    if (!d || !s || s.checking) return;
+    if (s.pending === false && s.available === true) {
+      const wasSameActive = d.selected && d.sourceIndex === idx;
+      d.sourceIndex = idx;
+      d.selected = wasSameActive ? false : selectable(d);
+      renderCandidates();
+      return;
+    }
+    if (!httpUrl(s.url)) return;
+    if (measuring && ptSingleProbeCount === 0) return;
+    if (ptSingleProbeCount === 0) {
+      ptSingleProbeSerial = ++measureSerial;
+    }
+    const serial = ptSingleProbeSerial;
+    const generation = query.generation;
+    const current = () => serial === measureSerial && generation === query.generation;
+    ptSingleProbeCount++;
+    measuring = true;
+    s.checking = true;
     renderCandidates();
+    void probeOneCandidateSource(d, s, generation, current).finally(() => {
+      s.checking = false;
+      if (serial === ptSingleProbeSerial) {
+        ptSingleProbeCount = Math.max(0, ptSingleProbeCount - 1);
+        if (ptSingleProbeCount === 0 && serial === measureSerial) measuring = false;
+      }
+      renderCandidates();
+    });
   }
 });
 
@@ -3426,6 +3660,7 @@ $('query-input')?.addEventListener('keydown', event => {
 });
 
 const onExternalLinkClick = event => {
+  if (!event.target?.closest?.('#transfer-context-menu')) closeTransferContextMenu();
   const anchor = event.target?.closest?.('a[data-external-url]');
   if (!anchor) return;
   event.preventDefault();
@@ -3436,19 +3671,6 @@ const onExternalLinkClick = event => {
   });
 };
 document.addEventListener('click', onExternalLinkClick);
-
-if ($('guided-read')) {
-  mountGuidedExtraction({
-    readPage: url => invoke('read_guided_public_page', { url }),
-    enqueue(urls) {
-      const fresh = adopt(drafts, directDrafts(urls.join('\n'), `guided${crypto.randomUUID()}`));
-      drafts.push(...fresh);
-      renderDrafts();
-      showToast(`已从引导提取加入 ${fresh.length} 个文件`);
-      return fresh.length;
-    }
-  });
-}
 
 $('query-form')?.addEventListener('submit', e => runQuery(e, 'files'));
 $('query-project-button')?.addEventListener('click', e => runQuery(e, 'project'));
@@ -3561,8 +3783,27 @@ for (const button of document.querySelectorAll('[data-filter]')) {
 }
 
 $('transfer-search')?.addEventListener('input', () => { transferSelection.clear(); transferPage = 1; renderTransfers(); });
-$('transfer-prev')?.addEventListener('click', () => { transferPage--; renderTransfers(); });
+$('transfer-first')?.addEventListener('click', () => { transferPage = 1; renderTransfers(); });
+$('transfer-prev')?.addEventListener('click', () => { transferPage = Math.max(1, transferPage - 1); renderTransfers(); });
 $('transfer-next')?.addEventListener('click', () => { transferPage++; renderTransfers(); });
+$('transfer-last')?.addEventListener('click', () => {
+  transferPage = Math.max(1, Math.ceil(filteredTasks().length / PAGE_SIZE));
+  renderTransfers();
+});
+const jumpTransferPage = () => {
+  const inp = $('transfer-jump-input');
+  if (!inp) return;
+  const pages = Math.max(1, Math.ceil(filteredTasks().length / PAGE_SIZE));
+  const raw = Math.trunc(Number(inp.value));
+  if (!Number.isFinite(raw) || raw < 1) return;
+  transferPage = Math.max(1, Math.min(raw, pages));
+  inp.value = '';
+  renderTransfers();
+};
+$('transfer-jump-go')?.addEventListener('click', jumpTransferPage);
+$('transfer-jump-input')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); jumpTransferPage(); }
+});
 
 $('transfer-select-matches')?.addEventListener('change', event => {
   if (batchBusy || !transfers.ready) return;
@@ -3590,38 +3831,17 @@ $('history-stop')?.addEventListener('click', async () => {
   catch (error) { announce(`停止校验未确认：${String(error)}`, true); }
 });
 
-$('history-redownload')?.addEventListener('click', async () => {
-  if ($('history-redownload').disabled || batchBusy) return;
-  const epoch = transfers.epoch, matched = filteredTasks();
-  const selected = matched.filter(t => transferSelection.get(t.key.id) === t.key.generation);
-  const targets = (selected.length ? selected : matched).filter(t => t.redownloadable_mismatch);
-  const result = $('transfer-batch-result');
-  batchBusy = true;
-  result.hidden = false;
-  let done = 0;
-  try {
-    renderTransfers();
-    for (const t of targets) {
-      if (disposed || !transfers.ready || epoch !== transfers.epoch || fault()) break;
-      await invoke('redownload_mismatch', { epoch, key: t.key });
-      done++;
-    }
-    result.textContent = `已建立 ${done} / ${targets.length} 个重下任务，原文件已保留。`;
-  } catch (error) {
-    result.textContent = `已确认 ${done} 个重下任务：${String(error)}`;
-  } finally {
-    await syncTransfers();
-    batchBusy = false;
-    if (!disposed) renderTransfers();
-  }
-});
-
 for (const id of ['history-md5', 'history-cancel', 'history-forget', 'history-forget-files']) {
   $(id)?.addEventListener('click', async () => {
     if ($(id).disabled || disposed || batchBusy || !transfers.ready || fault()) return;
     const epoch = transfers.epoch, matched = filteredTasks();
     const selected = matched.filter(t => transferSelection.get(t.key.id) === t.key.generation);
-    const targets = (selected.length ? selected : matched).map(t => ({ key: { ...t.key }, name: t.name, destination: t.destination || '' }));
+    let pool = selected.length ? selected : matched;
+    if (id === 'history-md5') {
+      const unverified = pool.filter(t => !t.md5_verified);
+      if (unverified.length) pool = unverified;
+    }
+    const targets = pool.map(t => ({ key: { ...t.key }, name: t.name, destination: t.destination || '' }));
     if (!targets.length) return;
     const result = $('transfer-batch-result');
     batchBusy = true;
@@ -3760,14 +3980,16 @@ $('transfer-list')?.addEventListener('click', event => {
   if (button && !button.disabled) void control(button.closest('[data-task]').dataset.task, button.dataset.action);
 });
 
-$('refresh-transfers')?.addEventListener('click', () => void syncTransfers());
 $('retry-persistence')?.addEventListener('click', retryPersistence);
 $('theme-toggle')?.addEventListener('click', toggleTheme);
 $('sidebar-toggle')?.addEventListener('click', () => document.body.classList.toggle('sidebar-collapsed'));
 const onProKeydown = event => {
-  if (event.key === 'Escape' && $('support-qr-lightbox') && !$('support-qr-lightbox').hidden) {
-    $('support-qr-lightbox').hidden = true;
-    return;
+  if (event.key === 'Escape') {
+    closeTransferContextMenu();
+    if ($('support-qr-lightbox') && !$('support-qr-lightbox').hidden) {
+      $('support-qr-lightbox').hidden = true;
+      return;
+    }
   }
   if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
   const key = (event.key || '').toLowerCase();
@@ -3842,9 +4064,8 @@ $('settings-clear-staging')?.addEventListener('click', () => {
 });
 $('settings-logging')?.addEventListener('change', async () => {
   const checked = $('settings-logging').checked;
-  preferences.edit({ loggingEnabled: checked });
-  await preferences.save();
-  if (!preferences.state.error) {
+  const saved = await preferences.savePatch({ loggingEnabled: checked });
+  if (saved) {
     showToast(checked ? '已开启详细下载诊断日志' : '已关闭详细下载诊断日志');
     if (!checked) {
       try {
@@ -3858,9 +4079,8 @@ $('settings-logging')?.addEventListener('change', async () => {
 });
 $('settings-preview-channel')?.addEventListener('change', async () => {
   const checked = $('settings-preview-channel').checked;
-  preferences.edit({ previewChannelEnabled: checked });
-  await preferences.save();
-  if (!preferences.state.error) {
+  const saved = await preferences.savePatch({ previewChannelEnabled: checked });
+  if (saved) {
     showToast(checked ? '已开启高级模式（将同时检查预览版更新）' : '已切换回仅接收正式稳定版更新');
   }
 });
@@ -4045,9 +4265,6 @@ $('preferences-form')?.addEventListener('submit', async event => {
   if (!preferences.state.error) showToast('设置已保存');
 });
 $('preferences-reload')?.addEventListener('click', () => { settingsPicker.invalidate(); preferences.cancelLegacy(); void preferences.load(); });
-$('legacy-settings-read')?.addEventListener('click', () => { if (!settingsPicker.busy) void preferences.chooseLegacy(); });
-$('legacy-settings-cancel')?.addEventListener('click', () => preferences.cancelLegacy());
-$('legacy-settings-apply')?.addEventListener('click', () => void preferences.applyLegacy());
 
 $('account-badge')?.addEventListener('click', () => {
   showView('profile-tab');
@@ -4066,10 +4283,13 @@ for (const button of document.querySelectorAll('[data-speed-target]')) {
     message(outId, `正在实测${button.textContent}…`);
     try {
       const r = await invoke('measure_direct_speed', { target: button.dataset.speedTarget });
-      const extra = button.dataset.speedTarget === 'sra' && acceleration.ready ? ' · 加速器当前已启用' : '';
-      message(outId, `${(r.bytesPerSecond / 1000000).toFixed(2)} MB/s（读取 ${formatBytes(r.bytes)}，耗时 ${r.elapsedSeconds.toFixed(1)} 秒）${extra}`);
+      const modeTag = r.accelerated ? '加速器实测' : '直连实测';
+      const speedMiB = (r.bytesPerSecond / (1024 * 1024)).toFixed(2);
+      message(outId, `${modeTag} · ${speedMiB} MiB/s（读取 ${formatBytes(r.bytes)}，耗时 ${r.elapsedSeconds.toFixed(1)} 秒）`);
     } catch (error) {
-      message(outId, String(error), true);
+      const errStr = String(error);
+      maybeShowTunWarning(errStr);
+      message(outId, errStr, true);
     } finally {
       for (const c of controls) c.disabled = false;
     }
@@ -4171,12 +4391,17 @@ async function runSilentBackgroundUpdateCheck() {
   try {
     const release = await invoke('check_pro_release', { silent: true });
     if (!release?.available || disposed) return;
+    latestCheckedRelease = release;
     const route = formatReleaseRoute(release);
     const noteSuffix = release.notes ? ` · ${release.notes}` : '';
     const foundMsg = `发现新版本 v${release.latest}（当前 v${release.current}${route ? `，${route}` : ''}）${noteSuffix}，正在后台静默准备更新包…`;
     if ($('release-install')) {
       $('release-install').hidden = false;
       $('release-install').textContent = `立即静默更新至 v${release.latest} 并打开新版`;
+    }
+    if ($('release-download-inapp') && release.downloadUrl && release.fileName) {
+      $('release-download-inapp').hidden = false;
+      $('release-download-inapp').textContent = `在下载中心高速下载 v${release.latest} 安装包（免流量）`;
     }
     message('release-status', foundMsg);
     showUpdateBannerPrompt(release.latest, foundMsg, true);
@@ -4497,10 +4722,21 @@ async function boot() {
         const items = Array.isArray(payload.items) ? payload.items : (payload.url ? [payload] : []);
         if (!items.length) return;
         let added = 0;
+        const existingUrls = new Set(drafts.flatMap(d => (d.sources || []).map(s => s.url)));
         for (const item of items) {
           const url = String(item.url || '').trim();
-          if (!/^https?:\/\//i.test(url)) continue;
-          const name = String(item.name || '').trim() || decodeURIComponent((new URL(url).pathname.split('/').pop() || 'browser_download'));
+          if (!/^https?:\/\//i.test(url) || existingUrls.has(url)) continue;
+          let rawName = String(item.name || '').trim();
+          if (!rawName) {
+            try {
+              rawName = decodeURIComponent(new URL(url).pathname.split('/').pop() || '');
+            } catch {
+              rawName = '';
+            }
+          }
+          const cleanedName = rawName.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '');
+          const name = safeComponent(cleanedName) ? cleanedName : 'browser_download';
+          existingUrls.add(url);
           drafts.push({
             id: `browser:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`,
             access: 'public',
@@ -4543,13 +4779,13 @@ async function boot() {
     }
   } catch (error) {
     connected = false;
-    migration.controller.capabilities(null);
+    migration?.controller?.capabilities(null);
     message('connection', `原生服务初始化异常：${String(error)}`, true);
   }
   renderTransfers();
   renderAccount();
   renderQuery();
   renderDrafts();
-  migration.render();
+  migration?.render();
 }
 void boot();

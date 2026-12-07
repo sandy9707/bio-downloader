@@ -136,10 +136,13 @@ pub fn external_set_engine_assignment(
     engine: String,
 ) -> Answer<()> {
     let valid = match slot.as_str() {
-        "http" => matches!(engine.as_str(), "native" | "aria2" | "axel" | "curl"),
+        "http" => matches!(
+            engine.as_str(),
+            "native" | "biodl-fetch" | "aria2" | "axel" | "curl"
+        ),
         "bio" => matches!(
             engine.as_str(),
-            "inherit" | "native" | "aria2" | "axel" | "curl"
+            "inherit" | "native" | "biodl-fetch" | "aria2" | "axel" | "curl"
         ),
         _ => false,
     };
@@ -153,6 +156,11 @@ pub fn external_set_engine_assignment(
     )
     .map_err(|_| "无法保存引擎分配")?;
     Ok(())
+}
+pub(crate) fn reset_assignments(app: &tauri::AppHandle) {
+    if let Ok(db) = database(app) {
+        let _ = db.execute("DELETE FROM assignments", []);
+    }
 }
 fn binary(db: &Connection, kind: &str) -> Answer<PathBuf> {
     let (path, hash): (String, String) = db
@@ -168,6 +176,50 @@ fn binary(db: &Connection, kind: &str) -> Answer<PathBuf> {
     }
     Ok(p)
 }
+fn resolve_binary(app: &tauri::AppHandle, db: &Connection, kind: &str) -> Answer<PathBuf> {
+    if let Ok(p) = binary(db, kind) {
+        return Ok(p);
+    }
+    let exe = tool_name(kind)?;
+    if let Ok(root) = app.path().app_data_dir() {
+        let plugins_root = root.join("plugins");
+        if let Some(installed) = find_installed_plugin_binary(&plugins_root, kind, exe) {
+            return Ok(installed);
+        }
+    }
+    if kind == "aria2" {
+        if let Ok(resource_dir) = app.path().resource_dir() {
+            if crate::legacy_aria2::verify_bundled_binary(&resource_dir) {
+                let bundled = resource_dir.join("legacy-aria2").join(if cfg!(windows) {
+                    "aria2c.exe"
+                } else {
+                    "bin/aria2c"
+                });
+                if bundled.is_file() {
+                    return Ok(bundled);
+                }
+            }
+        }
+    }
+    if let Some(found) = find_in_path(exe) {
+        return Ok(found);
+    }
+    Err(format!("未检测到可用的 {exe}，请先到「扩展插件」下载或指定路径"))
+}
+fn publish_exclusive(payload: &Path, destination: &Path) -> Answer<()> {
+    if destination.try_exists().map_err(|_| "目标不可用")? {
+        return Err("目标文件已存在".into());
+    }
+    if fs::hard_link(payload, destination).is_ok() {
+        return Ok(());
+    }
+    // Fallback for filesystems without hard links (FAT32 / exFAT) or cross-device staging.
+    if fs::rename(payload, destination).is_ok() {
+        return Ok(());
+    }
+    fs::copy(payload, destination).map_err(|_| "保存失败，请检查目标目录写入权限与磁盘空间")?;
+    Ok(())
+}
 struct Stage(PathBuf);
 impl Drop for Stage {
     fn drop(&mut self) {
@@ -175,7 +227,7 @@ impl Drop for Stage {
     }
 }
 fn run(
-    db: &Connection,
+    bin: &Path,
     kind: &str,
     r: &SubmitRequest,
     destination: &Path,
@@ -189,15 +241,22 @@ fn run(
     }
     let url = url::Url::parse(&r.url).map_err(|_| "链接无效")?;
     if !matches!(url.scheme(), "https" | "http")
-        || url.query().is_some()
         || url.fragment().is_some()
         || !url.username().is_empty()
         || url.password().is_some()
+        || r.url.chars().any(char::is_control)
     {
-        return Err("外部直连支持公开 HTTP(S) 静态文件，带签名或授权的链接请使用原生引擎".into());
+        return Err("外部引擎仅支持标准 HTTP(S) 链接，含账号密码或控制字符的链接无法执行".into());
     }
-    let bin = binary(db, kind)?;
     if destination.try_exists().map_err(|_| "目标不可用")? {
+        if r.size.is_some_and(|expected| {
+            expected > 0
+                && fs::symlink_metadata(destination)
+                    .map(|m| m.is_file() && m.len() == expected)
+                    .unwrap_or(false)
+        }) {
+            return Ok(r.size.unwrap());
+        }
         return Err("目标文件已存在".into());
     }
     let parent = destination.parent().ok_or("无效目标")?;
@@ -209,6 +268,11 @@ fn run(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
     for (k, _) in std::env::vars_os() {
         let n = k.to_string_lossy().to_ascii_lowercase();
         if n.ends_with("proxy") || n == "curl_ca_bundle" || n == "ssl_cert_file" {
@@ -220,16 +284,17 @@ fn run(
             cmd.args([
                 "--no-conf=true",
                 "--no-netrc=true",
+                "--disable-ipv6=true",
                 "--enable-rpc=false",
                 "--follow-torrent=false",
                 "--follow-metalink=false",
                 "--check-certificate=true",
                 "--allow-overwrite=false",
                 "--auto-file-renaming=false",
-                "--max-tries=2",
+                "--max-tries=3",
                 "--timeout=30",
-                "--split=8",
-                "--max-connection-per-server=8",
+                "--split=16",
+                "--max-connection-per-server=16",
             ]);
             if let Some(proxy) = effective_proxy {
                 cmd.args([
@@ -243,6 +308,7 @@ fn run(
         "curl" => {
             cmd.args([
                 "-q",
+                "--http1.1",
                 "--globoff",
                 "--proto",
                 "=http,https",
@@ -271,17 +337,15 @@ fn run(
             }
         }
         "axel" => {
-            cmd.args([
-                "-N",
-                "-n",
-                "2",
-                "-T",
-                "30",
-                "-o",
-                "payload",
-                "--",
-                url.as_str(),
-            ]);
+            if let Some(proxy) = effective_proxy {
+                cmd.env("http_proxy", proxy)
+                    .env("https_proxy", proxy)
+                    .env("HTTP_PROXY", proxy)
+                    .env("HTTPS_PROXY", proxy);
+                cmd.args(["-n", "6", "-T", "30", "-o", "payload", "--", url.as_str()]);
+            } else {
+                cmd.args(["-N", "-n", "6", "-T", "30", "-o", "payload", "--", url.as_str()]);
+            }
         }
         _ => return Err("未知引擎".into()),
     }
@@ -334,33 +398,46 @@ fn run(
     if CANCEL_GENERATION.load(Ordering::SeqCst) != generation {
         return Err("独立下载已停止".into());
     }
-    fs::hard_link(&payload, destination)
-        .map_err(|_| "保存失败，目标已存在或文件系统不支持独占发布")?;
+    publish_exclusive(&payload, destination)?;
     Ok(meta.len())
 }
 #[tauri::command]
 pub async fn external_direct(
     app: tauri::AppHandle,
+    transfers: tauri::State<'_, std::sync::Arc<crate::transfers::TransferService>>,
     kind: String,
     request: SubmitRequest,
     proxy_url: Option<String>,
 ) -> Answer<u64> {
     let generation = CANCEL_GENERATION.load(Ordering::SeqCst);
     let file = crate::transfers::validate(&request)?;
-    if matches!(request.network_mode, NetworkMode::Accelerated)
-        && proxy_url.as_deref().map(str::trim).filter(|s| !s.is_empty()).is_none()
-    {
-        return Err("加速模式需要提供统一代理地址".into());
-    }
+    let resolved_proxy = match request.network_mode {
+        NetworkMode::Accelerated => {
+            let active = proxy_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .or_else(|| transfers.route_owner().active_proxy_url());
+            if active.is_none() {
+                return Err("加速模式未就绪，请先开启加速通道后再使用外部引擎下载".into());
+            }
+            active
+        }
+        NetworkMode::Proxy { ref url } => Some(url.clone()),
+        NetworkMode::Direct => None,
+    };
     crate::transfers::prepare_directory(&request).await?;
+    let db = database(&app)?;
+    let bin = resolve_binary(&app, &db, &kind)?;
     tauri::async_runtime::spawn_blocking(move || {
         run(
-            &database(&app)?,
+            &bin,
             &kind,
             &request,
             Path::new(&file.destination),
             generation,
-            proxy_url.as_deref(),
+            resolved_proxy.as_deref(),
         )
     })
     .await
@@ -646,6 +723,10 @@ pub async fn external_plugin_download_spec(
         .join("plugin-downloads");
     fs::create_dir_all(&download_dir).map_err(|_| "无法创建插件下载目录".to_string())?;
     let is_win = cfg!(windows);
+    let is_mac_arm64 = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+    if !is_win && !is_mac_arm64 && kind != "biodl-fetch" {
+        return Err("当前系统架构暂无预编译插件包，请使用「选择」按钮指定系统已安装的程序路径".into());
+    }
     let (file_name, url, mirror_url, auto_install) = match (kind.as_str(), is_win) {
         ("biodl-browser", true) => (
             "biodl-browser-v1.0.0-windows-x64.zip",
@@ -993,8 +1074,8 @@ mod tests {
                 billing_exempt: false,
             };
             let dest = dir.join(&request.name);
-            assert_eq!(run(&db, kind, &request, &dest, 0, None).unwrap(), 262144);
-            assert!(run(&db, kind, &request, &dest, 0, None).is_err());
+            assert_eq!(run(Path::new(&bin), kind, &request, &dest, 0, None).unwrap(), 262144);
+            assert!(run(Path::new(&bin), kind, &request, &dest, 0, None).is_err());
         }
     }
 }

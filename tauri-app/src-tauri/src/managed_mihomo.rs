@@ -295,12 +295,18 @@ pub(crate) fn spawn_background_tier_optimization(
             })
         };
         if let Some((config_path, ctrl_port, ctrl_secret, bytes)) = reload_info {
-            let _ = tokio::task::spawn_blocking(move || {
+            let reloaded = tokio::task::spawn_blocking(move || {
                 if std::fs::write(&config_path, &bytes).is_ok() {
-                    reload_controller_config(ctrl_port, &ctrl_secret, &config_path);
+                    reload_controller_config(ctrl_port, &ctrl_secret, &config_path)
+                } else {
+                    false
                 }
             })
-            .await;
+            .await
+            .unwrap_or(false);
+            if !reloaded {
+                return;
+            }
         }
         owner.set_tier_snapshot(generation, snapshot);
         if let Some(cb) = &on_update { cb(); }
@@ -372,7 +378,9 @@ pub(crate) async fn start_account_subscription(
     .map_err(|_| "managed startup failed")?
     .map_err(|e| {
         let msg = e.to_string();
-        if msg.contains("exited before readiness") {
+        if msg.contains("tun_conflict") {
+            "加速组件启动冲突（检测到可能开启了第三方代理软件的 TUN 模式，请先关闭 TUN 模式后重试）"
+        } else if msg.contains("exited before readiness") {
             "managed process exited early"
         } else if msg.contains("readiness timed out") {
             "managed startup timed out"
@@ -919,6 +927,10 @@ impl ProcessOwner {
             tests::round60_readiness(&mut owner, controller_port, &secret)?;
             return Ok(owner);
         }
+        let stderr_path = owner.leaf.path.join("mihomo-stderr.log");
+        let stderr_stdio = std::fs::File::create(&stderr_path)
+            .map(std::process::Stdio::from)
+            .unwrap_or_else(|_| std::process::Stdio::null());
         owner.child = Some(
             command
                 .arg("-d")
@@ -928,7 +940,7 @@ impl ProcessOwner {
                 .current_dir(&owner.leaf.path)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
+                .stderr(stderr_stdio)
                 .spawn()?,
         );
         let address = std::net::SocketAddr::from(([127, 0, 0, 1], controller_port));
@@ -941,6 +953,20 @@ impl ProcessOwner {
         let mut port_match = false;
         while Instant::now() < deadline {
             if owner.child.as_mut().unwrap().try_wait()?.is_some() {
+                let stderr_text = std::fs::read_to_string(&stderr_path)
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                if stderr_text.contains("10013")
+                    || stderr_text.contains("tun")
+                    || stderr_text.contains("wintun")
+                    || stderr_text.contains("permission denied")
+                    || stderr_text.contains("bind:")
+                    || stderr_text.contains("address already in use")
+                {
+                    return Err(std::io::Error::other(
+                        "owned process exited before readiness (tun_conflict)",
+                    ));
+                }
                 return Err(std::io::Error::other(
                     "owned process exited before readiness",
                 ));

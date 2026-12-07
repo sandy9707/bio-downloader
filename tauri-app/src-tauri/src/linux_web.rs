@@ -49,7 +49,20 @@ impl Target {
 }
 fn tool(name: &str) -> Result<Command, String> {
     #[cfg(unix)]
-    let path = Path::new("/usr/bin").join(name);
+    let path = {
+        let usr = Path::new("/usr/bin").join(name);
+        if usr.is_file() {
+            usr
+        } else {
+            std::env::var_os("PATH")
+                .and_then(|pv| {
+                    std::env::split_paths(&pv)
+                        .map(|d| d.join(name))
+                        .find(|p| p.is_file())
+                })
+                .unwrap_or(usr)
+        }
+    };
     #[cfg(windows)]
     let path = crate::account_portal::windows_explorer()
         .map_err(str::to_owned)?
@@ -60,7 +73,14 @@ fn tool(name: &str) -> Result<Command, String> {
     if !path.is_file() {
         return Err(format!("请安装系统 OpenSSH 客户端（缺少 {name}）"));
     }
-    Ok(Command::new(path))
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut cmd = Command::new(path);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    Ok(cmd)
 }
 fn inspect(t: &Target) -> Result<(String, String), String> {
     t.validate()?;

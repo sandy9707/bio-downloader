@@ -36,6 +36,7 @@ fn gzip_members_healthy_crc_trailer_eof_no_network() {
     let input = || Input {
         path: path.clone(),
         url: None,
+        proxy_url: None,
         size: None,
         md5: None,
         tag_hash: None,

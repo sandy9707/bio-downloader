@@ -269,7 +269,11 @@ pub async fn upload_log_content(
     };
     let redacted = redact(&raw_content);
     let truncated = if redacted.len() > 512 * 1024 {
-        redacted[redacted.len() - 512 * 1024..].to_string()
+        let mut start = redacted.len() - 512 * 1024;
+        while start < redacted.len() && !redacted.is_char_boundary(start) {
+            start += 1;
+        }
+        redacted[start..].to_string()
     } else {
         redacted
     };

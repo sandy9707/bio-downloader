@@ -1,0 +1,6 @@
+{
+  "identifier": "browser-chrome",
+  "description": "Allow local chrome UI webview to listen to browser events",
+  "webviews": ["chrome"],
+  "permissions": ["core:default", "core:event:allow-listen", "core:event:allow-unlisten"]
+}

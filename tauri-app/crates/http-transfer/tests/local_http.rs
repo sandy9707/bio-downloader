@@ -452,7 +452,10 @@ fn production_builder_explicitly_disables_reqwest_retries() {
         .next()
         .unwrap();
     assert!(constructor.contains(".retry(reqwest::retry::never())"));
-    assert!(constructor.contains(".redirect(reqwest::redirect::Policy::none())"));
+    assert!(
+        constructor.contains(".redirect(reqwest::redirect::Policy::none())")
+            || constructor.contains(".redirect(hf_redirect::policy())")
+    );
 }
 
 // Dedicated failure-fixture diagnostics only. Labels express local expectation,

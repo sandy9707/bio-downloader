@@ -82,6 +82,30 @@ export function createPreferences({ invoke, render = () => {}, apply = () => {},
       } catch (error) { state.error = String(error); state.message = '未确认保存；输入已保留，可重新读取设置后再保存'; }
       finally { state.busy = false; render(); }
     },
+    async savePatch(patch) {
+      if (state.busy || !state.baseline || !patch || typeof patch !== 'object') return false;
+      const keys = Object.keys(patch);
+      if (!keys.length) return false;
+      const nextPrefs = { ...state.baseline.preferences, ...patch };
+      const request = { expectedRevision: state.baseline.revision, preferences: nextPrefs };
+      state.busy = true; state.error = ''; render();
+      try {
+        const result = await invoke('update_preferences', { request });
+        if (!validPreferencesSnapshot(result)) throw new Error('设置保存响应无效；请重新读取确认');
+        state.baseline = structuredClone(result);
+        for (const k of keys) state.draft[k] = result.preferences[k];
+        state.message = dirty() ? '开关已保存；其余修改尚未保存' : '设置已保存';
+        return true;
+      } catch (error) {
+        for (const k of keys) state.draft[k] = state.baseline.preferences[k];
+        state.error = String(error);
+        state.message = '开关保存失败，已恢复原值';
+        return false;
+      } finally {
+        state.busy = false;
+        render();
+      }
+    },
     applyReset(snapshot) {
       if (!validPreferencesSnapshot(snapshot)) return;
       state.baseline = structuredClone(snapshot);

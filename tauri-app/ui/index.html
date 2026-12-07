@@ -23,7 +23,7 @@
         <span class="brand-title">BioDownloader</span>
         <span class="brand-badge">PRO</span>
       </div>
-      <small id="sidebar-version">v3.0.21</small>
+      <small id="sidebar-version">v3.0.22</small>
     </div>
 
     <nav class="nav-menu" aria-label="主导航">
@@ -111,7 +111,7 @@
           <button type="button" data-source="links" aria-pressed="false">直链下载</button>
           <button type="button" id="more-sources" aria-expanded="false" aria-controls="secondary-sources">其他数据源 ▾</button>
         </div>
-        <button type="button" id="guided-toggle" class="extraction-entry-btn" aria-expanded="false" aria-controls="guided-panel">引导式提取</button>
+        <button type="button" id="guided-toggle" class="extraction-entry-btn" title="打开内置浏览器插件，支持登录拦截下载与资源嗅探">引导式提取</button>
       </div>
 
       <div id="secondary-sources" class="source-pill-bar" aria-label="其他数据源" hidden style="margin-bottom:0.75rem;">
@@ -120,34 +120,6 @@
         <button type="button" data-source="remoteFile" aria-pressed="false">FTP / SFTP 文件</button>
         <button type="button" data-source="ftp" aria-pressed="false">公开 FTP 镜像</button>
       </div>
-
-      <section id="guided-panel" class="card" hidden aria-label="引导式提取">
-        <div class="section-heading">
-          <h2>引导式提取（公开数据页 / 链接批量提取）</h2>
-          <button type="button" id="guided-close" class="btn-sm">收起</button>
-        </div>
-        <div class="auth-field">
-          <label for="guided-url">公开网页地址（NCBI / EBI / GSA / Zenodo）</label>
-          <input id="guided-url" type="url" placeholder="https://...">
-        </div>
-        <div class="auth-field">
-          <label for="guided-text">或直接粘贴网页 HTML 源码 / 多行下载链接</label>
-          <textarea id="guided-text" rows="3" placeholder="粘贴相对链接时请同时填写上方网页地址"></textarea>
-        </div>
-        <div class="toolbar">
-          <button type="button" id="guided-read" class="primary">提取可下载文件</button>
-        </div>
-        <div id="guided-results" hidden style="margin-top:0.85rem;">
-          <div class="toolbar" style="margin-bottom:0.55rem;">
-            <label for="guided-kind" style="margin:0;">文件类型</label>
-            <select id="guided-kind" style="width:auto;"></select>
-            <button type="button" id="guided-select" class="btn-sm">全选当前类型</button>
-            <button type="button" id="guided-add" class="primary btn-sm">加入待下载队列</button>
-          </div>
-          <div id="guided-rows" class="modal-list"></div>
-        </div>
-        <p class="help" id="guided-status" role="status" aria-live="polite"></p>
-      </section>
 
       <div class="card hub-form">
         <form id="query-form">
@@ -339,10 +311,9 @@
           <button type="button" class="btn-sm" data-transfer-bulk="pause" disabled>⏸ 暂停所选</button>
           <button type="button" class="btn-sm" data-transfer-bulk="resume" disabled>▶ 恢复所选</button>
           <button type="button" class="btn-sm primary" data-transfer-bulk="retry" disabled>重试所选</button>
-          <button type="button" class="btn-sm primary" id="history-repair-all" disabled title="依次扫描已完成的 FASTQ.GZ 文件，发现损坏块自动定点修复">一键校验修复</button>
+          <button type="button" class="btn-sm primary" id="history-repair-all" disabled title="依次校验已完成文件（gzip / SRA / MD5 / 长度），损坏或不一致时自动局部修补或原位重下替换">一键校验修复</button>
           <button type="button" class="btn-sm" id="history-md5" disabled>校验未核验 MD5</button>
           <button type="button" class="btn-sm" id="history-stop" hidden>停止校验</button>
-          <button type="button" class="btn-sm primary" id="history-redownload" title="仅限仍有完整授权来源的直连任务；原文件保留" hidden>重下 MD5 不一致文件</button>
           <button type="button" class="btn-sm btn-danger" id="history-cancel" disabled>取消任务</button>
           <button type="button" class="btn-sm" id="history-forget" disabled title="仅移除历史列表记录，完整保留磁盘上的本地文件">清空记录</button>
           <button type="button" class="btn-sm btn-danger" id="history-forget-files" disabled title="移除记录并永久删除对应的本地已下载/临时文件（需弹窗二次确认）">清空记录和文件</button>
@@ -391,11 +362,38 @@
 
       <div class="section-heading" style="margin-top:0.75rem;">
         <div class="pagination">
+          <button type="button" id="transfer-first" class="btn-sm">« 首页</button>
           <button type="button" id="transfer-prev" class="btn-sm">‹ 上一页</button>
           <span id="transfer-page">第 1 / 1 页</span>
           <button type="button" id="transfer-next" class="btn-sm">下一页 ›</button>
+          <button type="button" id="transfer-last" class="btn-sm">尾页 »</button>
+          <input id="transfer-jump-input" class="page-jump-input" type="number" min="1" placeholder="页码" aria-label="跳转到指定页码">
+          <button type="button" id="transfer-jump-go" class="btn-sm">跳转</button>
         </div>
       </div>
+
+      <div id="transfer-context-menu" class="context-menu" role="menu" hidden>
+        <button type="button" class="context-menu-item" role="menuitem" data-ctx-action="copy-url">复制下载链接</button>
+        <button type="button" class="context-menu-item" role="menuitem" data-ctx-action="copy-path">复制保存路径</button>
+        <button type="button" class="context-menu-item" role="menuitem" data-ctx-action="folder">打开所在目录</button>
+        <button type="button" class="context-menu-item" role="menuitem" data-ctx-action="repair">一键校验修复</button>
+        <div class="context-menu-sep" role="separator"></div>
+        <button type="button" class="context-menu-item is-danger" role="menuitem" data-ctx-action="delete-one">删除此条记录…</button>
+      </div>
+
+      <dialog id="single-delete-dialog" aria-labelledby="single-delete-title">
+        <form method="dialog">
+          <h3 id="single-delete-title" style="margin-bottom:0.55rem;">删除单条传输记录</h3>
+          <p id="single-delete-name" style="font-weight:600; margin-bottom:0.35rem; overflow-wrap:anywhere;"></p>
+          <p id="single-delete-path" class="help" style="margin-bottom:0.9rem; overflow-wrap:anywhere;"></p>
+          <p style="font-size:0.86rem; color:var(--text-color); line-height:1.5;">请选择删除方式：</p>
+          <div class="toolbar" style="justify-content:flex-end; margin-top:1rem;">
+            <button value="cancel" autofocus>取消</button>
+            <button value="record">仅删除记录（保留文件）</button>
+            <button value="files" class="btn-danger">删除记录和本地文件</button>
+          </div>
+        </form>
+      </dialog>
     </section>
 
     <!-- VIEW 3: 流量商店 -->
@@ -433,10 +431,10 @@
             </div>
             <div class="diag-box">
               <div class="diag-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z"/></svg></div>
-              <h3>海外生信源连通核验</h3>
-              <p class="help">实测当前访问海外 SRA 公共数据桶的连通速度，并核对本机加速组件状态。</p>
+              <h3>海外生信源连通测速</h3>
+              <p class="help">已开启加速器时实测加速通道访问海外 SRA 公共数据桶的真实吞吐，未开启时实测本机直连速率（上限 4 MiB，免计流量）。</p>
               <p id="store-speed-sra" class="status-line" role="status">等待核验…</p>
-              <button type="button" class="primary" data-speed-target="sra" data-out="store-speed-sra">立即核验（SRA 测速）</button>
+              <button type="button" class="primary" data-speed-target="sra" data-out="store-speed-sra">立即测速（海外 SRA）</button>
             </div>
           </div>
           <p id="store-portal-status" class="status-line" role="status"></p>
@@ -804,7 +802,7 @@
           <div class="plugin-item" style="margin-top:0.85rem;" data-plugin-card="biodl-browser">
             <div class="plugin-info">
               <strong>内置浏览器（引导式提取 · 可选独立插件）</strong>
-              <p id="plugin-detail-biodl-browser" class="help">可选独立真实浏览器插件（不占安装包体积），支持登录拦截下载、资源嗅探与 cURL/Broad 代码执行；点击「下载」经软件内免流量高速下载</p>
+              <p id="plugin-detail-biodl-browser" class="help">可选独立真实浏览器插件（不占安装包体积），支持登录拦截下载、资源嗅探与 cURL / 直链文本提取；点击「下载」经软件内免流量高速下载</p>
               <p id="plugin-path-biodl-browser" class="help plugin-path"></p>
             </div>
             <div class="plugin-actions">
@@ -909,7 +907,7 @@
           <div class="capability-row">
             <div>
               <strong>软件版本与更新</strong>
-              <p class="help">当前运行：<span id="runtime">BioDownloader Pro v3.0.21</span> · <span id="engine-summary">正在读取调度状态…</span></p>
+              <p class="help">当前运行：<span id="runtime">BioDownloader Pro v3.0.22</span> · <span id="engine-summary">正在读取调度状态…</span></p>
             </div>
             <div class="toolbar">
               <button type="button" id="release-check" class="btn-sm">检查更新</button>
@@ -1039,8 +1037,8 @@
         <section class="card" id="engine-assignment">
           <div class="section-heading">
             <div>
-              <h2>按下载类型配置加速引擎</h2>
-              <p class="help">自动保存至本地数据库，重启软件保持生效；加速通道固定使用内置受控内核。</p>
+              <h2>按下载类型配置下载引擎</h2>
+              <p class="help">自动保存至本地数据库，重启软件保持生效；加速器开启时，所选引擎（原生 / aria2c / Axel / curl / BioDownloader-Engine）均自动经当前加速通道下载。</p>
             </div>
             <button id="engine-path-link" type="button" class="btn-sm">设置外部程序路径 →</button>
           </div>
@@ -1128,10 +1126,12 @@
       <h2 id="speedtest-title">网络与下载源测速</h2>
       <form method="dialog"><button class="btn-sm">关闭</button></form>
     </div>
-    <p class="help" style="margin-bottom:0.85rem;">通过本机网络实测下载样本数据（每次上限 4 MiB，最长 12 秒，免计加速流量）。</p>
+    <p class="help" style="margin-bottom:0.85rem;">海外源（SRA / EBI）在加速器已开启时走加速通道实测，国内源始终走直连实测（每次上限 4 MiB，最长 12 秒，免计加速流量）。</p>
     <div class="toolbar">
-      <button type="button" data-speed-target="network" data-out="speedtest-result">国内镜像测速</button>
-      <button type="button" class="primary" data-speed-target="sra" data-out="speedtest-result">海外 SRA 下载源测速</button>
+      <button type="button" data-speed-target="network" data-out="speedtest-result">国内宽带镜像</button>
+      <button type="button" data-speed-target="cncb" data-out="speedtest-result">CNCB 国内生信源</button>
+      <button type="button" class="primary" data-speed-target="sra" data-out="speedtest-result">海外 SRA 源</button>
+      <button type="button" data-speed-target="ebi" data-out="speedtest-result">海外 EBI / ENA 源</button>
     </div>
     <p id="speedtest-result" class="notice" role="status" aria-live="polite" style="margin-top:0.9rem; margin-bottom:0;">请选择上方测速目标开始检测。</p>
   </dialog>
@@ -1275,6 +1275,28 @@
         <button id="guideNext" type="button" class="primary" autofocus>下一步</button>
       </div>
     </footer>
+  </dialog>
+
+  <!-- 弹窗 9：TUN 模式冲突提示 -->
+  <dialog id="tun-warning-dialog" aria-labelledby="tun-warning-title">
+    <div class="section-heading">
+      <h2 id="tun-warning-title" style="color:var(--danger, #dc2626);">检测到本机 TUN / 虚拟网卡冲突</h2>
+      <form method="dialog"><button class="btn-sm">关闭</button></form>
+    </div>
+    <p style="font-size:0.9rem; line-height:1.6; margin-bottom:0.75rem;">
+      当前系统可能开启了代理软件（如 Clash / Clash Verge / Mihomo / v2rayN / Shadowrocket 等）的 <strong>TUN 模式 / 虚拟网卡 / 增强模式</strong>，导致 BioDownloader 加速通道无法正常绑定端口或建立连接。
+    </p>
+    <div class="notice" style="margin-bottom:0.75rem;">
+      <strong>快速解决方法：</strong>
+      <ol style="margin:0.4rem 0 0 1.2rem; line-height:1.7;">
+        <li>临时关闭本机其他代理软件的 <strong>TUN / 虚拟网卡模式</strong>（或暂时退出该软件）；</li>
+        <li>回到 BioDownloader 重新开启加速开关，或点击「重试」恢复下载。</li>
+      </ol>
+    </div>
+    <p id="tun-warning-detail" class="help" style="margin-bottom:1rem;"></p>
+    <div class="toolbar" style="justify-content:flex-end;">
+      <form method="dialog"><button class="primary" autofocus>我知道了</button></form>
+    </div>
   </dialog>
 
   <div id="toast-banner" class="toast-banner" role="status" aria-live="polite" hidden></div>

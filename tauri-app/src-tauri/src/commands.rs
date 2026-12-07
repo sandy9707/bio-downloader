@@ -239,6 +239,7 @@ pub async fn update_preferences(
 
 #[tauri::command]
 pub async fn reset_local_settings(
+    app: tauri::AppHandle,
     account: State<'_, AccountState>,
     session: State<'_, Arc<SessionPersistence>>,
     transfers: Service<'_>,
@@ -252,6 +253,7 @@ pub async fn reset_local_settings(
     transfers.route_owner().shutdown();
     crate::diagnostics_log::set_enabled(false);
     transfers.set_staging_dir(None);
+    crate::external_engine::reset_assignments(&app);
     let prefs = prefs.inner().clone();
     let transfers = transfers.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -833,7 +835,7 @@ pub async fn submit_transfers(
         .iter()
         .any(|r| matches!(r.network_mode, NetworkMode::Proxy { .. }))
     {
-        return Err("开发版尚未接入加速计费，不能提交代理下载".into());
+        return Err("请使用内置加速通道，不支持手动指定第三方代理".into());
     }
     let service = service.inner().clone();
     let refs = repair_md5.unwrap_or_default();
@@ -848,10 +850,8 @@ pub async fn submit_transfers(
     tauri::async_runtime::spawn_blocking(move || {
         let tasks = service.submit(requests)?;
         for (t, md5) in tasks.iter().zip(refs) {
-            if crate::fastq_repair::supported(&t.name) {
-                if let Some(v) = md5 {
-                    service.record_repair_hint(&t.key.id, "md5", &v);
-                }
+            if let Some(v) = md5 {
+                service.record_repair_hint(&t.key.id, "md5", &v);
             }
         }
         Ok(tasks)
@@ -1031,7 +1031,7 @@ pub async fn authorize_transfer(
     request: SubmitRequest,
 ) -> Result<(), String> {
     if !matches!(request.network_mode, NetworkMode::Direct) {
-        return Err("开发版尚未接入加速计费，不能授权代理下载".into());
+        return Err("请使用内置加速通道重新提交任务".into());
     }
     let service = service.inner().clone();
     tauri::async_runtime::spawn_blocking(move || service.authorize(&key, request))

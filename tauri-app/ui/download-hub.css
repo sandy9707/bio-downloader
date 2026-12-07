@@ -190,11 +190,18 @@ body.is-col-resizing {
 #download-hub .project-table tbody tr:nth-child(even) {
   background: color-mix(in srgb, var(--bg-secondary) 55%, var(--bg-card));
 }
-#download-hub .project-table tbody tr.project-run {
-  cursor: pointer;
-}
 #download-hub .project-table tbody tr.project-run:hover {
   background: color-mix(in srgb, var(--primary) 4%, var(--bg-card));
+}
+#download-hub .project-table td.pt-id-cell {
+  cursor: pointer;
+}
+#download-hub .project-table td.pt-source-cell.is-checking {
+  cursor: progress;
+}
+#download-hub .project-table td.pt-id-cell:hover,
+#download-hub .project-table td.pt-source-cell:not(.is-checking):hover {
+  background: color-mix(in srgb, var(--primary) 7%, var(--bg-card));
 }
 #download-hub .project-table th:first-child,
 #download-hub .project-table td:first-child {

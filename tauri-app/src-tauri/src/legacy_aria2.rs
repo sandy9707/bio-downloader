@@ -929,6 +929,7 @@ impl Owner {
         cmd.args([
             "--no-conf=true",
             "--no-netrc=true",
+            "--disable-ipv6=true",
             "--continue=true",
             "--always-resume=true",
             "--auto-save-interval=1",
