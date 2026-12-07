@@ -2974,7 +2974,7 @@ function renderFailedList() {
         </div>
         <div class="transfer-item-meta">
           <span class="transfer-item-size">${formatBytes(item.size || 0)}</span>
-          <span class="transfer-item-status failed" style="color:var(--status-error);">${item.delivery?.status === 'published-cleanup-failed' ? '已交付 · 清理待处理: ' : '下载失败: '}${escapeHtml(item.failedReason || item.errorMsg || '网络或节点超时')}</span>
+          <span class="transfer-item-status failed" style="color:var(--status-error);">${item.delivery?.status === 'published-cleanup-failed' ? '已交付 · 清理待处理: ' : '下载失败: '}${escapeHtml(item.failedReason || item.errorMsg || item.verification?.reason || (item.speed && item.speed !== '已取消' ? item.speed : '') || '网络或节点超时')}</span>
           <span class="transfer-item-time">${item.failedAt || new Date().toLocaleString()}</span>
         </div>
       </div>

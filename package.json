@@ -1,6 +1,6 @@
 {
   "name": "bio-downloader-lite",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "description": "BioDownloader Lite — 国内直连优先客户端（基于完整 2.x 裁剪）",
   "main": "main.js",
   "scripts": {

@@ -165,7 +165,7 @@ async function createBioTransferGuard({ url, filename, expectedSize, proxy = fal
     if (identity?.etag && !identity.etag.startsWith('W/')) headers['If-Range'] = identity.etag;
     else if (identity?.modified) headers['If-Range'] = identity.modified;
     // Explicit proxy avoids environment-based routing and accidental direct fallback.
-    const response = await axios({ url, method: 'GET', headers, proxy, signal, timeout, responseType: stream ? 'stream' : 'arraybuffer', decompress: false, maxRedirects: 5, maxContentLength: stream ? Infinity : end - start + 1, validateStatus: () => true,
+    const response = await axios({ url, method: 'GET', headers, proxy, signal, timeout, responseType: stream ? 'stream' : 'arraybuffer', decompress: false, maxRedirects: 5, maxContentLength: stream ? Infinity : Math.max(65536, end - start + 1), validateStatus: () => true,
       beforeRedirect: options => { if (new URL(url).protocol === 'https:' && options.protocol !== 'https:') throw new Error('拒绝从 HTTPS 降级下载'); }
     });
     try {

@@ -8,7 +8,7 @@
     { id:'sra_raw', label:'SRA', example:'SRR390728', exampleText:'SRR390728', placeholder:'每行一个，例如 SRR390728 / CRR' },
     { id:'ebi_raw', label:'EBI', example:'ERR164407', exampleText:'ERR164407', placeholder:'每行一个，例如 ERR164407' },
     { id:'geo_suppl', label:'GEO', example:'GSE13575', exampleText:'GSE13575', placeholder:'每行一个，例如 GSE13575、GPL570 或 GSM461177' },
-    { id:'links', label:'直链下载', example:'https://raw.githubusercontent.com/sandy9707/bio-downloader/main/README.md', exampleText:'项目 README.md', placeholder:'每行一个完整 HTTP(S) 下载链接' },
+    { id:'links', label:'直链下载', example:'https://download.cncb.ac.cn/gsa5/CRA029136/md5sum.txt', exampleText:'CNCB 官方校验文件 md5sum.txt', placeholder:'每行一个完整 HTTP(S) 下载链接' },
     { id:'other', label:'其他数据源', children:['zenodo','huggingface','ftp','sftp'] }
   ];
   const unifiedExampleRegions = Object.freeze([

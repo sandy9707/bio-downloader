@@ -28,7 +28,7 @@ const { createEnaResolver, verifyFile } = require('./src/main/download-integrity
 const { bioSource, createBioTransferGuard } = require('./src/main/bio-transfer-guard');
 const downloadFiles = require('./src/main/download-files');
 const { errorDetails, formatDiagnostic, redact: redactDiagnostic } = require('./src/main/download-diagnostics');
-const { resolveDownloadPlan, runAria, ariaEnvironment, migrateEngineSettings, storeEngineSettings } = require('./src/main/download-engines');
+const { resolveDownloadPlan, selectEngine, runAria, ariaEnvironment, migrateEngineSettings, storeEngineSettings } = require('./src/main/download-engines');
 const enaIntegrity = createEnaResolver(async (accession, { singleAttempt = false } = {}) => {
   const url = `https://www.ebi.ac.uk/ena/portal/api/filereport?accession=${encodeURIComponent(accession)}&result=read_run&fields=run_accession,library_layout,fastq_ftp,fastq_md5,fastq_bytes&format=json`;
   // ENA regularly needs more than six seconds. Retry transient failures on

@@ -36,7 +36,11 @@ function createTransferLiveView() {
     const updated = { ...previous, ...stateEvent, liveToken: previous.liveToken, originalIndex: previous.originalIndex, url: previous.url, targetDir: previous.targetDir };
     if (event.status === 'paused') { updated.speed = ''; updated.activeConnections = null; }
     if (event.status === 'completed') updated.completedAt = event.completedAt || new Date().toLocaleString();
-    if (event.status === 'failed') updated.failedAt = event.failedAt || new Date().toLocaleString();
+    if (event.status === 'failed') {
+      updated.failedAt = event.failedAt || new Date().toLocaleString();
+      if (event.speed) updated.failedReason = event.speed;
+      else if (event.verification?.reason) updated.failedReason = event.verification.reason;
+    }
     entries.set(event.index, updated);
     return copy(updated);
   }
