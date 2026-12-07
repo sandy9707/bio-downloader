@@ -1,24 +1,25 @@
-//! Development IPC boundary. No accelerated submission is exposed until billing
-//! and proxy ownership have been integrated and verified.
+//! Pure-Rust command business logic shared by both the Tauri desktop adapter
+//! (`tauri_adapter.rs`) and the headless Linux Web/CLI host (`headless_dispatch.rs`).
+//! Zero GUI / Tauri dependencies belong in this module.
+
+use crate::host::EventSink;
 use crate::transfers::{
     NetworkMode, SubmitRequest, TaskKeyDto, TaskSnapshotDto, TransferService, TransferSnapshotDto,
 };
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tauri::State;
 
-type Service<'a> = State<'a, Arc<TransferService>>;
 pub type AccountState = tokio::sync::Mutex<account_client::AccountClient>;
-type Migration<'a> = State<'a, Arc<crate::migration::MigrationService>>;
 
 pub static HAS_ACCOUNT_SESSION: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 pub struct SessionPersistence {
-    pub path: std::path::PathBuf,
+    pub path: PathBuf,
 }
 
 impl SessionPersistence {
-    pub fn load_token(directory: &std::path::Path) -> Option<String> {
+    pub fn load_token(directory: &Path) -> Option<String> {
         let path = directory.join("account-session.json");
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if !meta.is_file() || meta.file_type().is_symlink() || meta.len() > 4096 {
@@ -70,152 +71,100 @@ impl SessionPersistence {
     }
 }
 
-#[tauri::command]
-pub async fn choose_legacy_import_preview(
-    window: tauri::WebviewWindow,
-    service: Migration<'_>,
-    request: crate::migration::ChooseRequest,
-) -> Result<Option<crate::migration::PreviewDto>, String> {
-    let nonce = service.begin_selection()?;
-    let path = crate::directory::choose_legacy_root(window).await?;
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        service.finish_selection(nonce, path.map(std::path::PathBuf::from), request.policy)
-    })
-    .await
-    .map_err(|_| "旧历史预览未完成".to_string())?
-}
-#[tauri::command]
-pub async fn choose_legacy_compatibility_preview(
-    window: tauri::WebviewWindow,
-    service: Migration<'_>,
-    request: crate::migration::CompatibilityChooseRequest,
-) -> Result<Option<crate::migration::CompatibilityPreviewDto>, String> {
-    let nonce = service.begin_selection()?;
-    let path = crate::directory::choose_legacy_root(window).await?;
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        service.finish_compatibility_selection(nonce, path.map(std::path::PathBuf::from), request)
-    })
-    .await
-    .map_err(|_| "有限兼容预览未完成".to_string())?
-}
-#[tauri::command]
 pub async fn get_legacy_preview_page(
-    service: Migration<'_>,
+    service: &Arc<crate::migration::MigrationService>,
     request: crate::migration::PageRequest,
 ) -> Result<crate::migration::Page, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.preview_page(request))
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.preview_page(request))
         .await
         .map_err(|_| "预览分页未完成".to_string())?
 }
-#[tauri::command]
+
 pub async fn commit_legacy_import(
-    service: Migration<'_>,
+    service: &Arc<crate::migration::MigrationService>,
     request: crate::migration::CommitRequest,
 ) -> Result<crate::migration::Receipt, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.commit(request))
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.commit(request))
         .await
         .map_err(|_| "导入保存未确认；请先读取已导入历史后核对".to_string())?
 }
-#[tauri::command]
+
 pub async fn cancel_legacy_import(
-    service: Migration<'_>,
+    service: &Arc<crate::migration::MigrationService>,
     preview_id: String,
 ) -> Result<(), String> {
     service.cancel(&preview_id)
 }
-#[tauri::command]
+
 pub async fn get_imported_history(
-    service: Migration<'_>,
+    service: &Arc<crate::migration::MigrationService>,
     request: crate::migration::HistoryRequest,
 ) -> Result<crate::migration::HistoryDto, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.history(request))
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.history(request))
         .await
         .map_err(|_| "历史读取未完成".to_string())?
 }
 
-#[tauri::command]
-pub async fn choose_legacy_compatibility_commit_preview(
-    window: tauri::WebviewWindow,
-    service: Migration<'_>,
-    request: crate::migration::CompatibilityCommitChooseRequest,
-) -> Result<Option<crate::migration::CommitPreviewDto>, String> {
-    let nonce = service.begin_compatibility_commit_selection()?;
-    let path = crate::directory::choose_legacy_root(window).await?;
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        service.finish_compatibility_commit_selection(
-            nonce,
-            path.map(std::path::PathBuf::from),
-            request,
-        )
-    })
-    .await
-    .map_err(|_| "兼容预览未完成".to_string())?
-}
-#[tauri::command]
 pub async fn confirm_legacy_compatibility_import(
-    service: Migration<'_>,
+    service: &Arc<crate::migration::MigrationService>,
     request: crate::migration::CompatibilityCommitRequest,
 ) -> Result<crate::migration::ConfirmationDto, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.confirm_compatibility(request))
-        .await
-        .map_err(|_| "本次操作结果尚未确认，请查询结果或读取兼容历史核对".to_string())?
-}
-#[tauri::command]
-pub async fn commit_legacy_compatibility_import(
-    service: Migration<'_>,
-    request: crate::migration::CompatibilityCommitRequest,
-) -> Result<crate::migration::CommitOutcomeDto, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.commit_compatibility(request))
-        .await
-        .map_err(|_| "本次操作结果尚未确认，请查询结果或读取兼容历史核对".to_string())?
-}
-#[tauri::command]
-pub async fn get_compatibility_imported_history(
-    service: Migration<'_>,
-    request: crate::migration::CompatibilityHistoryRequest,
-) -> Result<crate::migration::CompatibilityHistoryDto, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.compatibility_history(request))
-        .await
-        .map_err(|_| "本次操作结果尚未确认，请查询结果或读取兼容历史核对".to_string())?
-}
-#[tauri::command]
-pub async fn get_legacy_compatibility_commit_status(
-    service: Migration<'_>,
-    request: crate::migration::CommitStatusRequest,
-) -> Result<crate::migration::CommitStatusDto, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.compatibility_status(request))
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.confirm_compatibility(request))
         .await
         .map_err(|_| "本次操作结果尚未确认，请查询结果或读取兼容历史核对".to_string())?
 }
 
-#[tauri::command]
+pub async fn commit_legacy_compatibility_import(
+    service: &Arc<crate::migration::MigrationService>,
+    request: crate::migration::CompatibilityCommitRequest,
+) -> Result<crate::migration::CommitOutcomeDto, String> {
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.commit_compatibility(request))
+        .await
+        .map_err(|_| "本次操作结果尚未确认，请查询结果或读取兼容历史核对".to_string())?
+}
+
+pub async fn get_compatibility_imported_history(
+    service: &Arc<crate::migration::MigrationService>,
+    request: crate::migration::CompatibilityHistoryRequest,
+) -> Result<crate::migration::CompatibilityHistoryDto, String> {
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.compatibility_history(request))
+        .await
+        .map_err(|_| "本次操作结果尚未确认，请查询结果或读取兼容历史核对".to_string())?
+}
+
+pub async fn get_legacy_compatibility_commit_status(
+    service: &Arc<crate::migration::MigrationService>,
+    request: crate::migration::CommitStatusRequest,
+) -> Result<crate::migration::CommitStatusDto, String> {
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.compatibility_status(request))
+        .await
+        .map_err(|_| "本次操作结果尚未确认，请查询结果或读取兼容历史核对".to_string())?
+}
+
 pub async fn get_preferences(
-    service: State<'_, Arc<crate::preferences::PreferencesService>>,
+    service: &Arc<crate::preferences::PreferencesService>,
 ) -> Result<crate::preferences::Snapshot, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.get())
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.get())
         .await
         .map_err(|_| "设置读取未完成".to_string())?
 }
-#[tauri::command]
+
 pub async fn update_preferences(
-    transfers: Service<'_>,
-    service: State<'_, Arc<crate::preferences::PreferencesService>>,
+    transfers: &Arc<TransferService>,
+    service: &Arc<crate::preferences::PreferencesService>,
     request: crate::preferences::UpdateRequest,
 ) -> Result<crate::preferences::Snapshot, String> {
-    let service = service.inner().clone();
-    let transfers = transfers.inner().clone();
-    let snap = tauri::async_runtime::spawn_blocking(move || {
+    let service = Arc::clone(service);
+    let transfers = Arc::clone(transfers);
+    let snap = tokio::task::spawn_blocking(move || {
         let transfers_for_apply = transfers.clone();
         let snap = service.update_and_apply(request, false, |n| {
             transfers_for_apply.set_max_running(n)
@@ -225,7 +174,7 @@ pub async fn update_preferences(
             snap.preferences
                 .staging_dir
                 .as_deref()
-                .map(std::path::PathBuf::from)
+                .map(PathBuf::from)
         } else {
             None
         };
@@ -237,13 +186,12 @@ pub async fn update_preferences(
     Ok(snap)
 }
 
-#[tauri::command]
 pub async fn reset_local_settings(
-    app: tauri::AppHandle,
-    account: State<'_, AccountState>,
-    session: State<'_, Arc<SessionPersistence>>,
-    transfers: Service<'_>,
-    prefs: State<'_, Arc<crate::preferences::PreferencesService>>,
+    data_dir: &Path,
+    account: &AccountState,
+    session: &SessionPersistence,
+    transfers: &Arc<TransferService>,
+    prefs: &Arc<crate::preferences::PreferencesService>,
 ) -> Result<crate::preferences::Snapshot, String> {
     account.lock().await.logout();
     session.clear_token();
@@ -253,10 +201,10 @@ pub async fn reset_local_settings(
     transfers.route_owner().shutdown();
     crate::diagnostics_log::set_enabled(false);
     transfers.set_staging_dir(None);
-    crate::external_engine::reset_assignments(&app);
-    let prefs = prefs.inner().clone();
-    let transfers = transfers.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::external_engine::reset_assignments_core(data_dir);
+    let prefs = Arc::clone(prefs);
+    let transfers = Arc::clone(transfers);
+    tokio::task::spawn_blocking(move || {
         let snap = prefs.reset()?;
         let _ = transfers.set_max_running(snap.preferences.max_concurrent_files);
         Ok::<_, String>(snap)
@@ -265,19 +213,10 @@ pub async fn reset_local_settings(
     .map_err(|_| "重置本地配置失败".to_string())?
 }
 
-/// User-clicked main-window picker only; no path argument or transfer side effects.
-#[tauri::command]
-pub async fn choose_download_directory(
-    window: tauri::WebviewWindow,
-) -> Result<Option<String>, String> {
-    crate::directory::choose(window).await
-}
-
-#[tauri::command]
 pub async fn account_action(
-    account: State<'_, AccountState>,
-    session: State<'_, Arc<SessionPersistence>>,
-    service: Service<'_>,
+    account: &AccountState,
+    session: &SessionPersistence,
+    service: &Arc<TransferService>,
     action: account_client::ApiAction,
 ) -> Result<account_client::UiResponse, String> {
     let rotates = matches!(
@@ -309,11 +248,10 @@ pub async fn account_action(
     Ok(result)
 }
 
-#[tauri::command]
 pub async fn account_logout(
-    account: State<'_, AccountState>,
-    session: State<'_, Arc<SessionPersistence>>,
-    service: Service<'_>,
+    account: &AccountState,
+    session: &SessionPersistence,
+    service: &Arc<TransferService>,
 ) -> Result<(), String> {
     account.lock().await.logout();
     session.clear_token();
@@ -323,7 +261,9 @@ pub async fn account_logout(
     Ok(())
 }
 
-fn build_acceleration_status(owner: &Arc<crate::managed_mihomo::RouteOwner>) -> serde_json::Value {
+pub(crate) fn build_acceleration_status(
+    owner: &Arc<crate::managed_mihomo::RouteOwner>,
+) -> serde_json::Value {
     let resource_status = owner.resource_status();
     let supported = matches!(
         resource_status,
@@ -364,7 +304,9 @@ fn build_acceleration_status(owner: &Arc<crate::managed_mihomo::RouteOwner>) -> 
     };
     if let Some((parsed, hardened)) = counts {
         if tier.is_none() {
-            message.push_str(&format!("。已安全解析 {parsed} 个节点（不代表可连接）；其中 {hardened} 个已强制启用 TLS 证书验证"));
+            message.push_str(&format!(
+                "。已安全解析 {parsed} 个节点（不代表可连接）；其中 {hardened} 个已强制启用 TLS 证书验证"
+            ));
         }
     }
     serde_json::json!({
@@ -385,19 +327,19 @@ fn build_acceleration_status(owner: &Arc<crate::managed_mihomo::RouteOwner>) -> 
     })
 }
 
-#[tauri::command]
-pub async fn acceleration_status(service: Service<'_>) -> Result<serde_json::Value, String> {
+pub async fn acceleration_status(
+    service: &Arc<TransferService>,
+) -> Result<serde_json::Value, String> {
     let owner = service.route_owner();
     Ok(build_acceleration_status(&owner))
 }
 
-#[tauri::command]
 pub async fn enable_acceleration(
-    account: State<'_, AccountState>,
-    service: Service<'_>,
-    app: tauri::AppHandle,
+    account: &AccountState,
+    service: &Arc<TransferService>,
+    cache_dir: &Path,
+    events: Arc<dyn EventSink>,
 ) -> Result<(), String> {
-    use tauri::{Emitter, Manager};
     let owner = service.route_owner();
     if owner.lease().is_ok() {
         return Ok(());
@@ -414,23 +356,17 @@ pub async fn enable_acceleration(
             account.consumption_authority().map_err(|e| e.to_string())?,
         )
     };
-    let parent = app
-        .path()
-        .app_cache_dir()
-        .map_err(|_| "加速缓存位置不可用".to_owned())?;
-    std::fs::create_dir_all(&parent).map_err(|_| "加速缓存位置不可用".to_owned())?;
+    std::fs::create_dir_all(cache_dir).map_err(|_| "加速缓存位置不可用".to_owned())?;
     match crate::managed_mihomo::start_account_subscription(
-        request, authority, &owner, &parent, generation,
+        request, authority, &owner, cache_dir, generation,
     )
     .await
     {
         Ok(()) => {
-            // Instant start: all nodes are already active! Run tiered optimization asynchronously in background.
             let owner_bg = owner.clone();
-            let app_bg = app.clone();
             let cb = std::sync::Arc::new(move || {
                 let payload = build_acceleration_status(&owner_bg);
-                let _ = app_bg.emit("acceleration-status-changed", payload);
+                events.emit_json("acceleration-status-changed", payload);
             });
             crate::managed_mihomo::spawn_background_tier_optimization(
                 owner.clone(),
@@ -447,22 +383,19 @@ pub async fn enable_acceleration(
     }
 }
 
-#[tauri::command]
 pub async fn optimize_acceleration(
-    service: Service<'_>,
-    app: tauri::AppHandle,
+    service: &Arc<TransferService>,
+    events: Arc<dyn EventSink>,
 ) -> Result<serde_json::Value, String> {
-    use tauri::Emitter;
     let owner = service.route_owner();
     if owner.lease().is_err() || owner.task_authority().is_err() {
         return Err("请先开启加速器后再执行节点优选".into());
     }
     let generation = owner.current_generation();
     let owner_bg = owner.clone();
-    let app_bg = app.clone();
     let cb = std::sync::Arc::new(move || {
         let payload = build_acceleration_status(&owner_bg);
-        let _ = app_bg.emit("acceleration-status-changed", payload);
+        events.emit_json("acceleration-status-changed", payload);
     });
     crate::managed_mihomo::spawn_background_tier_optimization(
         owner.clone(),
@@ -471,8 +404,8 @@ pub async fn optimize_acceleration(
     );
     Ok(build_acceleration_status(&owner))
 }
-#[tauri::command]
-pub async fn disable_acceleration(service: Service<'_>) -> Result<(), String> {
+
+pub async fn disable_acceleration(service: &Arc<TransferService>) -> Result<(), String> {
     service.route_owner().revoke();
     service.cancel_accelerated();
     service.route_owner().shutdown();
@@ -481,9 +414,8 @@ pub async fn disable_acceleration(service: Service<'_>) -> Result<(), String> {
 
 /// Query cancellation is UI generation invalidation; it never controls transfers.
 /// Pro ALWAYS routes through the active accelerator proxy when enabled (including CNCB/GSA).
-#[tauri::command]
 pub async fn resolve_accession(
-    route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
+    route_owner: &Arc<crate::managed_mihomo::RouteOwner>,
     accession: String,
 ) -> Result<source_resolver::Manifest, String> {
     let proxy_url = route_owner.active_proxy_url();
@@ -562,7 +494,6 @@ mod safe_resolve_error_tests {
             "synthetic_supplierreason",
             "synthetic_secret_marker",
         ] {
-            // Do not print even a synthetic raw error on assertion failure.
             assert!(
                 !output.contains(sentinel),
                 "resolver output leaked a synthetic sentinel"
@@ -581,7 +512,6 @@ mod safe_resolve_error_tests {
             status: 403,
             reason: source_resolver::DenialReason::ResponseHeader,
         };
-        // Witness the old route without writing its Display into test/product logs.
         assert!(error.to_string().contains("/private/path"));
         assert_safe(error, "来源拒绝访问（HTTP 403），具体原因未确认");
     }
@@ -675,7 +605,6 @@ mod safe_resolve_error_tests {
 
     #[test]
     fn safe_resolve_error_http_builder_only_no_network() {
-        // Invalid port fails Proxy::all in Resolver::new; resolve/send is never called.
         let result = source_resolver::Resolver::new(source_resolver::NetworkConfig::proxy(
             "https://synthetic_authorization:synthetic_password@fixture.invalid:bad/private/path?token=synthetic_querytoken",
             std::time::Duration::from_secs(20),
@@ -711,14 +640,14 @@ mod safe_resolve_error_tests {
     #[tokio::test]
     async fn safe_resolve_error_invalid_accession_is_fixed() {
         let result = resolve_accession_with_proxy(format!("{URL} {REASON}"), None).await;
-        assert!(matches!(result, Err(message) if message == "请输入有效的项目、样本、实验、Run 或数据记录编号"));
+        assert!(
+            matches!(result, Err(message) if message == "请输入有效的项目、样本、实验、Run 或数据记录编号")
+        );
     }
 }
 
-/// Open a validated public HTTP(S) URL (e.g. official NCBI/EBI/CNCB dataset page)
-/// in the system default browser.
-#[tauri::command]
-pub async fn open_external_url(url: String) -> Result<(), String> {
+/// Shared validator preserving exact public HTTP(S) URL rules for `open_external_url`.
+pub(crate) fn validate_public_http_url(url: &str) -> Result<String, String> {
     let trimmed = url.trim();
     if trimmed.is_empty()
         || trimmed.len() > 2048
@@ -734,17 +663,21 @@ pub async fn open_external_url(url: String) -> Result<(), String> {
     {
         return Err("仅支持打开公开的 HTTP(S) 网页链接".into());
     }
-    let safe = parsed.to_string();
-    tauri::async_runtime::spawn_blocking(move || crate::account_portal::open_validated_url(&safe))
+    Ok(parsed.to_string())
+}
+
+#[cfg(feature = "desktop")]
+pub async fn open_external_url_desktop(url: String) -> Result<(), String> {
+    let safe = validate_public_http_url(&url)?;
+    tokio::task::spawn_blocking(move || crate::account_portal::open_validated_url(&safe))
         .await
         .map_err(|_| "无法打开系统浏览器".to_string())?
 }
 
 /// One explicit candidate only; caller isolates stale results by query generation
 /// and must stop the query on stopQuery. This never changes transfer state.
-#[tauri::command]
 pub async fn probe_source(
-    route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
+    route_owner: &Arc<crate::managed_mihomo::RouteOwner>,
     request: source_resolver::ProbeRequest,
 ) -> Result<source_resolver::ProbeResult, String> {
     let proxy_url = route_owner.active_proxy_url();
@@ -753,9 +686,8 @@ pub async fn probe_source(
 
 /// Stage 1 lightweight index lookup: returns Run-ID list or HRA/GSA/GEO file skeleton immediately
 /// without per-Run directory crawling or blocking HEAD probes.
-#[tauri::command]
 pub async fn resolve_project_index(
-    route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
+    route_owner: &Arc<crate::managed_mihomo::RouteOwner>,
     accession: String,
     mode: Option<String>,
 ) -> Result<source_resolver::Manifest, String> {
@@ -773,7 +705,8 @@ pub async fn resolve_project_index(
     } else {
         source_resolver::NetworkConfig::direct(timeout)
     };
-    let resolver = source_resolver::Resolver::new(network).map_err(|e| safe_resolve_error(&e))?;
+    let resolver =
+        source_resolver::Resolver::new(network).map_err(|e| safe_resolve_error(&e))?;
     let query_mode = source_resolver::QueryMode::from_opt(mode.as_deref());
     resolver
         .resolve_index_with_mode(&trimmed, query_mode)
@@ -782,10 +715,8 @@ pub async fn resolve_project_index(
 }
 
 /// Stage 2 on-demand per-Run, per-column probe respecting strict SRA vs FASTQ separation.
-/// In Pro, ALL columns including CNCB ALWAYS route through the active accelerator proxy pool.
-#[tauri::command]
 pub async fn check_run_source(
-    route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
+    route_owner: &Arc<crate::managed_mihomo::RouteOwner>,
     run: String,
     source_col: String,
     format_mode: String,
@@ -804,9 +735,8 @@ pub async fn check_run_source(
 }
 
 /// On-demand official MD5 manifest fetch for HRA projects when starting full-column verification.
-#[tauri::command]
 pub async fn fetch_hra_md5(
-    route_owner: tauri::State<'_, Arc<crate::managed_mihomo::RouteOwner>>,
+    route_owner: &Arc<crate::managed_mihomo::RouteOwner>,
     accession: String,
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
     let timeout = std::time::Duration::from_secs(15);
@@ -814,17 +744,16 @@ pub async fn fetch_hra_md5(
         Some(proxy) => source_resolver::NetworkConfig::proxy(proxy, timeout),
         None => source_resolver::NetworkConfig::direct(timeout),
     };
-    let resolver = source_resolver::Resolver::new(network)
-        .map_err(|e| safe_resolve_error(&e))?;
+    let resolver =
+        source_resolver::Resolver::new(network).map_err(|e| safe_resolve_error(&e))?;
     resolver
         .fetch_hra_md5(&accession)
         .await
         .map_err(|e| safe_resolve_error(&e))
 }
 
-#[tauri::command]
 pub async fn submit_transfers(
-    service: Service<'_>,
+    service: &Arc<TransferService>,
     requests: Vec<SubmitRequest>,
     repair_md5: Option<Vec<Option<String>>>,
 ) -> Result<Vec<TaskSnapshotDto>, String> {
@@ -837,7 +766,7 @@ pub async fn submit_transfers(
     {
         return Err("请使用内置加速通道，不支持手动指定第三方代理".into());
     }
-    let service = service.inner().clone();
+    let service = Arc::clone(service);
     let refs = repair_md5.unwrap_or_default();
     if (!refs.is_empty() && refs.len() != requests.len())
         || refs
@@ -847,7 +776,7 @@ pub async fn submit_transfers(
     {
         return Err("参考 MD5 格式无效".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let tasks = service.submit(requests)?;
         for (t, md5) in tasks.iter().zip(refs) {
             if let Some(v) = md5 {
@@ -860,98 +789,119 @@ pub async fn submit_transfers(
     .map_err(|_| "transfer command failed".to_string())?
 }
 
-#[tauri::command]
-pub async fn list_transfers(service: Service<'_>) -> Result<Vec<TaskSnapshotDto>, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.snapshots())
+pub async fn list_transfers(
+    service: &Arc<TransferService>,
+) -> Result<Vec<TaskSnapshotDto>, String> {
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.snapshots())
         .await
         .map_err(|_| "transfer snapshot unavailable".to_string())
 }
 
-/// No input payload; the envelope also identifies an empty host registry.
-#[tauri::command]
-pub async fn list_transfer_snapshot(service: Service<'_>) -> Result<TransferSnapshotDto, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.list_transfer_snapshot())
+pub async fn list_transfer_snapshot(
+    service: &Arc<TransferService>,
+) -> Result<TransferSnapshotDto, String> {
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.list_transfer_snapshot())
         .await
         .map_err(|_| "transfer snapshot unavailable".to_string())
 }
 
-#[tauri::command]
-pub async fn forget_transfer_history(service: Service<'_>, epoch: String, keys: Vec<TaskKeyDto>) -> Result<(), String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.forget_history(&epoch, &keys)).await.map_err(|_| "清理失败".to_string())?
+pub async fn forget_transfer_history(
+    service: &Arc<TransferService>,
+    epoch: String,
+    keys: Vec<TaskKeyDto>,
+) -> Result<(), String> {
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.forget_history(&epoch, &keys))
+        .await
+        .map_err(|_| "清理失败".to_string())?
 }
 
-#[tauri::command]
 pub async fn forget_transfer_history_and_files(
-    service: Service<'_>,
+    service: &Arc<TransferService>,
     epoch: String,
     keys: Vec<TaskKeyDto>,
 ) -> Result<crate::transfers::ForgetHistoryFilesDto, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.forget_history_with_files(&epoch, &keys, true))
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.forget_history_with_files(&epoch, &keys, true))
         .await
         .map_err(|_| "清理记录和文件失败".to_string())?
 }
 
-#[tauri::command]
-pub async fn verify_transfer_md5(service: Service<'_>, epoch: String, key: TaskKeyDto, token: Option<String>) -> Result<&'static str, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.verify_history_md5(&epoch, &key, token.as_deref())).await.map_err(|_| "核验失败".to_string())?
+pub async fn verify_transfer_md5(
+    service: &Arc<TransferService>,
+    epoch: String,
+    key: TaskKeyDto,
+    token: Option<String>,
+) -> Result<&'static str, String> {
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || {
+        service.verify_history_md5(&epoch, &key, token.as_deref())
+    })
+    .await
+    .map_err(|_| "核验失败".to_string())?
 }
 
-#[tauri::command]
-pub fn begin_history_md5() -> String { crate::transfers::begin_history_scan() }
-
-#[tauri::command]
-pub fn stop_history_md5(token: String) { crate::transfers::end_history_scan(&token); }
-
-#[tauri::command]
-pub async fn redownload_mismatch(service: Service<'_>, epoch: String, key: TaskKeyDto) -> Result<TaskSnapshotDto, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.redownload_mismatch(&epoch, &key)).await.map_err(|_| "重下任务提交未确认".to_string())?
+pub fn begin_history_md5() -> String {
+    crate::transfers::begin_history_scan()
 }
 
-/// The WebView supplies task identity only. Resolve the final file's parent in the host.
-#[tauri::command]
-pub async fn open_transfer_directory(
-    service: Service<'_>, key: TaskKeyDto, epoch: String,
-) -> Result<(), String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+pub fn stop_history_md5(token: String) {
+    crate::transfers::end_history_scan(&token);
+}
+
+pub async fn redownload_mismatch(
+    service: &Arc<TransferService>,
+    epoch: String,
+    key: TaskKeyDto,
+) -> Result<TaskSnapshotDto, String> {
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.redownload_mismatch(&epoch, &key))
+        .await
+        .map_err(|_| "重下任务提交未确认".to_string())?
+}
+
+pub async fn resolve_transfer_directory(
+    service: &Arc<TransferService>,
+    key: TaskKeyDto,
+    epoch: String,
+) -> Result<PathBuf, String> {
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || {
         let task = service.snapshot(&key)?;
-        if task.process_epoch != epoch { return Err("任务所属进程已变更".into()); }
-        let destination = std::path::Path::new(&task.destination);
-        let dir = destination.parent().filter(|p| p.is_absolute() && p.is_dir())
-            .ok_or("下载目录不存在或无法访问")?;
-        #[cfg(windows)]
-        {
-            use std::path::{Component, Prefix};
-            if !matches!(dir.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))) {
-                return Err("仅支持打开本机磁盘目录".into());
-            }
+        if task.process_epoch != epoch {
+            return Err("任务所属进程已变更".into());
         }
-        #[cfg(windows)]
-        let program = crate::account_portal::windows_explorer()?;
-        #[cfg(target_os = "macos")]
-        let program = "/usr/bin/open";
-        #[cfg(all(not(windows), not(target_os = "macos")))]
-        let program = "/usr/bin/xdg-open";
-        let mut command = std::process::Command::new(program);
-        command.arg(dir).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-        crate::account_portal::launch(command).map_err(|_| "系统文件管理器未能打开目录".to_string())
-    }).await.map_err(|_| "无法读取任务目录".to_string())?
+        let destination = Path::new(&task.destination);
+        let dir = destination
+            .parent()
+            .filter(|p| p.is_absolute() && p.is_dir())
+            .ok_or("下载目录不存在或无法访问")?;
+        Ok(dir.to_path_buf())
+    })
+    .await
+    .map_err(|_| "无法读取任务目录".to_string())?
 }
 
-#[tauri::command]
-pub async fn open_directory_path(path: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+#[cfg(feature = "desktop")]
+pub async fn open_transfer_directory_desktop(
+    service: &Arc<TransferService>,
+    key: TaskKeyDto,
+    epoch: String,
+) -> Result<(), String> {
+    let dir = resolve_transfer_directory(service, key, epoch).await?;
+    open_directory_path_desktop(dir.display().to_string()).await
+}
+
+#[cfg(feature = "desktop")]
+pub async fn open_directory_path_desktop(path: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
         let trimmed = path.trim();
         if trimmed.is_empty() || trimmed.len() > 4096 || trimmed.contains('\0') {
             return Err("请先设置或选择有效的下载目录".into());
         }
-        let dir = std::path::Path::new(trimmed);
+        let dir = Path::new(trimmed);
         if !dir.is_absolute() || !dir.is_dir() {
             return Err("下载目录不存在或无法访问".into());
         }
@@ -980,61 +930,56 @@ pub async fn open_directory_path(path: String) -> Result<(), String> {
     .map_err(|_| "无法打开目录".to_string())?
 }
 
-#[tauri::command]
 pub async fn pause_transfer(
-    service: Service<'_>,
+    service: &Arc<TransferService>,
     key: TaskKeyDto,
 ) -> Result<TaskSnapshotDto, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.pause(&key))
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.pause(&key))
         .await
         .map_err(|_| "transfer command failed".to_string())?
 }
 
-#[tauri::command]
 pub async fn resume_transfer(
-    service: Service<'_>,
+    service: &Arc<TransferService>,
     key: TaskKeyDto,
 ) -> Result<TaskSnapshotDto, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.resume(&key))
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.resume(&key))
         .await
         .map_err(|_| "transfer command failed".to_string())?
 }
 
-#[tauri::command]
 pub async fn cancel_transfer(
-    service: Service<'_>,
+    service: &Arc<TransferService>,
     key: TaskKeyDto,
 ) -> Result<TaskSnapshotDto, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.cancel(&key))
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.cancel(&key))
         .await
         .map_err(|_| "transfer command failed".to_string())?
 }
 
-#[tauri::command]
 pub async fn retry_transfer(
-    service: Service<'_>,
+    service: &Arc<TransferService>,
     key: TaskKeyDto,
 ) -> Result<TaskSnapshotDto, String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.retry(&key))
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.retry(&key))
         .await
         .map_err(|_| "transfer command failed".to_string())?
 }
 
-#[tauri::command]
 pub async fn authorize_transfer(
-    service: Service<'_>,
+    service: &Arc<TransferService>,
     key: TaskKeyDto,
     request: SubmitRequest,
 ) -> Result<(), String> {
     if !matches!(request.network_mode, NetworkMode::Direct) {
         return Err("请使用内置加速通道重新提交任务".into());
     }
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.authorize(&key, request))
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.authorize(&key, request))
         .await
         .map_err(|_| "transfer command failed".to_string())?
 }
@@ -1042,15 +987,17 @@ pub async fn authorize_transfer(
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceAuthorizationKey {
-    id: String,
-    generation: u64,
+    pub id: String,
+    pub generation: u64,
 }
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceAuthorizationRequest {
-    key: SourceAuthorizationKey,
-    url: String,
+    pub key: SourceAuthorizationKey,
+    pub url: String,
 }
+
 #[cfg(test)]
 #[test]
 fn source_authorization_dto_rejects_extra_fields() {
@@ -1063,13 +1010,13 @@ fn source_authorization_dto_rejects_extra_fields() {
     extra["key"]["unexpected"] = true.into();
     assert!(serde_json::from_value::<SourceAuthorizationRequest>(extra).is_err());
 }
-#[tauri::command]
+
 pub async fn reauthorize_transfer_source(
-    service: Service<'_>,
+    service: &Arc<TransferService>,
     request: SourceAuthorizationRequest,
 ) -> Result<(), String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || {
         service.reauthorize_source(
             &TaskKeyDto {
                 id: request.key.id,
@@ -1082,10 +1029,9 @@ pub async fn reauthorize_transfer_source(
     .map_err(|_| "来源授权未确认；原文件保留，请同步任务后重试".to_string())?
 }
 
-#[tauri::command]
-pub async fn retry_transfer_persistence(service: Service<'_>) -> Result<(), String> {
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.retry_persistence())
+pub async fn retry_transfer_persistence(service: &Arc<TransferService>) -> Result<(), String> {
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || service.retry_persistence())
         .await
         .map_err(|_| "transfer command failed".to_string())?
 }
@@ -1103,31 +1049,33 @@ pub struct OfficialDownloadRequest {
 /// Submit an official BioDownloader plugin archive or app installer directly through Pro's
 /// transfer queue. Uses the active Mihomo accelerator with ZERO traffic billing when available,
 /// falling back to Direct when the accelerator is off so plugins/updates always work.
-#[tauri::command]
 pub async fn submit_official_download(
-    app: tauri::AppHandle,
-    service: Service<'_>,
-    prefs: State<'_, Arc<crate::preferences::PreferencesService>>,
+    default_fallback_dir: Option<PathBuf>,
+    service: &Arc<TransferService>,
+    prefs: &Arc<crate::preferences::PreferencesService>,
     request: OfficialDownloadRequest,
 ) -> Result<TaskSnapshotDto, String> {
-    use tauri::Manager;
     if !crate::transfers::is_official_free_asset_url(&request.url) {
         return Err("仅允许通过免流量通道下载官方插件或软件安装包".into());
     }
-    let dir = if let Some(custom) = request.directory.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        std::path::PathBuf::from(custom)
+    let dir = if let Some(custom) = request
+        .directory
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        PathBuf::from(custom)
     } else if let Some(saved) = prefs
         .get()
         .ok()
         .and_then(|s| s.preferences.default_download_directory)
-        .filter(|p| std::path::Path::new(p).is_dir())
+        .filter(|p| Path::new(p).is_dir())
     {
-        std::path::PathBuf::from(saved)
+        PathBuf::from(saved)
+    } else if let Some(fallback) = default_fallback_dir {
+        fallback
     } else {
-        app.path()
-            .download_dir()
-            .or_else(|_| app.path().app_cache_dir().map(|d| d.join("downloads")))
-            .map_err(|_| "无法定位默认下载目录".to_string())?
+        return Err("无法定位默认下载目录".to_string());
     };
     let _ = std::fs::create_dir_all(&dir);
     let can_accelerate = service.route_owner().task_grant().is_ok();
@@ -1145,8 +1093,8 @@ pub async fn submit_official_download(
         },
         billing_exempt: true,
     };
-    let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let service = Arc::clone(service);
+    tokio::task::spawn_blocking(move || {
         let mut tasks = service.submit(vec![submit_req])?;
         tasks
             .pop()

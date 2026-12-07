@@ -14,6 +14,7 @@ use std::{
     },
     time::{Duration, SystemTime},
 };
+#[cfg(feature = "desktop")]
 use tauri_plugin_dialog::{DialogExt, FilePath};
 #[cfg(windows)]
 #[path = "legacy_aria2_windows.rs"]
@@ -672,24 +673,21 @@ fn cancelled(c: &AtomicBool) -> Result<()> {
         Ok(())
     }
 }
-#[tauri::command]
-pub fn legacy_aria2_status(owner: tauri::State<'_, Arc<Owner>>) -> Status {
+pub(crate) fn legacy_aria2_status_core(owner: &Arc<Owner>) -> Status {
     owner.status()
 }
-#[tauri::command]
-pub fn cancel_legacy_aria2(owner: tauri::State<'_, Arc<Owner>>, id: String) -> Result<()> {
+pub(crate) fn cancel_legacy_aria2_core(owner: &Arc<Owner>, id: String) -> Result<()> {
     owner.cancel(&id)
 }
-#[tauri::command]
-pub async fn choose_legacy_aria2(
+#[cfg(feature = "desktop")]
+pub(crate) async fn choose_legacy_aria2_desktop(
     window: tauri::WebviewWindow,
-    owner: tauri::State<'_, Arc<Owner>>,
+    owner: Arc<Owner>,
 ) -> Result<Option<Preview>> {
     if window.label() != "main" || !owner.status().available || owner.status().active {
         return Err(error());
     }
-    let owner = owner.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let Some(FilePath::Path(p)) = window
             .dialog()
             .file()
@@ -736,8 +734,7 @@ pub struct Start {
     acknowledge_copy: bool,
     old_application_stopped: bool,
 }
-#[tauri::command]
-pub fn start_legacy_aria2(owner: tauri::State<'_, Arc<Owner>>, request: Start) -> Result<String> {
+pub(crate) fn start_legacy_aria2_core(owner: &Arc<Owner>, request: Start) -> Result<String> {
     owner.start(request)
 }
 impl Owner {

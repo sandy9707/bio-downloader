@@ -30,9 +30,8 @@ pub(crate) struct Sample {
     accelerated: bool,
 }
 
-#[tauri::command]
-pub(crate) async fn measure_direct_speed(
-    transfers: tauri::State<'_, Arc<crate::transfers::TransferService>>,
+pub(crate) async fn measure_direct_speed_core(
+    transfers: &Arc<crate::transfers::TransferService>,
     target: Target,
 ) -> Result<Sample, String> {
     if ACTIVE
@@ -52,7 +51,7 @@ pub(crate) async fn measure_direct_speed(
             true,
         ),
         Target::Ebi => (
-            "https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR390/SRR390728/SRR390728_1.fastq.gz",
+            "http://ftp.sra.ebi.ac.uk/vol1/fastq/SRR390/SRR390728/SRR390728_1.fastq.gz",
             true,
         ),
         Target::Cncb => (
@@ -66,7 +65,7 @@ pub(crate) async fn measure_direct_speed(
         None
     };
     let mut builder = reqwest::Client::builder()
-        .https_only(true)
+        .https_only(url.starts_with("https://"))
         .redirect(reqwest::redirect::Policy::limited(3))
         .connect_timeout(Duration::from_secs(6))
         .timeout(Duration::from_secs(14));

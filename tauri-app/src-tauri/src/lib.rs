@@ -14,89 +14,56 @@ mod native_ui_validation;
 // Validation deliberately leaves write/network IPC unregistered; keep business
 // modules compiled unchanged, including for the explicit invalid-build gate.
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
-mod external_engine;
-mod account_portal;
+pub mod external_engine;
+pub mod account_portal;
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
-mod cloud_download;
+pub mod cloud_download;
+#[cfg(feature = "desktop")]
 mod linux_web;
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
-mod commands;
+pub mod commands;
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
-mod diagnostics_log;
+pub mod diagnostics_log;
+#[cfg(feature = "desktop")]
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
 mod directory;
-mod legacy_aria2;
+pub mod host;
+pub mod legacy_aria2;
+#[cfg(feature = "desktop")]
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
 mod legacy_settings;
-mod managed_mihomo;
+pub mod managed_mihomo;
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
-mod migration;
+pub mod migration;
 mod persistence;
 #[cfg_attr(feature = "native-ui-validation", allow(dead_code))]
-mod preferences;
+pub mod preferences;
 #[cfg(all(unix, feature = "experimental-publication-unix"))]
 mod publication_adapter;
 mod file_protocol;
-mod fastq_repair;
+pub mod fastq_repair;
 #[cfg(not(feature = "native-ui-validation"))]
-mod guided_page;
-#[cfg(all(target_os = "macos", not(feature = "native-ui-validation")))]
+pub mod guided_page;
+#[cfg(all(feature = "desktop", target_os = "macos", not(feature = "native-ui-validation")))]
 mod macos_smoke;
-mod speedtest;
+pub mod speedtest;
 mod rate_sampler;
 mod retries;
+#[cfg(feature = "desktop")]
+mod tauri_adapter;
+#[cfg(feature = "headless-web")]
+pub mod headless_dispatch;
+#[cfg(feature = "headless-web")]
+pub mod headless_server;
 pub mod transfers;
 
+#[cfg(feature = "desktop")]
 use std::sync::Arc;
-#[cfg(not(feature = "native-ui-validation"))]
+#[cfg(all(feature = "desktop", not(feature = "native-ui-validation")))]
 use tauri::{Emitter, Manager};
 
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RuntimeInfo {
-    version: &'static str,
-    runtime: &'static str,
-    os: &'static str,
-    arch: &'static str,
-    release_ready: bool,
-    has_account_session: bool,
-    default_download_directory: Option<String>,
-    migration_capabilities: migration::MigrationCapabilities,
-}
-
-fn os_default_download_directory() -> Option<String> {
-    #[cfg(target_os = "windows")]
-    let candidate = std::env::var_os("USERPROFILE").map(|h| std::path::PathBuf::from(h).join("Desktop"));
-    #[cfg(not(target_os = "windows"))]
-    let candidate = std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join("Downloads"));
-    candidate
-        .filter(|p| p.is_dir())
-        .and_then(|p| p.to_str().map(str::to_owned))
-}
-
-#[tauri::command]
-fn runtime_info() -> RuntimeInfo {
-    RuntimeInfo {
-        version: env!("CARGO_PKG_VERSION"),
-        runtime: "tauri-rust",
-        os: std::env::consts::OS,
-        arch: std::env::consts::ARCH,
-        release_ready: false,
-        has_account_session: commands::HAS_ACCOUNT_SESSION
-            .load(std::sync::atomic::Ordering::SeqCst),
-        default_download_directory: os_default_download_directory(),
-        migration_capabilities: migration::migration_capabilities(),
-    }
-}
-
-#[tauri::command]
-fn transfer_summary(
-    service: tauri::State<'_, Arc<transfers::TransferService>>,
-) -> serde_json::Value {
-    service.summary()
-}
-
 #[cfg(all(
+    feature = "desktop",
     feature = "native-ui-validation",
     debug_assertions,
     target_os = "macos"
@@ -105,7 +72,7 @@ pub fn run() {
     native_ui_validation::run().expect("native UI validation failed closed");
 }
 
-#[cfg(all(windows, not(feature = "native-ui-validation")))]
+#[cfg(all(feature = "desktop", windows, not(feature = "native-ui-validation")))]
 mod windows_single_instance {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
@@ -178,7 +145,7 @@ mod windows_single_instance {
     }
 }
 
-#[cfg(not(feature = "native-ui-validation"))]
+#[cfg(all(feature = "desktop", not(feature = "native-ui-validation")))]
 pub fn run() {
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -257,93 +224,93 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            runtime_info,
-            transfer_summary,
-            external_engine::external_choose_tool,
-            external_engine::external_tool_paths,
-            external_engine::external_inspect_tools,
-            external_engine::external_open_download,
-            external_engine::external_plugin_download_spec,
-            external_engine::external_install_downloaded_plugin,
-            external_engine::launch_extraction_browser,
-            external_engine::external_engine_assignments,
-            external_engine::external_set_engine_assignment,
-            external_engine::external_direct,
-            external_engine::external_stop,
-            commands::choose_download_directory,
-            commands::get_preferences,
+            tauri_adapter::runtime_info,
+            tauri_adapter::transfer_summary,
+            tauri_adapter::external_choose_tool,
+            tauri_adapter::external_tool_paths,
+            tauri_adapter::external_inspect_tools,
+            tauri_adapter::external_open_download,
+            tauri_adapter::external_plugin_download_spec,
+            tauri_adapter::external_install_downloaded_plugin,
+            tauri_adapter::launch_extraction_browser,
+            tauri_adapter::external_engine_assignments,
+            tauri_adapter::external_set_engine_assignment,
+            tauri_adapter::external_direct,
+            tauri_adapter::external_stop,
+            tauri_adapter::choose_download_directory,
+            tauri_adapter::get_preferences,
             legacy_settings::choose_legacy_settings,
-            legacy_aria2::legacy_aria2_status,
-            legacy_aria2::choose_legacy_aria2,
-            legacy_aria2::start_legacy_aria2,
-            legacy_aria2::cancel_legacy_aria2,
-            commands::choose_legacy_import_preview,
-            commands::choose_legacy_compatibility_preview,
-            commands::get_legacy_preview_page,
-            commands::commit_legacy_import,
-            commands::cancel_legacy_import,
-            commands::get_imported_history,
-            commands::choose_legacy_compatibility_commit_preview,
-            commands::confirm_legacy_compatibility_import,
-            commands::commit_legacy_compatibility_import,
-            commands::get_compatibility_imported_history,
-            commands::get_legacy_compatibility_commit_status,
-            commands::update_preferences,
-            commands::reset_local_settings,
-            commands::submit_official_download,
-            diagnostics_log::get_logs_list,
-            diagnostics_log::read_log_content,
-            diagnostics_log::delete_log,
-            diagnostics_log::upload_log_content,
-            commands::open_external_url,
-            commands::resolve_accession,
-            commands::resolve_project_index,
-            commands::check_run_source,
-            commands::fetch_hra_md5,
-            commands::probe_source,
-            commands::account_action,
-            commands::account_logout,
-            commands::acceleration_status,
-            commands::enable_acceleration,
-            commands::optimize_acceleration,
-            commands::disable_acceleration,
-            guided_page::read_guided_public_page,
-            speedtest::measure_direct_speed,
-            account_portal::open_account_portal,
-            account_portal::open_order_cashier,
-            account_portal::check_pro_release,
-            account_portal::prepare_pro_release,
-            account_portal::install_pro_release,
-            account_portal::open_pro_downloads,
-            account_portal::open_cloud_workspace,
-            cloud_download::cloud_download_action,
-            cloud_download::open_cloud_external_url,
+            tauri_adapter::legacy_aria2_status,
+            tauri_adapter::choose_legacy_aria2,
+            tauri_adapter::start_legacy_aria2,
+            tauri_adapter::cancel_legacy_aria2,
+            tauri_adapter::choose_legacy_import_preview,
+            tauri_adapter::choose_legacy_compatibility_preview,
+            tauri_adapter::get_legacy_preview_page,
+            tauri_adapter::commit_legacy_import,
+            tauri_adapter::cancel_legacy_import,
+            tauri_adapter::get_imported_history,
+            tauri_adapter::choose_legacy_compatibility_commit_preview,
+            tauri_adapter::confirm_legacy_compatibility_import,
+            tauri_adapter::commit_legacy_compatibility_import,
+            tauri_adapter::get_compatibility_imported_history,
+            tauri_adapter::get_legacy_compatibility_commit_status,
+            tauri_adapter::update_preferences,
+            tauri_adapter::reset_local_settings,
+            tauri_adapter::submit_official_download,
+            tauri_adapter::get_logs_list,
+            tauri_adapter::read_log_content,
+            tauri_adapter::delete_log,
+            tauri_adapter::upload_log_content,
+            tauri_adapter::open_external_url,
+            tauri_adapter::resolve_accession,
+            tauri_adapter::resolve_project_index,
+            tauri_adapter::check_run_source,
+            tauri_adapter::fetch_hra_md5,
+            tauri_adapter::probe_source,
+            tauri_adapter::account_action,
+            tauri_adapter::account_logout,
+            tauri_adapter::acceleration_status,
+            tauri_adapter::enable_acceleration,
+            tauri_adapter::optimize_acceleration,
+            tauri_adapter::disable_acceleration,
+            tauri_adapter::read_guided_public_page,
+            tauri_adapter::measure_direct_speed,
+            tauri_adapter::open_account_portal,
+            tauri_adapter::open_order_cashier,
+            tauri_adapter::check_pro_release,
+            tauri_adapter::prepare_pro_release,
+            tauri_adapter::install_pro_release,
+            tauri_adapter::open_pro_downloads,
+            tauri_adapter::open_cloud_workspace,
+            tauri_adapter::cloud_download_action,
+            tauri_adapter::open_cloud_external_url,
             linux_web::linux_web_scan,
             linux_web::linux_web_connect,
             linux_web::linux_web_disconnect,
             linux_web::linux_web_status,
             linux_web::linux_web_open,
-            managed_mihomo::inspect_engine_resources,
-            fastq_repair::start_fastq_repair,
-            fastq_repair::fastq_repair_status,
-            commands::submit_transfers,
-            commands::list_transfers,
-            commands::list_transfer_snapshot,
-            commands::verify_transfer_md5,
-            commands::begin_history_md5,
-            commands::stop_history_md5,
-            commands::redownload_mismatch,
-            commands::forget_transfer_history,
-            commands::forget_transfer_history_and_files,
-            commands::open_transfer_directory,
-            commands::open_directory_path,
-            commands::pause_transfer,
-            commands::resume_transfer,
-            commands::cancel_transfer,
-            commands::retry_transfer,
-            commands::retry_transfer_persistence,
-            commands::authorize_transfer,
-            commands::reauthorize_transfer_source
+            tauri_adapter::inspect_engine_resources,
+            tauri_adapter::start_fastq_repair,
+            tauri_adapter::fastq_repair_status,
+            tauri_adapter::submit_transfers,
+            tauri_adapter::list_transfers,
+            tauri_adapter::list_transfer_snapshot,
+            tauri_adapter::verify_transfer_md5,
+            tauri_adapter::begin_history_md5,
+            tauri_adapter::stop_history_md5,
+            tauri_adapter::redownload_mismatch,
+            tauri_adapter::forget_transfer_history,
+            tauri_adapter::forget_transfer_history_and_files,
+            tauri_adapter::open_transfer_directory,
+            tauri_adapter::open_directory_path,
+            tauri_adapter::pause_transfer,
+            tauri_adapter::resume_transfer,
+            tauri_adapter::cancel_transfer,
+            tauri_adapter::retry_transfer,
+            tauri_adapter::retry_transfer_persistence,
+            tauri_adapter::authorize_transfer,
+            tauri_adapter::reauthorize_transfer_source
         ])
         .build(tauri::generate_context!());
     let app = match built {
@@ -383,7 +350,7 @@ pub fn run() {
 mod tests {
     #[test]
     fn development_build_does_not_claim_release_acceptance() {
-        let info = super::runtime_info();
+        let info = super::host::build_runtime_info("desktop", true);
         assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
         assert_eq!(info.runtime, "tauri-rust");
         assert!(!info.release_ready);

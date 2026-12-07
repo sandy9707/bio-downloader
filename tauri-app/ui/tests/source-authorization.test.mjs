@@ -27,7 +27,7 @@ test('explicit submit clears URL, native refreshed snapshot enables separate res
  assert.match(app,/if \(action === 'authorize'\) \{ sourceAuthorization.open\(task\); return; \}/);
  assert.match(app,/await invoke\(COMMANDS\[action\], args\)/);
  const lib=await readFile(new URL('../../src-tauri/src/lib.rs',import.meta.url),'utf8');
- assert.match(lib,/commands::reauthorize_transfer_source/);
+ assert.match(lib,/tauri_adapter::reauthorize_transfer_source/);
  const validation=await readFile(new URL('../../src-tauri/src/native_ui_validation.rs',import.meta.url),'utf8');
  assert.doesNotMatch(validation,/reauthorize_transfer_source/);
 });

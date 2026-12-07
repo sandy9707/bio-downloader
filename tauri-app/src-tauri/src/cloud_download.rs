@@ -152,9 +152,8 @@ fn build_http_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
         .map_err(|_| "网络客户端初始化失败".to_string())
 }
 
-#[tauri::command]
-pub async fn cloud_download_action(
-    account: tauri::State<'_, super::commands::AccountState>,
+pub(crate) async fn cloud_download_action_core(
+    account: &super::commands::AccountState,
     request: Value,
 ) -> Result<Value, String> {
     let input = request
@@ -550,8 +549,7 @@ pub async fn cloud_download_action(
     }
 }
 
-#[tauri::command]
-pub async fn open_cloud_external_url(url: String) -> Result<(), String> {
+pub(crate) fn validate_cloud_external_url(url: &str) -> Result<String, String> {
     let trimmed = url.trim();
     let parsed = validate_https_no_creds(trimmed).ok_or_else(|| "仅支持安全 HTTPS 链接".to_string())?;
     let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
@@ -565,8 +563,13 @@ pub async fn open_cloud_external_url(url: String) -> Result<(), String> {
     if !allowed_host && !is_known_checkout {
         return Err("不支持打开此外部域名".into());
     }
-    let href = parsed.to_string();
-    tauri::async_runtime::spawn_blocking(move || super::account_portal::open_validated_url(&href))
+    Ok(parsed.to_string())
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) async fn open_cloud_external_url_desktop(url: String) -> Result<(), String> {
+    let href = validate_cloud_external_url(&url)?;
+    tokio::task::spawn_blocking(move || super::account_portal::open_validated_url(&href))
         .await
         .map_err(|_| "打开浏览器失败".to_string())?
 }

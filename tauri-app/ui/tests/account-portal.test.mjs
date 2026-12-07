@@ -55,7 +55,7 @@ test('UI wiring has one explicit button, no credential reads or remote embed; no
   assert.match(app, /\$\('store-open'\)\.addEventListener\('click', \(\) => void accountPortal\.open\(\)\)/);
   assert.doesNotMatch(html, /<iframe|href="https:\/\/biodown/);
   const host = read('../../src-tauri/src/lib.rs');
-  assert.match(host, /account_portal::open_account_portal,/);
+  assert.match(host, /tauri_adapter::open_account_portal,/);
   const validation = read('../../src-tauri/src/native_ui_validation.rs');
   assert.doesNotMatch(validation, /open_account_portal/);
 });

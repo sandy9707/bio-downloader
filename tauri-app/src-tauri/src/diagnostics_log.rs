@@ -11,7 +11,6 @@ use std::{
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::State;
 
 const UPLOAD_LOG_ENDPOINT: &str = "https://biodown.ye.aimeals.cn/api/user/upload-log";
 const MAX_LOG_RETENTION_SECS: u64 = 7 * 24 * 60 * 60;
@@ -181,10 +180,9 @@ fn resolve_safe_log_path(filename: &str) -> Result<PathBuf, String> {
     Ok(dir.join(trimmed))
 }
 
-#[tauri::command]
-pub async fn get_logs_list() -> Result<Vec<LogEntryDto>, String> {
+pub(crate) async fn get_logs_list_core() -> Result<Vec<LogEntryDto>, String> {
     let dir = log_dir()?.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         prune_old_logs(&dir);
         let mut logs = Vec::new();
         let Ok(entries) = fs::read_dir(&dir) else {
@@ -220,10 +218,9 @@ pub async fn get_logs_list() -> Result<Vec<LogEntryDto>, String> {
     .map_err(|_| "读取日志列表中断".to_string())?
 }
 
-#[tauri::command]
-pub async fn read_log_content(filename: String) -> Result<String, String> {
+pub(crate) async fn read_log_content_core(filename: String) -> Result<String, String> {
     let path = resolve_safe_log_path(&filename)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let bytes = fs::read(&path).map_err(|_| "日志文件不存在或无法读取".to_string())?;
         let slice = if bytes.len() > MAX_LOG_BYTES {
             &bytes[bytes.len() - MAX_LOG_BYTES..]
@@ -236,10 +233,9 @@ pub async fn read_log_content(filename: String) -> Result<String, String> {
     .map_err(|_| "读取日志内容中断".to_string())?
 }
 
-#[tauri::command]
-pub async fn delete_log(filename: String) -> Result<bool, String> {
+pub(crate) async fn delete_log_core(filename: String) -> Result<bool, String> {
     let path = resolve_safe_log_path(&filename)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         if path.exists() {
             fs::remove_file(&path).map_err(|_| "删除日志文件失败".to_string())?;
         }
@@ -249,9 +245,8 @@ pub async fn delete_log(filename: String) -> Result<bool, String> {
     .map_err(|_| "删除日志中断".to_string())?
 }
 
-#[tauri::command]
-pub async fn upload_log_content(
-    session: State<'_, std::sync::Arc<SessionPersistence>>,
+pub(crate) async fn upload_log_content_core(
+    session: &SessionPersistence,
     filename: String,
     content: Option<String>,
 ) -> Result<serde_json::Value, String> {

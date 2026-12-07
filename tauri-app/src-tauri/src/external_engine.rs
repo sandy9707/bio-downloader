@@ -5,28 +5,32 @@ use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{Read, Write},
-    net::TcpListener,
+    io::Read,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Mutex, OnceLock,
+        Mutex,
     },
     time::Duration,
 };
+#[cfg(feature = "desktop")]
+use std::{io::Write, net::TcpListener, sync::OnceLock};
+#[cfg(feature = "desktop")]
 use tauri::{Emitter, Manager};
+#[cfg(feature = "desktop")]
 use tauri_plugin_dialog::{DialogExt, FilePath};
 type Answer<T> = Result<T, String>;
 static CHILD: Mutex<Option<Child>> = Mutex::new(None);
+#[cfg(feature = "desktop")]
 static BROWSER_CHILD: Mutex<Option<Child>> = Mutex::new(None);
+#[cfg(feature = "desktop")]
 static BROWSER_BRIDGE: OnceLock<(u16, String)> = OnceLock::new();
 static CANCEL_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static EXITING: AtomicBool = AtomicBool::new(false);
 static BUSY: Mutex<()> = Mutex::new(());
-fn database(app: &tauri::AppHandle) -> Answer<Connection> {
-    let root = app.path().app_data_dir().map_err(|_| "应用目录不可用")?;
-    fs::create_dir_all(&root).map_err(|_| "无法创建应用目录")?;
+fn database_at(root: &Path) -> Answer<Connection> {
+    fs::create_dir_all(root).map_err(|_| "无法创建应用目录")?;
     let db =
         Connection::open(root.join("external-engines.sqlite")).map_err(|_| "无法打开引擎设置")?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS tools(kind TEXT PRIMARY KEY,path TEXT NOT NULL,digest TEXT NOT NULL); CREATE TABLE IF NOT EXISTS assignments(slot TEXT PRIMARY KEY,engine TEXT NOT NULL);").map_err(|_|"无法读取引擎设置")?;
@@ -82,9 +86,19 @@ fn authorize(db: &Connection, kind: &str, choice: &Path) -> Answer<()> {
     .map_err(|_| "无法保存授权路径")?;
     Ok(())
 }
-#[tauri::command]
-pub async fn external_choose_tool(window: tauri::Window, kind: String) -> Answer<Option<String>> {
-    tauri::async_runtime::spawn_blocking(move || {
+pub(crate) fn authorize_tool_path(data_dir: &Path, kind: &str, choice: &Path) -> Answer<String> {
+    let db = database_at(data_dir)?;
+    authorize(&db, kind, choice)?;
+    let canon = choice.canonicalize().map_err(|_| "无法读取已选程序")?;
+    Ok(canon.display().to_string())
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) async fn external_choose_tool_desktop(
+    window: tauri::Window,
+    kind: String,
+) -> Answer<Option<String>> {
+    tokio::task::spawn_blocking(move || {
         let name = tool_name(&kind)?;
         let selected = window
             .dialog()
@@ -95,17 +109,22 @@ pub async fn external_choose_tool(window: tauri::Window, kind: String) -> Answer
         let Some(FilePath::Path(path)) = selected else {
             return Ok(None);
         };
-        authorize(&database(window.app_handle())?, &kind, &path)?;
+        let data_dir = window
+            .app_handle()
+            .path()
+            .app_data_dir()
+            .map_err(|_| "应用目录不可用")?;
+        authorize(&database_at(&data_dir)?, &kind, &path)?;
         Ok(Some(path.display().to_string()))
     })
     .await
     .map_err(|_| "选择程序中断")?
 }
-#[tauri::command]
-pub fn external_tool_paths(
-    app: tauri::AppHandle,
+
+pub(crate) fn external_tool_paths_core(
+    data_dir: &Path,
 ) -> Answer<std::collections::BTreeMap<String, String>> {
-    let db = database(&app)?;
+    let db = database_at(data_dir)?;
     let mut stmt = db
         .prepare("SELECT kind,path FROM tools")
         .map_err(|_| "无法读取程序路径")?;
@@ -115,11 +134,11 @@ pub fn external_tool_paths(
     rows.collect::<Result<_, _>>()
         .map_err(|_| "读取程序路径失败".into())
 }
-#[tauri::command]
-pub fn external_engine_assignments(
-    app: tauri::AppHandle,
+
+pub(crate) fn external_engine_assignments_core(
+    data_dir: &Path,
 ) -> Answer<std::collections::BTreeMap<String, String>> {
-    let db = database(&app)?;
+    let db = database_at(data_dir)?;
     let mut stmt = db
         .prepare("SELECT slot,engine FROM assignments")
         .map_err(|_| "无法读取引擎分配")?;
@@ -129,9 +148,9 @@ pub fn external_engine_assignments(
     rows.collect::<Result<_, _>>()
         .map_err(|_| "读取引擎分配失败".into())
 }
-#[tauri::command]
-pub fn external_set_engine_assignment(
-    app: tauri::AppHandle,
+
+pub(crate) fn external_set_engine_assignment_core(
+    data_dir: &Path,
     slot: String,
     engine: String,
 ) -> Answer<()> {
@@ -149,7 +168,7 @@ pub fn external_set_engine_assignment(
     if !valid {
         return Err("无效的下载类型或引擎选项".into());
     }
-    let db = database(&app)?;
+    let db = database_at(data_dir)?;
     db.execute(
         "INSERT OR REPLACE INTO assignments(slot,engine) VALUES(?,?)",
         params![slot, engine],
@@ -157,11 +176,29 @@ pub fn external_set_engine_assignment(
     .map_err(|_| "无法保存引擎分配")?;
     Ok(())
 }
-pub(crate) fn reset_assignments(app: &tauri::AppHandle) {
-    if let Ok(db) = database(app) {
+
+pub(crate) fn reset_assignments_core(data_dir: &Path) {
+    if let Ok(db) = database_at(data_dir) {
         let _ = db.execute("DELETE FROM assignments", []);
     }
 }
+
+pub(crate) fn bundled_linux_binary(resource_dir: &Path, kind: &str) -> Option<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let candidate = match kind {
+        "aria2" => resource_dir.join("bin/linux/aria2/aria2c"),
+        "axel" => resource_dir.join("bin/linux/axel"),
+        _ => return None,
+    };
+    candidate.is_file().then_some(candidate)
+}
+
+pub(crate) fn has_bundled_linux_aria2(resource_dir: &Path) -> bool {
+    bundled_linux_binary(resource_dir, "aria2").is_some()
+}
+
 fn binary(db: &Connection, kind: &str) -> Answer<PathBuf> {
     let (path, hash): (String, String) = db
         .query_row("SELECT path,digest FROM tools WHERE kind=?", [kind], |r| {
@@ -176,28 +213,32 @@ fn binary(db: &Connection, kind: &str) -> Answer<PathBuf> {
     }
     Ok(p)
 }
-fn resolve_binary(app: &tauri::AppHandle, db: &Connection, kind: &str) -> Answer<PathBuf> {
+fn resolve_binary(
+    data_dir: &Path,
+    resource_dir: Option<&Path>,
+    db: &Connection,
+    kind: &str,
+) -> Answer<PathBuf> {
     if let Ok(p) = binary(db, kind) {
         return Ok(p);
     }
     let exe = tool_name(kind)?;
-    if let Ok(root) = app.path().app_data_dir() {
-        let plugins_root = root.join("plugins");
-        if let Some(installed) = find_installed_plugin_binary(&plugins_root, kind, exe) {
-            return Ok(installed);
-        }
+    let plugins_root = data_dir.join("plugins");
+    if let Some(installed) = find_installed_plugin_binary(&plugins_root, kind, exe) {
+        return Ok(installed);
     }
-    if kind == "aria2" {
-        if let Ok(resource_dir) = app.path().resource_dir() {
-            if crate::legacy_aria2::verify_bundled_binary(&resource_dir) {
-                let bundled = resource_dir.join("legacy-aria2").join(if cfg!(windows) {
-                    "aria2c.exe"
-                } else {
-                    "bin/aria2c"
-                });
-                if bundled.is_file() {
-                    return Ok(bundled);
-                }
+    if let Some(res_dir) = resource_dir {
+        if let Some(bundled) = bundled_linux_binary(res_dir, kind) {
+            return Ok(bundled);
+        }
+        if kind == "aria2" && crate::legacy_aria2::verify_bundled_binary(res_dir) {
+            let bundled = res_dir.join("legacy-aria2").join(if cfg!(windows) {
+                "aria2c.exe"
+            } else {
+                "bin/aria2c"
+            });
+            if bundled.is_file() {
+                return Ok(bundled);
             }
         }
     }
@@ -296,6 +337,13 @@ fn run(
                 "--split=16",
                 "--max-connection-per-server=16",
             ]);
+            if let Some(ca) = bin
+                .parent()
+                .map(|d| d.join("ca-certificates.crt"))
+                .filter(|p| p.is_file())
+            {
+                cmd.arg(format!("--ca-certificate={}", ca.display()));
+            }
             if let Some(proxy) = effective_proxy {
                 cmd.args([
                     format!("--all-proxy={proxy}"),
@@ -323,6 +371,13 @@ fn run(
                 "--speed-limit",
                 "1",
             ]);
+            if let Some(ca) = bin
+                .parent()
+                .map(|d| d.join("ca-certificates.crt"))
+                .filter(|p| p.is_file())
+            {
+                cmd.arg(format!("--ca-certificate={}", ca.display()));
+            }
             if let Some(proxy) = effective_proxy {
                 cmd.args(["--proxy", proxy]);
             } else {
@@ -332,11 +387,25 @@ fn run(
         }
         "biodl-fetch" => {
             cmd.args(["download", url.as_str(), "-o", "payload", "--segments", "6", "--json"]);
+            if let Some(ca) = bin
+                .parent()
+                .map(|d| d.join("ca-certificates.crt"))
+                .filter(|p| p.is_file())
+            {
+                cmd.arg(format!("--ca-certificate={}", ca.display()));
+            }
             if let Some(proxy) = effective_proxy {
                 cmd.args(["--proxy", proxy]);
             }
         }
         "axel" => {
+            if let Some(ca) = bin
+                .parent()
+                .map(|d| d.join("ca-certificates.crt"))
+                .filter(|p| p.is_file())
+            {
+                cmd.arg(format!("--ca-certificate={}", ca.display()));
+            }
             if let Some(proxy) = effective_proxy {
                 cmd.env("http_proxy", proxy)
                     .env("https_proxy", proxy)
@@ -401,10 +470,10 @@ fn run(
     publish_exclusive(&payload, destination)?;
     Ok(meta.len())
 }
-#[tauri::command]
-pub async fn external_direct(
-    app: tauri::AppHandle,
-    transfers: tauri::State<'_, std::sync::Arc<crate::transfers::TransferService>>,
+pub(crate) async fn external_direct_core(
+    data_dir: &Path,
+    resource_dir: Option<&Path>,
+    transfers: &std::sync::Arc<crate::transfers::TransferService>,
     kind: String,
     request: SubmitRequest,
     proxy_url: Option<String>,
@@ -428,9 +497,9 @@ pub async fn external_direct(
         NetworkMode::Direct => None,
     };
     crate::transfers::prepare_directory(&request).await?;
-    let db = database(&app)?;
-    let bin = resolve_binary(&app, &db, &kind)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    let db = database_at(data_dir)?;
+    let bin = resolve_binary(data_dir, resource_dir, &db, &kind)?;
+    tokio::task::spawn_blocking(move || {
         run(
             &bin,
             &kind,
@@ -446,6 +515,7 @@ pub async fn external_direct(
 pub fn shutdown() {
     EXITING.store(true, Ordering::SeqCst);
     stop();
+    #[cfg(feature = "desktop")]
     if let Ok(mut g) = BROWSER_CHILD.lock() {
         if let Some(mut ch) = g.take() {
             let _ = ch.kill();
@@ -522,10 +592,12 @@ fn find_in_path(exe: &str) -> Option<PathBuf> {
     None
 }
 
-#[tauri::command]
-pub async fn external_inspect_tools(app: tauri::AppHandle) -> Answer<Vec<EngineToolStatus>> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let saved: std::collections::BTreeMap<String, String> = database(&app)
+pub async fn external_inspect_tools_core(
+    data_dir: PathBuf,
+    resource_dir: Option<PathBuf>,
+) -> Answer<Vec<EngineToolStatus>> {
+    tokio::task::spawn_blocking(move || {
+        let saved: std::collections::BTreeMap<String, String> = database_at(&data_dir)
             .and_then(|db| {
                 let mut stmt = db
                     .prepare("SELECT kind,path FROM tools")
@@ -537,13 +609,8 @@ pub async fn external_inspect_tools(app: tauri::AppHandle) -> Answer<Vec<EngineT
                     .map_err(|_| "读取程序路径失败".to_string())
             })
             .unwrap_or_default();
-        let resource_dir = app.path().resource_dir().ok();
         let mut out = Vec::new();
-        let plugins_root = app
-            .path()
-            .app_data_dir()
-            .ok()
-            .map(|d| d.join("plugins"));
+        let plugins_root = Some(data_dir.join("plugins"));
         for (kind, exe) in [
             ("biodl-browser", "biodl-browser"),
             ("biodl-fetch", "biodl-fetch"),
@@ -592,26 +659,37 @@ pub async fn external_inspect_tools(app: tauri::AppHandle) -> Answer<Vec<EngineT
                     }
                 }
             }
-            if kind == "aria2" {
-                if let Some(root) = resource_dir.as_deref() {
-                    if crate::legacy_aria2::verify_bundled_binary(root) {
-                        let bundled = root.join("legacy-aria2").join(if cfg!(windows) {
-                            "aria2c.exe"
-                        } else {
-                            "bin/aria2c"
-                        });
-                        let ver = probe_binary_version(&bundled, kind)
-                            .unwrap_or_else(|| "随包内置 aria2c".into());
-                        out.push(EngineToolStatus {
-                            kind: kind.into(),
-                            available: true,
-                            source: "bundled".into(),
-                            version: Some(ver.clone()),
-                            path: Some(bundled.display().to_string()),
-                            detail: format!("软件随包内置 · {ver}"),
-                        });
-                        continue;
-                    }
+            if let Some(root) = resource_dir.as_deref() {
+                if let Some(bundled) = bundled_linux_binary(root, kind) {
+                    let ver = probe_binary_version(&bundled, kind)
+                        .unwrap_or_else(|| format!("随包内置 {exe}"));
+                    out.push(EngineToolStatus {
+                        kind: kind.into(),
+                        available: true,
+                        source: "bundled".into(),
+                        version: Some(ver.clone()),
+                        path: Some(bundled.display().to_string()),
+                        detail: format!("软件随包内置 · {ver}"),
+                    });
+                    continue;
+                }
+                if kind == "aria2" && crate::legacy_aria2::verify_bundled_binary(root) {
+                    let bundled = root.join("legacy-aria2").join(if cfg!(windows) {
+                        "aria2c.exe"
+                    } else {
+                        "bin/aria2c"
+                    });
+                    let ver = probe_binary_version(&bundled, kind)
+                        .unwrap_or_else(|| "随包内置 aria2c".into());
+                    out.push(EngineToolStatus {
+                        kind: kind.into(),
+                        available: true,
+                        source: "bundled".into(),
+                        version: Some(ver.clone()),
+                        path: Some(bundled.display().to_string()),
+                        detail: format!("软件随包内置 · {ver}"),
+                    });
+                    continue;
                 }
             }
             if let Some(found) = find_in_path(exe) {
@@ -711,16 +789,11 @@ pub struct PluginDownloadSpec {
     pub auto_install: bool,
 }
 
-#[tauri::command]
-pub async fn external_plugin_download_spec(
-    app: tauri::AppHandle,
+pub(crate) async fn external_plugin_download_spec_core(
+    data_dir: &Path,
     kind: String,
 ) -> Answer<PluginDownloadSpec> {
-    let download_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|_| "应用目录不可用".to_string())?
-        .join("plugin-downloads");
+    let download_dir = data_dir.join("plugin-downloads");
     fs::create_dir_all(&download_dir).map_err(|_| "无法创建插件下载目录".to_string())?;
     let is_win = cfg!(windows);
     let is_mac_arm64 = cfg!(all(target_os = "macos", target_arch = "aarch64"));
@@ -794,24 +867,18 @@ pub async fn external_plugin_download_spec(
     })
 }
 
-#[tauri::command]
-pub async fn external_install_downloaded_plugin(
-    app: tauri::AppHandle,
+pub(crate) async fn external_install_downloaded_plugin_core(
+    data_dir: PathBuf,
     kind: String,
     archive_path: String,
 ) -> Answer<String> {
     let exe_name = tool_name(&kind)?.to_owned();
-    let app_clone = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let src = PathBuf::from(&archive_path);
         if !src.is_file() {
             return Err("下载的插件文件不存在".into());
         }
-        let plugins_root = app_clone
-            .path()
-            .app_data_dir()
-            .map_err(|_| "应用目录不可用".to_string())?
-            .join("plugins");
+        let plugins_root = data_dir.join("plugins");
         let target_dir = plugins_root.join(&kind);
         if target_dir.exists() {
             let _ = fs::remove_dir_all(&target_dir);
@@ -884,13 +951,14 @@ pub async fn external_install_downloaded_plugin(
                 let _ = fs::set_permissions(&bin, perm);
             }
         }
-        authorize(&database(&app_clone)?, &kind, &bin)?;
+        authorize(&database_at(&data_dir)?, &kind, &bin)?;
         Ok(bin.display().to_string())
     })
     .await
     .map_err(|_| "插件安装过程被中断".to_string())?
 }
 
+#[cfg(feature = "desktop")]
 fn ensure_browser_bridge(app: &tauri::AppHandle) -> Answer<(u16, String)> {
     if let Some(pair) = BROWSER_BRIDGE.get() {
         return Ok(pair.clone());
@@ -967,10 +1035,10 @@ fn ensure_browser_bridge(app: &tauri::AppHandle) -> Answer<(u16, String)> {
     Ok((port, token))
 }
 
-#[tauri::command]
-pub async fn launch_extraction_browser(
+#[cfg(feature = "desktop")]
+pub(crate) async fn launch_extraction_browser_desktop(
     app: tauri::AppHandle,
-    transfers: tauri::State<'_, std::sync::Arc<crate::transfers::TransferService>>,
+    transfers: &std::sync::Arc<crate::transfers::TransferService>,
     theme: Option<String>,
 ) -> Answer<serde_json::Value> {
     let data_dir = app
@@ -978,7 +1046,7 @@ pub async fn launch_extraction_browser(
         .app_data_dir()
         .map_err(|_| "应用目录不可用".to_string())?;
     let plugins_root = data_dir.join("plugins");
-    let bin = database(&app)
+    let bin = database_at(&data_dir)
         .ok()
         .and_then(|db| binary(&db, "biodl-browser").ok())
         .or_else(|| find_installed_plugin_binary(&plugins_root, "biodl-browser", "biodl-browser"));
@@ -1029,25 +1097,28 @@ pub async fn launch_extraction_browser(
     }))
 }
 
-#[tauri::command]
-pub async fn external_open_download(kind: String) -> Answer<String> {
-    let url = match kind.as_str() {
-        "biodl-browser" => "https://biodown-pro.ye.aimeals.cn/downloads/plugins/",
-        "biodl-fetch" => "https://github.com/sandy9707/BioDownloader-Engine/releases",
-        "aria2" => "https://github.com/aria2/aria2/releases",
-        "axel" => "https://github.com/axel-download-accelerator/axel/releases",
-        "curl" => "https://curl.se/download.html",
-        _ => return Err("未知的下载引擎".into()),
-    };
+pub(crate) fn external_download_url(kind: &str) -> Answer<&'static str> {
+    match kind {
+        "biodl-browser" => Ok("https://biodown-pro.ye.aimeals.cn/downloads/plugins/"),
+        "biodl-fetch" => Ok("https://github.com/sandy9707/BioDownloader-Engine/releases"),
+        "aria2" => Ok("https://github.com/aria2/aria2/releases"),
+        "axel" => Ok("https://github.com/axel-download-accelerator/axel/releases"),
+        "curl" => Ok("https://curl.se/download.html"),
+        _ => Err("未知的下载引擎".into()),
+    }
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) async fn external_open_download_desktop(kind: String) -> Answer<String> {
+    let url = external_download_url(&kind)?;
     let href = url.to_owned();
-    tauri::async_runtime::spawn_blocking(move || crate::account_portal::open_validated_url(&href))
+    tokio::task::spawn_blocking(move || crate::account_portal::open_validated_url(&href))
         .await
         .map_err(|_| "无法打开下载页".to_string())??;
     Ok(url.into())
 }
 
-#[tauri::command]
-pub fn external_stop() {
+pub(crate) fn external_stop_core() {
     stop()
 }
 #[cfg(test)]

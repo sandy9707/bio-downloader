@@ -218,7 +218,7 @@ impl MigrationService {
     }
     pub fn start_expiry(service: &Arc<Self>) {
         let weak = Arc::downgrade(service);
-        tauri::async_runtime::spawn(async move {
+        tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 let Some(service) = weak.upgrade() else {

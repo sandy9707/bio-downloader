@@ -420,7 +420,7 @@ pub(crate) async fn start_account_subscription(
     Ok(())
 }
 
-pub(crate) struct RouteOwner {
+pub struct RouteOwner {
     generation: std::sync::atomic::AtomicU64,
     subscription_counts: Mutex<Option<(u64, (usize, usize))>>,
     tier_snapshot: Mutex<Option<(u64, NodeTierSnapshot)>>,
@@ -459,7 +459,8 @@ impl RouteOwner {
                 // Resource verification is not account authorization or active-route readiness.
                 launch_supported: cfg!(any(
                     all(target_os = "macos", target_arch = "aarch64"),
-                    all(target_os = "windows", target_arch = "x86_64", target_env = "msvc")
+                    all(target_os = "windows", target_arch = "x86_64", target_env = "msvc"),
+                    all(target_os = "linux", target_arch = "x86_64")
                 )),
             },
             Ok(None) => ResourceStatus::Unavailable("resource unavailable"),
@@ -1143,14 +1144,18 @@ mod tier_unit_tests {
     }
 }
 
-#[tauri::command]
-pub async fn inspect_engine_resources(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    use tauri::Manager;
-    let root = app.path().resource_dir().map_err(|_| "无法定位安装资源目录")?;
-    tauri::async_runtime::spawn_blocking(move || {
+pub(crate) async fn inspect_engine_resources_core(
+    resource_dir: Option<std::path::PathBuf>,
+) -> Result<serde_json::Value, String> {
+    let root = resource_dir.ok_or("无法定位安装资源目录")?;
+    tokio::task::spawn_blocking(move || {
+        let has_aria2 = crate::legacy_aria2::verify_bundled_binary(&root)
+            || crate::external_engine::has_bundled_linux_aria2(&root);
         serde_json::json!({
-            "aria2": crate::legacy_aria2::verify_bundled_binary(&root),
+            "aria2": has_aria2,
             "mihomo": resource::resolve(&root).is_ok(),
         })
-    }).await.map_err(|_| "资源检测中断，请重试".to_string())
+    })
+    .await
+    .map_err(|_| "资源检测中断，请重试".to_string())
 }

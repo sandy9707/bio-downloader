@@ -676,18 +676,16 @@ fn run(input: Input, owner: &Owner) -> Result<(), String> {
     });
     Ok(())
 }
-#[tauri::command]
-pub fn fastq_repair_status(owner: tauri::State<'_, Arc<Owner>>) -> Report {
+pub(crate) fn fastq_repair_status_core(owner: &Arc<Owner>) -> Report {
     owner.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
-#[tauri::command]
-pub async fn start_fastq_repair(
-    service: tauri::State<'_, Arc<TransferService>>,
-    owner: tauri::State<'_, Arc<Owner>>,
+pub(crate) async fn start_fastq_repair_core(
+    service: &Arc<TransferService>,
+    owner: &Arc<Owner>,
     key: TaskKeyDto,
 ) -> Result<(), String> {
     let input = service.repair_input(&key)?;
-    let owner = owner.inner().clone();
+    let owner = Arc::clone(owner);
     {
         let mut r = owner.0.lock().unwrap_or_else(|e| e.into_inner());
         if r.busy {
@@ -703,7 +701,7 @@ pub async fn start_fastq_repair(
             ..Default::default()
         };
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(input, &owner)))
             .unwrap_or(Err("修复执行中断".into()));
         owner.update(|r| {

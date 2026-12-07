@@ -108,8 +108,7 @@ async fn fetch_page(input: String) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-#[tauri::command]
-pub async fn read_guided_public_page(url: String) -> Result<String, String> {
+pub(crate) async fn read_guided_public_page_core(url: String) -> Result<String, String> {
     tokio::time::timeout(Duration::from_secs(10), fetch_page(url))
         .await
         .map_err(|_| "网页读取超时")?

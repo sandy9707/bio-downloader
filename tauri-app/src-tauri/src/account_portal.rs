@@ -1,5 +1,7 @@
 //! Fixed external account portal; never receives URLs or account credentials.
+#[cfg(feature = "desktop")]
 use sha2::{Digest, Sha256};
+#[cfg(feature = "desktop")]
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{
@@ -7,10 +9,11 @@ use std::sync::{
     Mutex,
 };
 use std::time::{Duration, Instant};
+#[cfg(feature = "desktop")]
 use tauri::{Emitter, Manager};
 
-const PORTAL_URL: &str = "https://biodown.ye.aimeals.cn/user/orders";
-const CLOUD_URL: &str = "https://biodown.ye.aimeals.cn/user/cloud";
+pub(crate) const PORTAL_URL: &str = "https://biodown.ye.aimeals.cn/user/orders";
+pub(crate) const CLOUD_URL: &str = "https://biodown.ye.aimeals.cn/user/cloud";
 const OPEN_FAILED: &str = "无法打开系统浏览器，请检查默认浏览器设置后重试。";
 const OPEN_BUSY: &str = "正在请求打开浏览器，请稍候再试。";
 static OPEN_GATE: Mutex<Option<Instant>> = Mutex::new(None);
@@ -190,30 +193,29 @@ pub(crate) fn open_validated_url(destination: &str) -> Result<(), String> {
     guarded_open_url(&OPEN_GATE, destination).map_err(str::to_string)
 }
 
-#[tauri::command]
-pub async fn open_account_portal(request: OpenRequest) -> Result<(), String> {
+#[cfg(feature = "desktop")]
+pub(crate) async fn open_account_portal_desktop(request: OpenRequest) -> Result<(), String> {
     let _ = request;
-    tauri::async_runtime::spawn_blocking(|| guarded_open_url(&OPEN_GATE, PORTAL_URL))
+    tokio::task::spawn_blocking(|| guarded_open_url(&OPEN_GATE, PORTAL_URL))
         .await
         .map_err(|_| OPEN_FAILED.to_string())?
         .map_err(str::to_string)
 }
 
-#[tauri::command]
-pub async fn open_cloud_workspace(request: OpenRequest) -> Result<(), String> {
+#[cfg(feature = "desktop")]
+pub(crate) async fn open_cloud_workspace_desktop(request: OpenRequest) -> Result<(), String> {
     let _ = request;
-    tauri::async_runtime::spawn_blocking(|| guarded_open_url(&OPEN_GATE, CLOUD_URL))
+    tokio::task::spawn_blocking(|| guarded_open_url(&OPEN_GATE, CLOUD_URL))
         .await
         .map_err(|_| OPEN_FAILED.to_string())?
         .map_err(str::to_string)
 }
 
 // The UI supplies an order number only. Fetch the payable URL from the current account.
-#[tauri::command]
-pub async fn open_order_cashier(
-    account: tauri::State<'_, super::commands::AccountState>,
+pub(crate) async fn resolve_order_cashier_url(
+    account: &super::commands::AccountState,
     order_id: String,
-) -> Result<(), String> {
+) -> Result<String, String> {
     if order_id.len() > 80
         || !order_id.starts_with("ORD_")
         || !order_id
@@ -249,13 +251,22 @@ pub async fn open_order_cashier(
     {
         return Err("收银台地址未确认，请通过官网钱包查看订单".into());
     }
-    tauri::async_runtime::spawn_blocking(move || guarded_open_url(&OPEN_GATE, url.as_str()))
+    Ok(url.to_string())
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) async fn open_order_cashier_desktop(
+    account: &super::commands::AccountState,
+    order_id: String,
+) -> Result<(), String> {
+    let url = resolve_order_cashier_url(account, order_id).await?;
+    tokio::task::spawn_blocking(move || guarded_open_url(&OPEN_GATE, url.as_str()))
         .await
         .map_err(|_| OPEN_FAILED.to_string())?
         .map_err(str::to_string)
 }
 
-const DOWNLOAD_PAGE: &str = "https://biodown-pro.ye.aimeals.cn/download";
+pub(crate) const DOWNLOAD_PAGE: &str = "https://biodown-pro.ye.aimeals.cn/download";
 const MAIN_CHANGELOG_API: &str = "https://biodown.ye.aimeals.cn/api/changelog";
 const GH_PROXY_RELEASES_API: &str =
     "https://gh-proxy.org/https://api.github.com/repos/sandy9707/bio-downloader/releases?per_page=15";
@@ -267,10 +278,10 @@ const GH_PROXY_RELEASE_DOWNLOAD_BASE: &str =
 const GITHUB_RELEASE_DOWNLOAD_BASE: &str =
     "https://github.com/sandy9707/bio-downloader/releases/download";
 
-#[tauri::command]
-pub async fn open_pro_downloads(request: OpenRequest) -> Result<(), String> {
+#[cfg(feature = "desktop")]
+pub(crate) async fn open_pro_downloads_desktop(request: OpenRequest) -> Result<(), String> {
     let _ = request;
-    tauri::async_runtime::spawn_blocking(|| guarded_open_url(&OPEN_GATE, DOWNLOAD_PAGE))
+    tokio::task::spawn_blocking(|| guarded_open_url(&OPEN_GATE, DOWNLOAD_PAGE))
         .await
         .map_err(|_| OPEN_FAILED.to_string())?
         .map_err(str::to_string)
@@ -944,6 +955,20 @@ async fn fetch_text_limited(
     String::from_utf8(body).map_err(|_| "响应内容编码无效".into())
 }
 
+fn preview_channel_enabled_core(
+    preferences: &crate::preferences::PreferencesService,
+    override_flag: Option<bool>,
+) -> bool {
+    if let Some(flag) = override_flag {
+        return flag;
+    }
+    preferences
+        .get()
+        .ok()
+        .is_some_and(|snap| snap.preferences.preview_channel_enabled)
+}
+
+#[cfg(feature = "desktop")]
 fn preview_channel_enabled(app: &tauri::AppHandle, override_flag: Option<bool>) -> bool {
     if let Some(flag) = override_flag {
         return flag;
@@ -953,19 +978,19 @@ fn preview_channel_enabled(app: &tauri::AppHandle, override_flag: Option<bool>) 
         .is_some_and(|snap| snap.preferences.preview_channel_enabled)
 }
 
-async fn fetch_latest_release(
-    app: &tauri::AppHandle,
+async fn fetch_latest_release_core(
+    current: &str,
     silent: bool,
     include_preview: bool,
+    events: Option<&dyn crate::host::EventSink>,
 ) -> Result<ReleaseMeta, String> {
     let suffix = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", "aarch64") => "macos-arm64.dmg",
         ("windows", "x86_64") => "windows-x64-setup.exe",
+        ("linux", "x86_64") => "linux-amd64.deb",
         _ => return Err("请在官网确认当前平台支持情况".into()),
     };
-    let current = &app.package_info().version;
-    let current_ver = parse_pro_version(&current.to_string())
-        .unwrap_or((current.major, current.minor, current.patch, true, 0));
+    let current_ver = parse_pro_version(current).unwrap_or((3, 0, 0, true, 0));
     let user_agent = format!("BioDownloader-Pro/{current}");
     let proxy_env = detect_proxy_environment();
     let mut attempts: Vec<UpdateAttemptLog> = Vec::new();
@@ -1012,18 +1037,20 @@ async fn fetch_latest_release(
                         mode.label()
                     ),
                 };
-                emit_update_progress(
-                    app,
-                    serde_json::json!({
-                        "stage": "checking",
-                        "source": source.label(),
-                        "mode": mode.label(),
-                        "fallback": used_fallback,
-                        "step": source_idx + 1,
-                        "totalSteps": sources.len(),
-                        "detail": detail,
-                    }),
-                );
+                if let Some(sink) = events {
+                    sink.emit_json(
+                        "pro-update-progress",
+                        serde_json::json!({
+                            "stage": "checking",
+                            "source": source.label(),
+                            "mode": mode.label(),
+                            "fallback": used_fallback,
+                            "step": source_idx + 1,
+                            "totalSteps": sources.len(),
+                            "detail": detail,
+                        }),
+                    );
+                }
             }
 
             let client = match build_update_client(
@@ -1173,6 +1200,7 @@ impl Drop for UpdateGuard {
     }
 }
 
+#[cfg(feature = "desktop")]
 fn emit_update_progress(app: &tauri::AppHandle, payload: serde_json::Value) {
     let _ = app.emit("pro-update-progress", payload);
 }
@@ -1561,6 +1589,7 @@ fn windows_powershell() -> std::path::PathBuf {
     std::path::PathBuf::from("powershell.exe")
 }
 
+#[cfg(feature = "desktop")]
 async fn download_verified_installer(
     app: &tauri::AppHandle,
     version: &str,
@@ -1653,6 +1682,7 @@ async fn download_verified_installer(
     Ok(())
 }
 
+#[cfg(feature = "desktop")]
 async fn fetch_expected_sha256(
     app: &tauri::AppHandle,
     meta: &ReleaseMeta,
@@ -1747,12 +1777,15 @@ async fn fetch_expected_sha256(
     ))
 }
 
+#[cfg(feature = "desktop")]
 async fn ensure_verified_release(
     app: &tauri::AppHandle,
     silent_check: bool,
     include_preview: bool,
 ) -> Result<(ReleaseMeta, std::path::PathBuf, std::path::PathBuf, bool), String> {
-    let meta = fetch_latest_release(app, silent_check, include_preview).await?;
+    let current = app.package_info().version.to_string();
+    let sink = crate::tauri_adapter::TauriEventSink(app.clone());
+    let meta = fetch_latest_release_core(&current, silent_check, include_preview, Some(&sink)).await?;
     let cache_dir = app
         .path()
         .app_cache_dir()
@@ -1917,6 +1950,7 @@ async fn ensure_verified_release(
     Ok((meta, cache_dir, installer_path, cached))
 }
 
+#[cfg(feature = "desktop")]
 fn teardown_children_before_update(app: &tauri::AppHandle) {
     crate::external_engine::shutdown();
     crate::linux_web::shutdown();
@@ -1928,14 +1962,20 @@ fn teardown_children_before_update(app: &tauri::AppHandle) {
     }
 }
 
-#[tauri::command]
-pub async fn check_pro_release(
-    app: tauri::AppHandle,
+pub(crate) async fn check_pro_release_core(
+    preferences: &crate::preferences::PreferencesService,
+    events: Option<&dyn crate::host::EventSink>,
     silent: Option<bool>,
     include_preview: Option<bool>,
 ) -> Result<serde_json::Value, String> {
-    let preview = preview_channel_enabled(&app, include_preview);
-    let meta = fetch_latest_release(&app, silent.unwrap_or(false), preview).await?;
+    let preview = preview_channel_enabled_core(preferences, include_preview);
+    let meta = fetch_latest_release_core(
+        env!("CARGO_PKG_VERSION"),
+        silent.unwrap_or(false),
+        preview,
+        events,
+    )
+    .await?;
     Ok(serde_json::json!({
         "current": meta.current,
         "latest": meta.latest,
@@ -1953,8 +1993,8 @@ pub async fn check_pro_release(
     }))
 }
 
-#[tauri::command]
-pub async fn prepare_pro_release(
+#[cfg(feature = "desktop")]
+pub(crate) async fn prepare_pro_release_desktop(
     app: tauri::AppHandle,
     include_preview: Option<bool>,
 ) -> Result<serde_json::Value, String> {
@@ -1993,8 +2033,8 @@ pub async fn prepare_pro_release(
     }))
 }
 
-#[tauri::command]
-pub async fn install_pro_release(
+#[cfg(feature = "desktop")]
+pub(crate) async fn install_pro_release_desktop(
     app: tauri::AppHandle,
     include_preview: Option<bool>,
 ) -> Result<serde_json::Value, String> {

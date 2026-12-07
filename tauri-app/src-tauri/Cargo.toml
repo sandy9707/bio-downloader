@@ -8,27 +8,39 @@ publish = false
 name = "biodownloader_pro"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[[bin]]
+name = "biodownloader-pro"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+[[bin]]
+name = "biodl"
+path = "src/bin/biodl.rs"
+required-features = ["headless-web"]
+
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2", features = [], optional = true }
 
 [features]
-default = []
-custom-protocol = ["tauri/custom-protocol"]
-native-ui-validation = []
+default = ["desktop"]
+desktop = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-build"]
+headless-web = ["dep:hyper-util", "dep:http", "dep:http-body-util", "dep:bytes", "dep:futures-util", "hyper/http1", "hyper/server", "tokio/sync"]
+custom-protocol = ["desktop", "tauri/custom-protocol"]
+native-ui-validation = ["desktop"]
 experimental-publication-unix = ["http-transfer/stream-publication-unix"]
 experimental-segmented-publication-host = ["experimental-publication-unix", "http-transfer/segment-staging-writer-unix"]
 experimental-compatibility-migration = ["legacy-import/compatibility-commit-experiment"]
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-dialog = "2"
+tauri = { version = "2", features = [], optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 yaml-rust2 = { version = "=0.10.4", default-features = false }
 rusqlite = { version = "0.32", features = ["bundled"] }
 transfer-core = { path = "../crates/transfer-core" }
 http-transfer = { path = "../crates/http-transfer" }
-tokio = { version = "1", features = ["rt", "time", "net", "fs", "io-util", "macros"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "net", "fs", "io-util", "macros"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }
 fs2 = "0.4"
@@ -40,10 +52,14 @@ reqwest = { version = "=0.12.28", default-features = false, features = ["rustls-
 retry-policy = { path = "../crates/retry-policy" }
 rustls = { version = "0.23", default-features = false, features = ["std"] }
 hyper = { version = "1", default-features = false }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"], optional = true }
+http = { version = "1", optional = true }
+http-body-util = { version = "0.1", optional = true }
+bytes = { version = "1", optional = true }
+futures-util = { version = "0.3", default-features = false, features = ["std"], optional = true }
 source-resolver = { path = "../crates/source-resolver" }
 task-store = { path = "../crates/task-store" }
 legacy-import = { path = "../crates/legacy-import" }
-
 account-client = { path = "../crates/account-client" }
 
 [dev-dependencies]
@@ -54,4 +70,4 @@ libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", default-features = false }
-block2 = { version = "0.6", default-features = false }
+block2 = { version = "0.6", default-features = false, features = ["alloc"] }
