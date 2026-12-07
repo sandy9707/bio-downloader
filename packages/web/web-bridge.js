@@ -3,6 +3,78 @@
   if (window.api) return;
 
   if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('DOMContentLoaded', () => {
+    const versionField = document.getElementById('settingsAppVersion');
+    if (versionField && !window.__TAURI_INTERNALS__ && !document.getElementById('checkLinuxWebUpdate')) {
+      const controls = document.createElement('div');
+      controls.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;margin-top:.55rem';
+      versionField.parentElement.after(controls);
+      const makeBtn = (id, text, cls = 'btn btn-secondary') => {
+        const el = document.createElement('button');
+        Object.assign(el, { id, type: 'button', className: cls, textContent: text });
+        controls.append(el);
+        return el;
+      };
+      const checkBtn = makeBtn('checkLinuxWebUpdate', '检查更新');
+      const copyCmdBtn = makeBtn('copyLinuxUpgradeCmd', '复制升级命令', 'btn btn-primary');
+      const dlDebBtn = makeBtn('downloadLinuxDebInApp', '在下载中心下载 DEB');
+      const pageBtn = makeBtn('openLiteDownloadPageWeb', '前往官网下载页');
+      copyCmdBtn.hidden = dlDebBtn.hidden = true;
+      const status = document.createElement('div');
+      status.id = 'linuxWebUpdateStatus';
+      status.setAttribute('role', 'status');
+      status.style.cssText = 'flex-basis:100%;font-size:.84rem;color:var(--text-muted);line-height:1.5';
+      const cmdBox = document.createElement('pre');
+      cmdBox.id = 'linuxWebUpgradeCmd';
+      cmdBox.hidden = true;
+      cmdBox.style.cssText = 'flex-basis:100%;margin:.25rem 0 0;padding:.55rem .7rem;border-radius:6px;background:var(--bg-card,#fff);border:1px solid var(--border-color);font-size:.76rem;white-space:pre-wrap;word-break:break-all;user-select:all';
+      controls.append(status, cmdBox);
+      let latestInfo = null;
+      pageBtn.onclick = () => window.api.openExternalUrl('https://biodown.ye.aimeals.cn/downloads/lite/download.html');
+      copyCmdBtn.onclick = async () => {
+        if (!latestInfo?.upgradeCommand) return;
+        try {
+          await navigator.clipboard.writeText(latestInfo.upgradeCommand);
+          status.textContent = `已复制 v${latestInfo.latestVersion} 覆盖升级命令（解压后重启 biodl start 即可，历史与文件均保留）。`;
+        } catch (_) {
+          status.textContent = '无法自动写入剪贴板，请直接选中下方命令复制。';
+        }
+      };
+      dlDebBtn.onclick = async () => {
+        if (!latestInfo?.debUrl) return;
+        if (typeof window.enqueueDirectDownloadInLite === 'function') {
+          await window.enqueueDirectDownloadInLite({
+            name: latestInfo.debName || `biodownloader-lite_${latestInfo.latestVersion}_amd64.deb`,
+            url: latestInfo.mirrorUrl || latestInfo.debUrl,
+            sourceLabel: 'Linux 安装包'
+          });
+        } else {
+          window.api.openExternalUrl(latestInfo.debUrl);
+        }
+      };
+      checkBtn.onclick = async () => {
+        checkBtn.disabled = true;
+        status.textContent = '正在检查 Linux 最新版本…';
+        try {
+          const resp = await fetch('/api/public/linux-update', { cache: 'no-store', credentials: 'omit' });
+          const data = await resp.json();
+          if (!resp.ok || data.error) throw new Error(data.error || '检查更新失败');
+          latestInfo = data;
+          if (data.hasUpdate) {
+            copyCmdBtn.hidden = dlDebBtn.hidden = cmdBox.hidden = false;
+            cmdBox.textContent = data.upgradeCommand;
+            status.textContent = `发现新版 Linux v${data.latestVersion}（当前 v${data.currentVersion}，来源：${data.source || '官网'}）。${data.notes || ''}`;
+          } else {
+            copyCmdBtn.hidden = dlDebBtn.hidden = cmdBox.hidden = true;
+            status.textContent = `当前已是最新 Linux 正式版（v${data.currentVersion}，来源：${data.source || '官网'}）。`;
+          }
+        } catch (err) {
+          status.textContent = String(err?.message || err || '检查更新失败，请前往官网下载页查看。');
+        } finally {
+          checkBtn.disabled = false;
+        }
+      };
+    }
+
     const tab = document.getElementById('store-tab'), stock = document.getElementById('webPioneerStock');
     if (!tab || !stock) return;
     let pending = false;

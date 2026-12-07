@@ -258,6 +258,74 @@ class BiodlServer {
       } catch {return this.sendJson(res, 503, {error:'库存暂时无法更新'});}
     }
 
+    if (pathname === '/api/public/linux-update' && req.method === 'GET') {
+      try {
+        const currentVersion = String(await main.callIpcHandler('get-app-version') || '').trim();
+        const parseSemver = v => {
+          const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v || '').trim());
+          return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+        };
+        const isNewer = (cand, cur) => {
+          const a = parseSemver(cand), b = parseSemver(cur);
+          if (!a || !b) return false;
+          for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+          return false;
+        };
+        const axios = require('axios');
+        let latestVersion = '', source = '', notes = '';
+        try {
+          const [dlResp, logResp] = await Promise.all([
+            axios.get('https://biodown.ye.aimeals.cn/downloads/lite/download.html', { timeout: 6000, maxRedirects: 0, maxContentLength: 256 * 1024, proxy: false, responseType: 'text' }),
+            axios.get('https://biodown.ye.aimeals.cn/downloads/lite/changelog.json', { timeout: 6000, maxRedirects: 0, maxContentLength: 256 * 1024, proxy: false }).catch(() => null)
+          ]);
+          const matches = [...String(dlResp.data || '').matchAll(/biodownloader-lite_(\d+\.\d+\.\d+)_amd64\.deb/g)].map(m => m[1]);
+          for (const v of matches) if (!latestVersion || isNewer(v, latestVersion)) latestVersion = v;
+          if (latestVersion) {
+            source = '官网';
+            const list = Array.isArray(logResp?.data) ? logResp.data : [];
+            const entry = list.find(item => item && item.version === latestVersion);
+            if (entry) notes = Array.isArray(entry.notes) ? entry.notes.join('；') : String(entry.tag || '');
+          }
+        } catch (_) {}
+        if (!latestVersion) {
+          const gh = await axios.get('https://api.github.com/repos/sandy9707/bio-downloader/releases?per_page=15', {
+            timeout: 8000, maxRedirects: 2, maxContentLength: 512 * 1024, proxy: false,
+            headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'BioDownloader-Lite-Linux' }
+          });
+          for (const rel of Array.isArray(gh.data) ? gh.data : []) {
+            if (rel.draft || rel.prerelease) continue;
+            for (const asset of Array.isArray(rel.assets) ? rel.assets : []) {
+              const m = /^biodownloader-lite_(\d+\.\d+\.\d+)_amd64\.deb$/.exec(String(asset.name || ''));
+              if (m && (!latestVersion || isNewer(m[1], latestVersion))) {
+                latestVersion = m[1];
+                source = 'GitHub';
+                notes = String(rel.name || '').slice(0, 180);
+              }
+            }
+          }
+        }
+        if (!latestVersion) throw new Error('未能解析 Linux 最新版本号');
+        const hasUpdate = isNewer(latestVersion, currentVersion);
+        const debName = `biodownloader-lite_${latestVersion}_amd64.deb`;
+        const mirrorUrl = `https://gh-proxy.org/https://github.com/sandy9707/bio-downloader/releases/download/lite-v${latestVersion}/${debName}`;
+        const debUrl = `https://biodown.ye.aimeals.cn/downloads/lite/releases/${latestVersion}/${debName}`;
+        return this.sendJson(res, 200, {
+          currentVersion,
+          latestVersion,
+          hasUpdate,
+          source,
+          debName,
+          debUrl,
+          mirrorUrl,
+          downloadPage: 'https://biodown.ye.aimeals.cn/downloads/lite/download.html',
+          upgradeCommand: `mkdir -p "$HOME/.local/share/biodownloader-lite" && cd "$HOME/.local/share/biodownloader-lite" && curl -fL ${mirrorUrl} -o lite.deb && dpkg-deb -x lite.deb .`,
+          notes
+        });
+      } catch (err) {
+        return this.sendJson(res, 503, { error: '检查更新失败，请稍后重试或前往官网下载页查看' });
+      }
+    }
+
     // 1. SSE 实时事件长连接
     if (pathname === '/api/events') {
       res.writeHead(200, {
