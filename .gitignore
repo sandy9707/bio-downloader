@@ -47,6 +47,8 @@ AGENT_HANDOFF.md
 desktop-tauri/src-tauri/resources/runtime/
 docs/reviews/**/windows-native-source.zip
 bin/
+!src/main/biodl-engine/bin/
+!src/main/biodl-engine/bin/**
 src/bin/
 packages/cli/biodl-mac
 *.dmg
