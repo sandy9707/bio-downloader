@@ -1957,7 +1957,6 @@ ipcMain.handle('start-download', async (event, { files, targetDir, maxConcurrent
         if (official.size) file.size = official.size;
       }
     }
-    let qtransVerified = false;
     // Fetch metadata alongside the transfer, including old saved tasks/direct ENA links.
     const referencePromise = enaIntegrity.reference(file, { deep: deepForFile });
     const checkControl = async (context = {}) => {
@@ -2120,66 +2119,25 @@ ipcMain.handle('start-download', async (event, { files, targetDir, maxConcurrent
     }
 
     }
-    // Probe only from this admitted task, under its source lease and file claim.
-    // No client/manifest/entry leaves exactly the original URL for ordinary dispatch.
-    const qtrans = require('./src/main/qtrans');
-    const officialRecord = () => getHraFileEvidence(file.url) || cncbOfficialManifests.get(file.url);
-    const record = downloadPlan.allowAutomaticRoute && file.source === 'cncb' && !hasRecoveryJournal && !backupPath && officialRecord();
-    const candidate = record && qtrans.eligible(file, engineSettings, record);
-    if (candidate) {
-      const waiting = { wake: () => {} };
-      activeIntegrityChecks.set(fileIndex, waiting);
-      try {
-        const result = await qtrans.attempt({ candidate, destination: savePath, check: checkControl,
-          current: () => {
-            if (record.access === 'open') return hraEvidence.isCurrent(record);
-            const latest = cncbOfficialManifests.get(record.url);
-            return latest?.size === record.size && latest?.md5 === record.md5;
-          },
-          isPaused: () => pausedAxelFiles.has(fileIndex),
-          otherState: () => recovery.hasEntry(journalPath) || (usingStaging && (qtrans.hasState(finalSavePath) || recovery.hasEntry(recovery.recoveryJournalPath(finalSavePath, journalDirectory)))),
-          onProcess: proc => {
-            if (proc) { activeIntegrityChecks.delete(fileIndex); activeAxelProcesses.set(fileIndex, proc); }
-            else { activeAxelProcesses.delete(fileIndex); activeIntegrityChecks.set(fileIndex, waiting); }
-          },
-          onStart: () => {
-            engineForFile = 'qtrans';
-            sendStatus({ index: fileIndex, fileName: file.name, status: 'downloading', phase: 'transferring', engine: 'qtrans', requestedConnections: 1, connectionLimit: 1, percentage: null, savePath, speed: '正在使用 QTrans 下载…' });
-          },
-          onVerify: () => sendStatus({ index: fileIndex, status: 'downloading', phase: 'verifying', engine: 'qtrans', savePath, speed: '正在校验 QTrans 文件…' })
-        });
-        if (result.verification) {
-          verification = result.verification; qtransVerified = true;
-          file.md5 = verification.expectedMd5; file.size = verification.actualSize;
-          await checkControl();
-          await downloadFiles.persistVerification(savePath, file.url, verification);
-        } else {
-          engineForFile = ordinaryEngine;
-          recordDiagnostic({ type: 'qtrans-skipped', reason: result.reason, engine: engineForFile });
+    // Native recovery owns an existing journal. For a fresh destination,
+    // explicit per-task and non-default HTTP/biological engine choices win.
+    const config = engineSettings.downloadEngines;
+    if (hasRecoveryJournal || (downloadPlan.allowAutomaticRoute && !file.engine && !file.isFtp && !file.transport && config.bio === 'inherit' && config.http === 'aria2')) {
+      cncbRecoveryOptions = await recovery.selectRecovery({file, filename:savePath, settings:engineSettings, journalDirectory, journalExists:hasRecoveryJournal,
+        lookupManifest: async (url, run) => {
+          if (!cncbOfficialManifests.has(url)) await discoverCncbSource(run);
+          return cncbOfficialManifests.get(url);
         }
-      } finally { activeIntegrityChecks.delete(fileIndex); }
+      });
     }
-    if (!qtransVerified) {
-      // Native recovery owns an existing journal. For a fresh destination,
-      // explicit per-task and non-default HTTP/biological engine choices win.
-      const config = engineSettings.downloadEngines;
-      if (hasRecoveryJournal || (downloadPlan.allowAutomaticRoute && !file.engine && !file.isFtp && !file.transport && config.bio === 'inherit' && config.http === 'aria2')) {
-        cncbRecoveryOptions = await recovery.selectRecovery({file, filename:savePath, settings:engineSettings, journalDirectory, journalExists:hasRecoveryJournal,
-          lookupManifest: async (url, run) => {
-            if (!cncbOfficialManifests.has(url)) await discoverCncbSource(run);
-            return cncbOfficialManifests.get(url);
-          }
-        });
-      }
-      if (cncbRecoveryOptions) { fs.mkdirSync(journalDirectory, {recursive:true}); engineForFile = 'native'; }
-      if (engineForFile === 'axel') axelBin = getAxelBinaryPath();
-      sendStatus({ index: fileIndex, status: 'downloading', phase: 'preparing', savePath, engine: engineForFile, backupPath, redownloadPrepared: Boolean(backupPath), speed: backupPath ? '原文件已保留，正在重新下载…' : '正在准备下载…' });
-      await prepareGuard();
-    }
+    if (cncbRecoveryOptions) { fs.mkdirSync(journalDirectory, {recursive:true}); engineForFile = 'native'; }
+    if (engineForFile === 'axel') axelBin = getAxelBinaryPath();
+    sendStatus({ index: fileIndex, status: 'downloading', phase: 'preparing', savePath, engine: engineForFile, backupPath, redownloadPrepared: Boolean(backupPath), speed: backupPath ? '原文件已保留，正在重新下载…' : '正在准备下载…' });
+    await prepareGuard();
 
     // A full-size file with an engine sidecar can still contain unwritten blocks.
     // Only consider a file without resume metadata for deduplication; verify before skipping.
-    if (!qtransVerified && !hasRecoveryJournal && fs.existsSync(savePath) && !downloadFiles.hasResume(savePath) && !(engineForFile === 'native' && fs.existsSync(savePath + '.biodl-journal'))) {
+    if (!hasRecoveryJournal && fs.existsSync(savePath) && !downloadFiles.hasResume(savePath) && !(engineForFile === 'native' && fs.existsSync(savePath + '.biodl-journal'))) {
       const localStats = fs.statSync(savePath);
       if (localStats.isFile() && file.size > 0 && localStats.size === Number(file.size)) {
         try {
@@ -2217,7 +2175,7 @@ ipcMain.handle('start-download', async (event, { files, targetDir, maxConcurrent
     }
 
     let attempt = 0;
-    let downloadSuccess = qtransVerified;
+    let downloadSuccess = false;
     let lastErrorMsg = '';
     let preservePartialFile = false;
 
@@ -2779,7 +2737,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
     }
 
     // Integrity errors never enter the network retry/fallback path: retain all bytes.
-    if (downloadSuccess && !qtransVerified) {
+    if (downloadSuccess) {
       try { if (bioGuard) await bioGuard.transportFinished(); await checkIntegrity(); }
       catch (error) { downloadSuccess = false; lastErrorMsg = error.message; }
     }

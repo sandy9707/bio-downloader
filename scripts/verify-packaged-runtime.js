@@ -27,7 +27,7 @@ module.exports = function verifyPackagedRuntime(context) {
     }
     const program = `const {createRequire} = require('node:module');
       const load = createRequire(require('node:path').resolve('main.js'));
-      load('axios'); load('./src/main/lite-identity-runtime');`;
+      load('axios'); load('./src/main/lite-identity-runtime'); load('./src/main/native-transfer/curl-range');`;
     execFileSync(process.execPath, ['--no-global-search-paths', '-e', program], {
       cwd: root, env: { ...process.env, NODE_PATH: '' }, stdio: 'inherit'
     });

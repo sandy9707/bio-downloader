@@ -18,6 +18,29 @@ ROOT_FILES = {'index.html', 'logo.png', 'main.js', 'package-lock.json', 'package
 SOURCE_DIRS = ('src/main/', 'shared/', 'img/', 'packages/cli/', 'packages/web/')
 PRO_MODULES = {'src/main/' + n for n in ('backend-request.js', 'hot-update.js',
                                           'linux-update.js', 'update-download.js')}
+REQUIRED_LINUX_RUNTIME = ROOT_FILES | {
+    'src/main/api-client.js',
+    'packages/cli/biodl',
+    'src/main/native-transfer/curl-range.js',
+    'src/main/biodl-engine/package.json',
+    'src/main/biodl-engine/src/index.js',
+    'src/main/biodl-engine/src/curl-range.js',
+    'src/main/biodl-engine/src/verify.js',
+    'src/main/biodl-engine/src/repair.js',
+}
+
+
+def validate_linux_files(source_root, files):
+    if not REQUIRED_LINUX_RUNTIME <= files.keys():
+        missing = sorted(REQUIRED_LINUX_RUNTIME - files.keys())
+        raise ValueError(f'Missing Linux runtime input: {", ".join(missing)}')
+    for name, expected in files.items():
+        path = source_root / name
+        if (name not in ROOT_FILES and not name.startswith(SOURCE_DIRS)) or name in PRO_MODULES:
+            raise ValueError(f'Unexpected Linux source: {name}')
+        if (any(part.startswith('.') or part == 'node_modules' for part in Path(name).parts)
+                or not path.resolve().is_relative_to(source_root.resolve()) or digest(path) != expected):
+            raise ValueError(f'Invalid frozen source: {name}')
 
 
 def digest(file):
@@ -67,15 +90,7 @@ def build(args):
         raise ValueError('Wrong Linux release cache')
     manifest = json.loads(args.manifest.read_bytes())
     files = manifest['linuxFiles']
-    if not (ROOT_FILES | {'src/main/api-client.js', 'packages/cli/biodl'}) <= files.keys():
-        raise ValueError('Missing Linux runtime input')
-    for name, expected in files.items():
-        path = args.source / name
-        if (name not in ROOT_FILES and not name.startswith(SOURCE_DIRS)) or name in PRO_MODULES:
-            raise ValueError(f'Unexpected Linux source: {name}')
-        if (any(part.startswith('.') or part == 'node_modules' for part in Path(name).parts)
-                or not path.resolve().is_relative_to(args.source.resolve()) or digest(path) != expected):
-            raise ValueError(f'Invalid frozen source: {name}')
+    validate_linux_files(args.source, files)
     if json.loads((args.source / 'package.json').read_bytes())['version'] != manifest['version']:
         raise ValueError('Frozen package version mismatch')
     epoch = int(datetime.fromisoformat(manifest['frozenAt']).timestamp())

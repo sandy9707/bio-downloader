@@ -1,6 +1,6 @@
 'use strict';
-// Current host contract: fresh GSA uses curl, explicit source choices cannot be
-// stolen by automatic QTrans. QTrans adapter lifecycle remains in check-qtrans.test.js.
+// Current host contract: fresh GSA uses curl, explicit source choices and legacy
+// engine:'qtrans' history rows resolve cleanly without dead QTrans runtime code.
 require('./check-native-app');require('./source-test-process-guard.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),zlib=require('node:zlib');
 async function regression(){
@@ -18,7 +18,6 @@ async function regression(){
   const native=require('../src/main/native-download'),start=native.startNativeDownload;native.startNativeDownload=(input,event)=>{options.push(input);return start({...input,url:base+new URL(input.url).pathname},event);};
   const engines=require('../src/main/download-engines'),aria=engines.runAria;let ftpUrl;
   engines.runAria=async input=>{if(input.url.startsWith('ftp://')){ftpUrl=input.url;fs.writeFileSync(input.filename,data,{flag:'wx'});return;}return aria(input);};
-  require('../src/main/qtrans').attempt=()=>{throw Error('automatic QTrans stole explicit/default source plan');};
   const source=run=>({name:run+'.fastq.gz',url:`https://download.cncb.ac.cn/gsa/CRA1/${run}/${run}.fastq.gz`,size:data.length,md5,source:'cncb',format:'fastq',manifestProvenance:'cncb-official-manifest'});
   require('../src/main/cncb-source').createCncbSource=()=>async run=>({state:'official_file_link',files:[source(run)]});
   const human={accession:'HRA1',run:'HRR1',name:'HRR1.fastq.gz',size:data.length,md5,httpsUrl:'https://download.cncb.ac.cn/gsa-human/HRA1/HRR1/HRR1.fastq.gz',ftpUrl:'ftp://download.big.ac.cn/gsa-human/HRA1/HRR1/HRR1.fastq.gz'};let access='open';

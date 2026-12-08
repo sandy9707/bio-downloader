@@ -7,8 +7,7 @@ process.env.BIODL_HEADLESS='1';process.env.BIODL_LITE_DATA_DIR=path.join(root,'p
 require('./check-native-app');
 const bytes=zlib.gzipSync(Buffer.from('@read\nAAAA\n+\nIIII\n'));
 const md5=b=>crypto.createHash('md5').update(b).digest('hex');
-let calls=[],failure=null,body=bytes,qtransCalls=0,emitThrottle=false;
-require('../src/main/qtrans').eligible=()=>{qtransCalls++;throw Error('automatic QTrans stole plan');};
+let calls=[],failure=null,body=bytes,emitThrottle=false;
 require('../src/main/native-download').startNativeDownload=(options,onEvent)=>{
  calls.push(options);
  return {cancel(){},promise:Promise.resolve().then(()=>{
@@ -25,7 +24,7 @@ const submit=(id,extra={})=>main.callIpcHandler('start-download',{files:[{url:`h
  const initial=await main.callIpcHandler('get-settings');assert.equal(initial.downloadEngineSchema,3);
  let r=await submit(1);assert.equal(r.completed,1,JSON.stringify(r));
  assert.equal(calls[0].rangeTransport,'curl-range');assert.equal(calls[0].connections,24);assert.equal(calls[0].adaptiveSegments,true);assert(path.isAbsolute(calls[0].curlBinary));
- assert.equal(r.outcomes[0].verification.status,'verified');assert.equal(r.outcomes[0].verification.gzipVerified,true);assert.equal(qtransCalls,0);
+ assert.equal(r.outcomes[0].verification.status,'verified');assert.equal(r.outcomes[0].verification.gzipVerified,true);
  for(const code of ['VALIDATOR_REQUIRED','RANGE_INVALID','UNSUPPORTED_URL','CURL_BINARY_REQUIRED']){
   failure=code;const id=calls.length+10;r=await submit(id);assert.equal(r.completed,0);assert.equal(calls.at(-1).rangeTransport,'curl-range');assert(!events.some(e=>e.index===id&&e.engine==='aria2'));
  }
@@ -43,7 +42,7 @@ const submit=(id,extra={})=>main.callIpcHandler('start-download',{files:[{url:`h
  r=await submit(29);assert.equal(r.completed,1,JSON.stringify(r));assert.equal(calls.at(-1).rangeTransport,'axios');assert.equal(calls.at(-1).journalDirectory,directory);
  recovery.selectRecovery=oldSelect;
  await main.callIpcHandler('save-settings',{sourceDownloadPolicies:{gsa:{mode:'custom',engine:'native',rangeTransport:'axios'}}});
- r=await submit(30);assert.equal(r.completed,1);assert.equal(calls.at(-1).rangeTransport,'axios');assert.equal(qtransCalls,0);
+ r=await submit(30);assert.equal(r.completed,1);assert.equal(calls.at(-1).rangeTransport,'axios');
  await main.callIpcHandler('save-settings',{sourceDownloadPolicies:{gsa:{mode:'default'}}});
  body=Buffer.from(bytes);body[body.length-8]^=1;r=await submit(31);assert.equal(r.completed,0);assert(fs.existsSync(path.join(root,'files','file31.fastq.gz')));
  await assert.rejects(main.callIpcHandler('save-settings',{sourceDownloadPolicies:{gsa:{mode:'custom',engine:'curl'}}}));
