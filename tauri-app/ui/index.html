@@ -520,6 +520,17 @@
             <h4 style="margin:0;">核验结果</h4>
             <small id="cdResolveInfo" style="color:var(--text-muted);"></small>
           </div>
+          <div id="cdConvertBar" hidden style="margin:0.6rem 0;padding:0.6rem 0.75rem;border:1px solid var(--border);border-radius:8px;background:rgba(128,128,128,0.05);">
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0.55rem;">
+              <label for="cdConvertMode" style="font-size:0.84rem;font-weight:600;margin:0;">云端输出格式</label>
+              <select id="cdConvertMode" style="min-width:260px;max-width:100%;">
+                <option value="none">原样保存 .sra（默认）</option>
+                <option value="split3">云端转 FASTQ.gz（标准双端/单端 --split-3，≤20 GiB）</option>
+                <option value="include_technical">云端转 10x 单细胞 FASTQ.gz（含 Technical Reads，≤20 GiB）</option>
+              </select>
+            </div>
+            <div id="cdConvertHint" style="font-size:0.78rem;color:var(--text-muted);margin-top:0.35rem;">仍按原始 SRA 体积 2× 计费，无额外转码费；单文件上限 20 GiB，全服单槽低优先级串行转码。</div>
+          </div>
           <div class="cd-table-wrap">
             <table class="cd-table">
               <thead>

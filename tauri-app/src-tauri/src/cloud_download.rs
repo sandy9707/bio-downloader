@@ -23,6 +23,7 @@ const ALLOWED_TYPES: &[&str] = &[
     "bioproject_ebi_runs",
 ];
 const PAY_TYPES: &[&str] = &["balance", "alipay", "wxpay"];
+const CONVERT_FASTQ_MODES: &[&str] = &["none", "split3", "include_technical"];
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 
 static ALLOWED_CHECKOUT_URLS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
@@ -95,6 +96,27 @@ fn sanitize_task(task: &Value) -> Option<Value> {
                         .and_then(Value::as_u64)
                         .filter(|&v| v > 0)
                         .unwrap_or(size);
+                    let converted_outputs: Vec<Value> = f
+                        .get("convertedOutputs")
+                        .and_then(Value::as_array)
+                        .map(|outs| {
+                            outs.iter()
+                                .filter_map(|o| {
+                                    let oname = o.get("name").and_then(Value::as_str).unwrap_or("");
+                                    if oname.is_empty() {
+                                        return None;
+                                    }
+                                    Some(json!({
+                                        "name": oname,
+                                        "size": o.get("size").and_then(Value::as_u64).unwrap_or(0),
+                                        "uploaded": o.get("uploaded").and_then(Value::as_bool).unwrap_or(false),
+                                        "remotePath": o.get("remotePath").and_then(Value::as_str).unwrap_or(""),
+                                        "remoteStatus": o.get("remoteStatus").and_then(Value::as_str).unwrap_or(""),
+                                    }))
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
                     json!({
                         "index": f.get("index").and_then(Value::as_u64).unwrap_or(idx as u64),
                         "name": f.get("name").and_then(Value::as_str).unwrap_or(""),
@@ -106,6 +128,8 @@ fn sanitize_task(task: &Value) -> Option<Value> {
                         "bytesPerSecond": f.get("bytesPerSecond").and_then(Value::as_f64).unwrap_or(0.0),
                         "speed": f.get("speed").and_then(Value::as_str).unwrap_or(""),
                         "remotePath": f.get("remotePath").and_then(Value::as_str).unwrap_or(""),
+                        "outputTotalBytes": f.get("outputTotalBytes").and_then(Value::as_u64).unwrap_or(0),
+                        "convertedOutputs": converted_outputs,
                         "error": f.get("error").and_then(Value::as_str).unwrap_or(""),
                     })
                 })
@@ -113,12 +137,19 @@ fn sanitize_task(task: &Value) -> Option<Value> {
         })
         .unwrap_or_default();
 
+    let convert_mode = obj
+        .get("convertFastqMode")
+        .and_then(Value::as_str)
+        .filter(|m| CONVERT_FASTQ_MODES.contains(m))
+        .unwrap_or("none");
+
     Some(json!({
         "id": id,
         "accessKey": obj.get("accessKey").and_then(Value::as_str).unwrap_or(""),
         "taskName": obj.get("taskName").and_then(Value::as_str).unwrap_or(""),
         "projectName": obj.get("projectName").and_then(Value::as_str).unwrap_or(""),
         "type": obj.get("type").and_then(Value::as_str).unwrap_or(""),
+        "convertFastqMode": convert_mode,
         "status": obj.get("status").and_then(Value::as_str).unwrap_or(""),
         "createdAt": obj.get("createdAt").cloned().unwrap_or(Value::Null),
         "updatedAt": obj.get("updatedAt").cloned().unwrap_or(Value::Null),
@@ -154,6 +185,22 @@ fn build_http_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
 
 fn is_valid_signature(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn normalize_convert_fastq_mode(val: Option<&Value>) -> Result<&'static str, String> {
+    match val {
+        None | Some(Value::Null) => Ok("none"),
+        Some(Value::String(s)) => {
+            let trimmed = s.trim().to_ascii_lowercase();
+            match trimmed.as_str() {
+                "" | "none" => Ok("none"),
+                "split3" => Ok("split3"),
+                "include_technical" => Ok("include_technical"),
+                _ => Err("不支持的云端转 FASTQ 模式".into()),
+            }
+        }
+        _ => Err("不支持的云端转 FASTQ 模式".into()),
+    }
 }
 
 fn project_cloud_file(f: &Value) -> Option<Value> {
@@ -290,8 +337,17 @@ pub(crate) async fn cloud_download_action_core(
             if files.is_empty() {
                 return Err("选中的文件信息不完整".into());
             }
+            let convert_mode = normalize_convert_fastq_mode(input.get("convertFastqMode"))?;
             path = "/api/cloud/download/start".into();
-            payload = Some(json!({ "type": kind, "files": files, "concurrent": concurrent, "token": tok }));
+            let mut body = serde_json::Map::new();
+            body.insert("type".into(), json!(kind));
+            body.insert("files".into(), json!(files));
+            body.insert("concurrent".into(), json!(concurrent));
+            body.insert("token".into(), json!(tok));
+            if convert_mode != "none" {
+                body.insert("convertFastqMode".into(), json!(convert_mode));
+            }
+            payload = Some(Value::Object(body));
             timeout_secs = 40;
         }
         "tasks" => {
@@ -635,5 +691,41 @@ mod tests {
         assert_eq!(obj.len(), 4);
         assert_eq!(obj.get("signature").and_then(Value::as_str), Some(sig));
         assert!(!obj.contains_key("folder"));
+    }
+
+    #[test]
+    fn convert_fastq_mode_validation_and_sanitize_task_preserve_outputs() {
+        assert_eq!(normalize_convert_fastq_mode(None).unwrap(), "none");
+        assert_eq!(normalize_convert_fastq_mode(Some(&json!(""))).unwrap(), "none");
+        assert_eq!(normalize_convert_fastq_mode(Some(&json!("split3"))).unwrap(), "split3");
+        assert_eq!(
+            normalize_convert_fastq_mode(Some(&json!("include_technical"))).unwrap(),
+            "include_technical"
+        );
+        assert!(normalize_convert_fastq_mode(Some(&json!("bad_mode"))).is_err());
+
+        let raw_task = json!({
+            "id": "task_abc",
+            "taskName": "20261214_downsra2fq_SRR390728_1files_a1b2c3",
+            "type": "sra_raw",
+            "convertFastqMode": "include_technical",
+            "status": "completed",
+            "files": [{
+                "index": 0,
+                "name": "SRR390728",
+                "status": "uploaded",
+                "size": 1024,
+                "outputTotalBytes": 2048,
+                "convertedOutputs": [
+                    { "name": "SRR390728_1.fastq.gz", "size": 1000, "uploaded": true, "remotePath": "/apps/baidupcs/cloud_download/u/t", "remoteStatus": "stored" },
+                    { "name": "SRR390728_2.fastq.gz", "size": 1048, "uploaded": true, "remotePath": "/apps/baidupcs/cloud_download/u/t", "remoteStatus": "stored" }
+                ]
+            }]
+        });
+        let sanitized = sanitize_task(&raw_task).expect("sanitized task");
+        assert_eq!(sanitized["convertFastqMode"], "include_technical");
+        assert_eq!(sanitized["files"][0]["outputTotalBytes"], 2048);
+        assert_eq!(sanitized["files"][0]["convertedOutputs"].as_array().unwrap().len(), 2);
+        assert_eq!(sanitized["files"][0]["convertedOutputs"][0]["name"], "SRR390728_1.fastq.gz");
     }
 }
