@@ -152,6 +152,35 @@ fn build_http_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
         .map_err(|_| "网络客户端初始化失败".to_string())
 }
 
+fn is_valid_signature(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn project_cloud_file(f: &Value) -> Option<Value> {
+    let obj = f.as_object()?;
+    let name = obj.get("name").and_then(Value::as_str)?;
+    let url = obj.get("url").and_then(Value::as_str)?;
+    if name.trim().is_empty() || url.trim().is_empty() || name.len() > 500 || url.len() > 2048 {
+        return None;
+    }
+    let mut item = serde_json::Map::new();
+    item.insert("name".into(), json!(name));
+    item.insert("url".into(), json!(url));
+    item.insert("size".into(), json!(obj.get("size").and_then(Value::as_u64).unwrap_or(0)));
+    for key in ["folder", "md5", "checksum", "accession", "source", "contentType"] {
+        if let Some(val) = obj.get(key).and_then(Value::as_str) {
+            item.insert(key.into(), json!(val));
+        }
+    }
+    if let Some(accept_ranges) = obj.get("acceptRanges").and_then(Value::as_bool) {
+        item.insert("acceptRanges".into(), json!(accept_ranges));
+    }
+    if let Some(sig) = obj.get("signature").and_then(Value::as_str).filter(|s| is_valid_signature(s)) {
+        item.insert("signature".into(), json!(sig));
+    }
+    Some(Value::Object(item))
+}
+
 pub(crate) async fn cloud_download_action_core(
     account: &super::commands::AccountState,
     request: Value,
@@ -257,29 +286,7 @@ pub(crate) async fn cloud_download_action_core(
                 .and_then(Value::as_u64)
                 .unwrap_or(3)
                 .clamp(1, 5);
-            let mut files = Vec::with_capacity(raw_files.len());
-            for f in raw_files {
-                let name = f.get("name").and_then(Value::as_str).unwrap_or("").trim();
-                let url = f.get("url").and_then(Value::as_str).unwrap_or("").trim();
-                if name.is_empty() || url.is_empty() {
-                    continue;
-                }
-                let mut item = serde_json::Map::new();
-                item.insert("name".into(), json!(name));
-                item.insert("url".into(), json!(url));
-                item.insert("size".into(), json!(f.get("size").and_then(Value::as_u64).unwrap_or(0)));
-                item.insert("folder".into(), json!(f.get("folder").and_then(Value::as_str).unwrap_or("")));
-                if let Some(md5) = f.get("md5").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                    item.insert("md5".into(), json!(md5));
-                }
-                if let Some(acc) = f.get("accession").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                    item.insert("accession".into(), json!(acc));
-                }
-                if let Some(src) = f.get("source").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                    item.insert("source".into(), json!(src));
-                }
-                files.push(Value::Object(item));
-            }
+            let files: Vec<Value> = raw_files.iter().filter_map(project_cloud_file).collect();
             if files.is_empty() {
                 return Err("选中的文件信息不完整".into());
             }
@@ -457,21 +464,7 @@ pub(crate) async fn cloud_download_action_core(
             let files: Vec<Value> = result
                 .get("files")
                 .and_then(Value::as_array)
-                .map(|arr| {
-                    arr.iter()
-                        .map(|f| {
-                            json!({
-                                "name": f.get("name").and_then(Value::as_str).unwrap_or(""),
-                                "url": f.get("url").and_then(Value::as_str).unwrap_or(""),
-                                "size": f.get("size").and_then(Value::as_u64).unwrap_or(0),
-                                "folder": f.get("folder").and_then(Value::as_str).unwrap_or(""),
-                                "md5": f.get("md5").and_then(Value::as_str).unwrap_or(""),
-                                "accession": f.get("accession").and_then(Value::as_str).unwrap_or(""),
-                                "source": f.get("source").and_then(Value::as_str).unwrap_or(""),
-                            })
-                        })
-                        .collect()
-                })
+                .map(|arr| arr.iter().filter_map(project_cloud_file).collect())
                 .unwrap_or_default();
             Ok(json!({
                 "resolvedType": result.get("resolvedType").and_then(Value::as_str).unwrap_or(""),
@@ -572,4 +565,75 @@ pub(crate) async fn open_cloud_external_url_desktop(url: String) -> Result<(), S
     tokio::task::spawn_blocking(move || super::account_portal::open_validated_url(&href))
         .await
         .map_err(|_| "打开浏览器失败".to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn project_cloud_file_preserves_signed_direct_nonrange_and_omits_absent_keys() {
+        let sig = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
+        let resolved = json!({
+            "name": "human_immune_health_atlas_full.h5ad",
+            "url": "https://allenimmunology.org/data/human_immune_health_atlas_full.h5ad",
+            "size": 42828229795u64,
+            "contentType": "application/octet-stream",
+            "acceptRanges": false,
+            "signature": sig,
+            "unexpected": "must-drop"
+        });
+        let out = project_cloud_file(&resolved).expect("must project valid direct link");
+        let obj = out.as_object().unwrap();
+        assert_eq!(obj.get("name").and_then(Value::as_str), Some("human_immune_health_atlas_full.h5ad"));
+        assert_eq!(obj.get("size").and_then(Value::as_u64), Some(42828229795));
+        assert_eq!(obj.get("contentType").and_then(Value::as_str), Some("application/octet-stream"));
+        assert_eq!(obj.get("acceptRanges").and_then(Value::as_bool), Some(false));
+        assert_eq!(obj.get("signature").and_then(Value::as_str), Some(sig));
+        assert!(!obj.contains_key("folder"), "absent optional keys must not be fabricated");
+        assert!(!obj.contains_key("md5"));
+        assert!(!obj.contains_key("unexpected"));
+
+        // Verify canonical sorted-key serialization (sans signature) matches Node canonicalStringify exactly!
+        let mut unsigned = obj.clone();
+        unsigned.remove("signature");
+        let canonical = serde_json::to_string(&Value::Object(unsigned)).unwrap();
+        assert_eq!(
+            canonical,
+            r#"{"acceptRanges":false,"contentType":"application/octet-stream","name":"human_immune_health_atlas_full.h5ad","size":42828229795,"url":"https://allenimmunology.org/data/human_immune_health_atlas_full.h5ad"}"#
+        );
+    }
+
+    #[test]
+    fn project_cloud_file_preserves_present_empty_checksum_and_strips_bad_signature() {
+        let zenodo = json!({
+            "name": "counts.tsv.gz",
+            "url": "https://zenodo.org/api/records/12345/files/counts.tsv.gz/content",
+            "size": 8192u64,
+            "folder": "zenodo_12345",
+            "checksum": "",
+            "signature": "not-a-valid-hex-sig"
+        });
+        let out = project_cloud_file(&zenodo).expect("valid zenodo item");
+        let obj = out.as_object().unwrap();
+        assert_eq!(obj.get("folder").and_then(Value::as_str), Some("zenodo_12345"));
+        assert_eq!(obj.get("checksum").and_then(Value::as_str), Some(""), "present empty checksum must stay intact for HMAC");
+        assert!(!obj.contains_key("signature"), "malformed signature must be dropped");
+    }
+
+    #[test]
+    fn project_cloud_file_handles_single_sra_without_folder() {
+        let sig = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let sra = json!({
+            "name": "SRR390728",
+            "url": "https://sra-pub-run-odp.s3.amazonaws.com/sra/SRR390728/SRR390728",
+            "size": 195174182u64,
+            "signature": sig
+        });
+        let out = project_cloud_file(&sra).expect("valid sra item");
+        let obj = out.as_object().unwrap();
+        assert_eq!(obj.len(), 4);
+        assert_eq!(obj.get("signature").and_then(Value::as_str), Some(sig));
+        assert!(!obj.contains_key("folder"));
+    }
 }
