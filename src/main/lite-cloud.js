@@ -9,6 +9,31 @@ const PAY_TYPES = new Set(['balance', 'alipay', 'wxpay']);
 const SAFE_ID = /^[A-Za-z0-9_-]{1,96}$/;
 const SAFE_KEY = /^[A-Za-z0-9_-]{1,128}$/;
 const PROJECT_ID = /^(?:PRJNA|PRJEB|PRJDB)\d+$/i;
+const FILE_SIGNATURE_RE = /^[a-f0-9]{64}$/;
+const FILE_STRING_FIELDS = new Set([
+  'name', 'url', 'folder', 'md5', 'checksum', 'accession', 'source', 'contentType', 'signature'
+]);
+
+function projectCloudFile(f) {
+  if (!f || typeof f !== 'object') return null;
+  const out = {};
+  for (const key of Object.keys(f)) {
+    const val = f[key];
+    if (val === undefined || val === null) continue;
+    if (key === 'size') {
+      const n = Number(val);
+      if (Number.isSafeInteger(n) && n >= 0) out.size = n;
+    } else if (key === 'acceptRanges') {
+      if (typeof val === 'boolean') out.acceptRanges = val;
+    } else if (FILE_STRING_FIELDS.has(key) && typeof val === 'string') {
+      if (key === 'signature' && !FILE_SIGNATURE_RE.test(val)) continue;
+      out[key] = val;
+    }
+  }
+  if (!out.name || !out.url || !out.name.trim() || !out.url.trim() || out.name.length > 500 || out.url.length > 2048) return null;
+  if (out.size === undefined) out.size = 0;
+  return out;
+}
 
 function makeError(code, message) {
   return Object.assign(Error(message || '云下载请求失败'), { code });
@@ -108,15 +133,7 @@ function createLiteCloud(base, request) {
         throw makeError('CLOUD_INVALID', '请至少勾选 1 个有效文件');
       }
       const concurrent = Math.min(5, Math.max(1, Number.parseInt(input.concurrent, 10) || 3));
-      const files = input.files.map(f => ({
-        name: String(f?.name || ''),
-        url: String(f?.url || ''),
-        size: Number(f?.size) || 0,
-        folder: typeof f?.folder === 'string' ? f.folder : '',
-        md5: typeof f?.md5 === 'string' ? f.md5 : undefined,
-        accession: typeof f?.accession === 'string' ? f.accession : undefined,
-        source: typeof f?.source === 'string' ? f.source : undefined
-      })).filter(f => f.name && f.url);
+      const files = input.files.map(projectCloudFile).filter(Boolean);
       if (!files.length) throw makeError('CLOUD_INVALID', '选中的文件信息不完整');
       urlPath = '/api/cloud/download/start';
       data = { type, files, concurrent, token: auth.token };
@@ -235,15 +252,7 @@ function createLiteCloud(base, request) {
       return {
         resolvedType: typeof result.resolvedType === 'string' ? result.resolvedType : String(input.type),
         totalBytes: Number(result.totalBytes) || 0,
-        files: Array.isArray(result.files) ? result.files.map(f => ({
-          name: String(f?.name || ''),
-          url: String(f?.url || ''),
-          size: Number(f?.size) || 0,
-          folder: typeof f?.folder === 'string' ? f.folder : '',
-          md5: typeof f?.md5 === 'string' ? f.md5 : '',
-          accession: typeof f?.accession === 'string' ? f.accession : '',
-          source: typeof f?.source === 'string' ? f.source : ''
-        })) : []
+        files: Array.isArray(result.files) ? result.files.map(projectCloudFile).filter(Boolean) : []
       };
     }
 
