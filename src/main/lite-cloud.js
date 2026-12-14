@@ -6,6 +6,7 @@ const ALLOWED_TYPES = new Set([
   'bioproject_runs', 'bioproject_ebi_runs'
 ]);
 const PAY_TYPES = new Set(['balance', 'alipay', 'wxpay']);
+const CONVERT_FASTQ_MODES = new Set(['none', 'split3', 'include_technical']);
 const SAFE_ID = /^[A-Za-z0-9_-]{1,96}$/;
 const SAFE_KEY = /^[A-Za-z0-9_-]{1,128}$/;
 const PROJECT_ID = /^(?:PRJNA|PRJEB|PRJDB)\d+$/i;
@@ -54,6 +55,7 @@ function sanitizeTask(task) {
     taskName: typeof task.taskName === 'string' ? task.taskName : '',
     projectName: typeof task.projectName === 'string' ? task.projectName : '',
     type: typeof task.type === 'string' ? task.type : '',
+    convertFastqMode: CONVERT_FASTQ_MODES.has(task.convertFastqMode) ? task.convertFastqMode : 'none',
     status: typeof task.status === 'string' ? task.status : '',
     createdAt: task.createdAt || null,
     updatedAt: task.updatedAt || null,
@@ -76,6 +78,14 @@ function sanitizeTask(task) {
       bytesPerSecond: Number(f?.bytesPerSecond) || 0,
       speed: typeof f?.speed === 'string' ? f.speed : '',
       remotePath: typeof f?.remotePath === 'string' ? f.remotePath : '',
+      outputTotalBytes: Number(f?.outputTotalBytes) || 0,
+      convertedOutputs: Array.isArray(f?.convertedOutputs) ? f.convertedOutputs.map(o => ({
+        name: typeof o?.name === 'string' ? o.name : '',
+        size: Number(o?.size) || 0,
+        uploaded: Boolean(o?.uploaded),
+        remotePath: typeof o?.remotePath === 'string' ? o.remotePath : '',
+        remoteStatus: typeof o?.remoteStatus === 'string' ? o.remoteStatus : ''
+      })).filter(o => o.name) : [],
       error: typeof f?.error === 'string' ? f.error : ''
     })) : []
   };
@@ -135,8 +145,20 @@ function createLiteCloud(base, request) {
       const concurrent = Math.min(5, Math.max(1, Number.parseInt(input.concurrent, 10) || 3));
       const files = input.files.map(projectCloudFile).filter(Boolean);
       if (!files.length) throw makeError('CLOUD_INVALID', '选中的文件信息不完整');
+      const rawConvertMode = input.convertFastqMode === undefined || input.convertFastqMode === null || input.convertFastqMode === ''
+        ? 'none'
+        : String(input.convertFastqMode).trim().toLowerCase();
+      if (!CONVERT_FASTQ_MODES.has(rawConvertMode)) {
+        throw makeError('CLOUD_INVALID', '不支持的云端转 FASTQ 模式');
+      }
       urlPath = '/api/cloud/download/start';
-      data = { type, files, concurrent, token: auth.token };
+      data = {
+        type,
+        files,
+        concurrent,
+        token: auth.token,
+        ...(rawConvertMode !== 'none' ? { convertFastqMode: rawConvertMode } : {})
+      };
     } else if (action === 'tasks') {
       const auth = requireAuth();
       urlPath = '/api/cloud/tasks/list';

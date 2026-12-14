@@ -91,6 +91,32 @@ test('Lite cloud resolve -> start preserves HMAC signatures and metadata across 
       }
       return { status: 200, data: JSON.stringify({ taskId: 'task_sig_ok', accessKey: 'key_abc', status: 'pending' }) };
     }
+    if (config.url === base + '/api/cloud/tasks/list') {
+      return {
+        status: 200,
+        data: JSON.stringify({
+          ok: true,
+          tasks: [{
+            id: 'task_conv_1',
+            taskName: '20261214_downsra2fq_SRR390728_1files_a1b2c3',
+            type: 'sra_raw',
+            convertFastqMode: 'include_technical',
+            status: 'completed',
+            files: [{
+              index: 0,
+              name: 'SRR390728',
+              status: 'uploaded',
+              size: 195174182,
+              outputTotalBytes: 310000000,
+              convertedOutputs: [
+                { name: 'SRR390728_1.fastq.gz', size: 150000000, uploaded: true, remotePath: '/apps/baidupcs/cloud_download/100042/t', remoteStatus: 'stored' },
+                { name: 'SRR390728_2.fastq.gz', size: 160000000, uploaded: true, remotePath: '/apps/baidupcs/cloud_download/100042/t', remoteStatus: 'stored' }
+              ]
+            }]
+          }]
+        })
+      };
+    }
     throw new Error('Unexpected URL: ' + config.url);
   };
 
@@ -140,5 +166,22 @@ test('Lite cloud resolve -> start preserves HMAC signatures and metadata across 
     call('lite-cloud', { action: 'start', type: 'sra_raw', files: [badSigFile], expectedAccountId: uid })
   );
 
-  assert.equal(startPayloads.length, 5);
+  // 6. convertFastqMode split3 & include_technical forwarded cleanly alongside intact HMAC signatures, invalid mode rejected
+  await call('lite-cloud', { action: 'start', type: 'sra_raw', files: resSra.files, convertFastqMode: 'split3', expectedAccountId: uid });
+  await call('lite-cloud', { action: 'start', type: 'sra_raw', files: resSra.files, convertFastqMode: 'include_technical', expectedAccountId: uid });
+  assert.equal(startPayloads[startPayloads.length - 2].convertFastqMode, 'split3');
+  assert.equal(startPayloads[startPayloads.length - 1].convertFastqMode, 'include_technical');
+  await assert.rejects(
+    call('lite-cloud', { action: 'start', type: 'sra_raw', files: resSra.files, convertFastqMode: 'invalid_mode', expectedAccountId: uid }),
+    /不支持的云端转 FASTQ 模式/
+  );
+
+  // 7. tasks list preserves convertFastqMode, outputTotalBytes, and convertedOutputs
+  const listed = await call('lite-cloud', { action: 'tasks', expectedAccountId: uid });
+  assert.equal(listed.tasks[0].convertFastqMode, 'include_technical');
+  assert.equal(listed.tasks[0].files[0].outputTotalBytes, 310000000);
+  assert.equal(listed.tasks[0].files[0].convertedOutputs.length, 2);
+  assert.equal(listed.tasks[0].files[0].convertedOutputs[0].name, 'SRR390728_1.fastq.gz');
+
+  assert.equal(startPayloads.length, 7);
 });

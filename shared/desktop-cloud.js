@@ -10,24 +10,48 @@ window.addEventListener('DOMContentLoaded', () => {
     queued: '等待下载',
     disk_queued: '等待磁盘空间',
     downloading: '下载中',
-    downloaded: '下载完成·待上传',
+    downloaded: '下载完成·待处理',
+    converting_queued: '等待转 FASTQ',
+    converting: 'SRA 转 FASTQ 中',
+    converted: '转换完成·待上传',
     upload_queued: '等待上传',
     uploading: '上传中',
     uploaded: '已上传',
     completed: '已完成',
     failed: '失败',
     skipped: '跳过',
-    cancelled: '已取消'
+    cancelled: '已取消',
+    remote_deleted: '云端已清理',
+    interrupted: '恢复中'
   };
   const TASK_STATUS_MAP = {
     pending: '排队中',
     interrupted: '恢复中',
     running: '进行中',
+    cancelling: '正在取消',
     billing_pending: '计费待确认',
     completed: '已完成',
     failed: '失败',
     cancelled: '已取消'
   };
+  const MAX_SRA_CONVERT_BYTES = 20 * 1024 * 1024 * 1024;
+  const SRA_CONVERT_TYPES = new Set(['sra_raw', 'bioproject', 'bioproject_runs']);
+  function isSraCandidate(f) {
+    const n = String(f?.name || '').trim();
+    return /\.sra$/i.test(n) || /^(SRR|ERR|DRR)\d+(\.sra)?$/i.test(n);
+  }
+  function canConvertResolved() {
+    if (!resolvedFiles.length) return false;
+    const t = resolvedType || $('cdType')?.value || '';
+    if (SRA_CONVERT_TYPES.has(t)) return resolvedFiles.every(isSraCandidate);
+    if (t === 'links') return resolvedFiles.every(isSraCandidate);
+    return false;
+  }
+  function currentConvertMode() {
+    if (!canConvertResolved()) return 'none';
+    const v = String($('cdConvertMode')?.value || 'none').trim().toLowerCase();
+    return (v === 'split3' || v === 'include_technical') ? v : 'none';
+  }
 
   let inited = false;
   let activeSub = 'center';
@@ -341,6 +365,8 @@ window.addEventListener('DOMContentLoaded', () => {
     resolvedFiles = [];
     resolvedType = '';
     if ($('cdResolveCard')) $('cdResolveCard').hidden = true;
+    if ($('cdConvertBar')) $('cdConvertBar').hidden = true;
+    if ($('cdConvertMode')) $('cdConvertMode').value = 'none';
     updateStartButton();
   }
 
@@ -351,14 +377,27 @@ window.addEventListener('DOMContentLoaded', () => {
   function updateStartButton() {
     const btn = $('cdStartBtn');
     const summary = $('cdSelectedSummary');
+    const hint = $('cdConvertHint');
     const chosen = selectedResolvedFiles();
     const rawBytes = chosen.reduce((acc, f) => acc + (Number(f.size) || 0), 0);
+    const mode = currentConvertMode();
+    const oversize = mode !== 'none' ? chosen.find(f => Number(f.size) > MAX_SRA_CONVERT_BYTES) : null;
+    if (hint) {
+      if (oversize) {
+        hint.textContent = `所选文件 ${oversize.name} 超过 20 GiB 云端转 FASTQ 上限，请取消勾选或切回原样 .sra。`;
+        hint.style.color = 'var(--status-error)';
+      } else {
+        hint.textContent = '仍按原始 SRA 体积 2× 计费，无额外转码费；单文件上限 20 GiB，全服单槽低优先级串行转码。';
+        hint.style.color = 'var(--text-muted)';
+      }
+    }
     if (summary) {
+      const modeNote = mode === 'split3' ? ' · 云端转 FASTQ (--split-3)' : (mode === 'include_technical' ? ' · 云端转 10x FASTQ' : '');
       summary.textContent = chosen.length
-        ? `已勾选 ${chosen.length} 个文件（约 ${fmtBytes(rawBytes)}，预计按 2× 冻结 ${fmtBytes(rawBytes * 2)} 流量）`
+        ? `已勾选 ${chosen.length} 个文件（约 ${fmtBytes(rawBytes)}，预计按 2× 冻结 ${fmtBytes(rawBytes * 2)} 流量${modeNote}）`
         : '';
     }
-    if (btn) btn.disabled = !chosen.length;
+    if (btn) btn.disabled = !chosen.length || Boolean(oversize);
   }
 
   function applyResolved(res) {
@@ -368,6 +407,10 @@ window.addEventListener('DOMContentLoaded', () => {
     const info = $('cdResolveInfo');
     const tbody = $('cdResolveList');
     if (card) card.hidden = false;
+    const convertBar = $('cdConvertBar');
+    const eligible = canConvertResolved();
+    if (convertBar) convertBar.hidden = !eligible;
+    if (!eligible && $('cdConvertMode')) $('cdConvertMode').value = 'none';
     if (info) {
       const total = Number(res?.totalBytes) || resolvedFiles.reduce((a, f) => a + (Number(f.size) || 0), 0);
       info.textContent = `${resolvedFiles.length} 个文件 · 合计 ${fmtBytes(total)}`;
@@ -491,12 +534,14 @@ window.addEventListener('DOMContentLoaded', () => {
     const btn = $('cdStartBtn');
     if (btn) { btn.disabled = true; btn.textContent = '正在提交…'; }
     try {
+      const convertFastqMode = currentConvertMode();
       const res = await api.liteCloud({
         action: 'start',
         expectedAccountId: currentAuth.accountId,
         type: resolvedType || $('cdType')?.value || 'sra_raw',
         files: chosen,
-        concurrent: 3
+        concurrent: 3,
+        ...(convertFastqMode !== 'none' ? { convertFastqMode } : {})
       });
       notify('云下载任务已创建：' + (res.taskId || '已提交'));
       switchSubTab('transfers');
@@ -557,6 +602,9 @@ window.addEventListener('DOMContentLoaded', () => {
       const badgeCls = task.status === 'completed' ? 'success' : (['failed', 'cancelled'].includes(task.status) ? 'danger' : '');
       const created = task.createdAt ? new Date(task.createdAt).toLocaleString() : '—';
       const avg = task.averageDownloadSpeed > 0 ? ` · 均速 ${fmtBytes(task.averageDownloadSpeed)}/s` : '';
+      const convertTag = task.convertFastqMode && task.convertFastqMode !== 'none'
+        ? `<span class="cd-badge">${escapeHtml(task.convertFastqMode === 'include_technical' ? '云端转 10x FASTQ' : '云端转 FASTQ')}</span>`
+        : '';
       const cleanupTag = task.remoteDeleted
         ? '<span class="cd-badge muted">云端已到期清理</span>'
         : (task.localDeleted ? '<span class="cd-badge muted">本地缓存已清理</span>' : '');
@@ -592,6 +640,7 @@ window.addEventListener('DOMContentLoaded', () => {
           <div class="cd-file-meta">
             ${escapeHtml(fStatus)}${speed ? ' · ' + escapeHtml(speed) : ''}${f.remotePath ? ' · ' + escapeHtml(f.remotePath) : ''}${f.error ? ` · <span style="color:var(--status-error);">${escapeHtml(f.error)}</span>` : ''}
           </div>
+          ${Array.isArray(f.convertedOutputs) && f.convertedOutputs.length ? `<div class="cd-file-meta" style="margin-top:0.15rem;">产出：${f.convertedOutputs.map(o => `${escapeHtml(o.name)} (${fmtBytes(o.size)}${o.uploaded ? ' ✓' : ''})`).join(' · ')}</div>` : ''}
           <div class="cd-progress"><div class="cd-progress-fill" style="width:${pct}%;background:${barColor};"></div></div>
         </div>`;
       }).join('');
@@ -606,6 +655,7 @@ window.addEventListener('DOMContentLoaded', () => {
           </div>
           <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0.45rem;">
             <span class="cd-badge ${badgeCls}">${escapeHtml(st)}</span>
+            ${convertTag}
             ${cleanupTag}
             ${cancelBtn}${retryAllBtn}${shareBtn}
           </div>
@@ -900,6 +950,7 @@ window.addEventListener('DOMContentLoaded', () => {
   $('cdResolveList')?.addEventListener('change', e => {
     if (e.target.classList.contains('cd-chk')) updateStartButton();
   });
+  $('cdConvertMode')?.addEventListener('change', () => updateStartButton());
   $('cdRefreshTasksBtn')?.addEventListener('click', () => void loadTasks(false));
   $('cdHistoryList')?.addEventListener('click', e => {
     const goLogin = e.target.closest('[data-cd-go-login]');
