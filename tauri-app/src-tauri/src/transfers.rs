@@ -322,6 +322,24 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+const CNCB_MAX_PER_HOST: usize = 2;
+
+fn transfer_limits(maximum: usize) -> Limits {
+    Limits {
+        max_running: maximum,
+        per_host: maximum,
+    }
+}
+
+fn effective_host_limit(host: &str, per_host: usize) -> usize {
+    match host {
+        "download.cncb.ac.cn" | "download2.cncb.ac.cn" | "download.big.ac.cn" => {
+            per_host.min(CNCB_MAX_PER_HOST)
+        }
+        _ => per_host,
+    }
+}
+
 impl TransferService {
     #[cfg(test)]
     pub(crate) fn join_fixture_workers(&self) {
@@ -409,11 +427,7 @@ impl TransferService {
             None
         };
         let publication = persistence.is_publication();
-        let mut scheduler = Scheduler::new(Limits {
-            max_running: 5,
-            per_host: 2,
-        })
-        .unwrap();
+        let mut scheduler = Scheduler::new(transfer_limits(5)).unwrap();
         let mut records = HashMap::new();
         let mut restored = Vec::new();
         for mut task in saved {
@@ -618,10 +632,7 @@ impl TransferService {
         {
             let _state = lock(&self.state);
             lock(self.registry.get())
-                .set_limits(Limits {
-                    max_running: maximum,
-                    per_host: 2,
-                })
+                .set_limits(transfer_limits(maximum))
                 .map_err(|e| e.to_string())?;
         }
         self.pump();
@@ -1395,7 +1406,7 @@ impl TransferService {
             }
             let mut candidate = scheduler.clone();
             let mut records = state.records.clone();
-            let work = candidate.dispatch();
+            let work = candidate.dispatch_with_host_limit(effective_host_limit);
             if work.is_empty() {
                 return;
             }
@@ -3098,11 +3109,7 @@ mod tests {
             route_owner: crate::managed_mihomo::RouteOwner::unavailable(),
             trace_id: retry_attribution::id(),
             registry: Registry::Isolated(Mutex::new(
-                Scheduler::new(Limits {
-                    max_running: cap,
-                    per_host: 2,
-                })
-                .unwrap(),
+                Scheduler::new(transfer_limits(cap)).unwrap(),
             )),
             state: Mutex::new(State {
                 segmented_new_tasks: false,
@@ -4340,5 +4347,96 @@ mod tests {
             destination_conflict_key(r"C:\Users\we\Desktop\ERR164407.fastq.gz"),
             destination_conflict_key(r"c:/Users/we/Desktop//err164407.fastq.gz")
         );
+    }
+
+    #[test]
+    fn same_host_multi_batch_shares_global_cap_and_scales_dynamically() {
+        let mut scheduler = Scheduler::new(transfer_limits(3)).unwrap();
+        let make_file = |host: &str, name: &str| FileSnapshot {
+            source: format!("https://{host}/{name}"),
+            host: host.into(),
+            destination: format!("/tmp/{name}"),
+            expected_bytes: Some(1024),
+            expected_md5: None,
+        };
+        // Batch 1 (4 EBI files) + Batch 2 (4 EBI files) on same host:
+        let mut keys = Vec::new();
+        for i in 0..8 {
+            let k = scheduler
+                .prepare(format!("ebi-{i}"), make_file("ftp.sra.ebi.ac.uk", &format!("f{i}.gz")))
+                .unwrap();
+            scheduler.queue(&k).unwrap();
+            keys.push(k);
+        }
+        // Configured 3 -> strictly 3 running (NOT capped at 2, NOT 3+3=6!)
+        let w1 = scheduler.dispatch_with_host_limit(effective_host_limit);
+        assert_eq!(w1.len(), 3);
+        assert_eq!(scheduler.running_count(), 3);
+
+        // Scale up 3 -> 5: immediately admits 2 more from the queue (total 5)
+        scheduler.set_limits(transfer_limits(5)).unwrap();
+        let w2 = scheduler.dispatch_with_host_limit(effective_host_limit);
+        assert_eq!(w2.len(), 2);
+        assert_eq!(scheduler.running_count(), 5);
+
+        // Scale down 5 -> 2: in-flight 5 remain alive, NO new dispatch while active >= 2
+        scheduler.set_limits(transfer_limits(2)).unwrap();
+        assert!(scheduler.dispatch_with_host_limit(effective_host_limit).is_empty());
+        // Finishing 3 leaves 2 running -> still 0 new admissions
+        for item in &w1 {
+            scheduler
+                .worker_finished(&item.lease, scheduler::WorkerOutcome::Completed)
+                .unwrap();
+        }
+        assert_eq!(scheduler.running_count(), 2);
+        assert!(scheduler.dispatch_with_host_limit(effective_host_limit).is_empty());
+        // Finishing 1 more drops to 1 -> admits strictly 1 (total converges to 2)
+        scheduler
+            .worker_finished(&w2[0].lease, scheduler::WorkerOutcome::Completed)
+            .unwrap();
+        let w3 = scheduler.dispatch_with_host_limit(effective_host_limit);
+        assert_eq!(w3.len(), 1);
+        assert_eq!(scheduler.running_count(), 2);
+    }
+
+    #[test]
+    fn cncb_host_limit_caps_at_two_while_ebi_uses_remaining_slots() {
+        let mut scheduler = Scheduler::new(transfer_limits(5)).unwrap();
+        let make_file = |host: &str, name: &str| FileSnapshot {
+            source: format!("https://{host}/{name}"),
+            host: host.into(),
+            destination: format!("/tmp/{name}"),
+            expected_bytes: Some(1024),
+            expected_md5: None,
+        };
+        for i in 0..4 {
+            let k = scheduler
+                .prepare(format!("cncb-{i}"), make_file("download.cncb.ac.cn", &format!("c{i}.gz")))
+                .unwrap();
+            scheduler.queue(&k).unwrap();
+        }
+        for i in 0..4 {
+            let k = scheduler
+                .prepare(format!("ebi-{i}"), make_file("ftp.sra.ebi.ac.uk", &format!("e{i}.gz")))
+                .unwrap();
+            scheduler.queue(&k).unwrap();
+        }
+        let work = scheduler.dispatch_with_host_limit(effective_host_limit);
+        assert_eq!(work.len(), 5, "total running must fill configured 5 slots");
+        let cncb_running = work.iter().filter(|w| w.file.host == "download.cncb.ac.cn").count();
+        let ebi_running = work.iter().filter(|w| w.file.host == "ftp.sra.ebi.ac.uk").count();
+        assert_eq!(cncb_running, 2, "CNCB per-host cap must stay <= 2");
+        assert_eq!(ebi_running, 3, "EBI must immediately claim remaining 3 slots");
+
+        // Verify download.big.ac.cn alias also enforces CNCB_MAX_PER_HOST (<= 2)
+        let mut big_scheduler = Scheduler::new(transfer_limits(6)).unwrap();
+        for i in 0..4 {
+            let k = big_scheduler
+                .prepare(format!("big-{i}"), make_file("download.big.ac.cn", &format!("b{i}.gz")))
+                .unwrap();
+            big_scheduler.queue(&k).unwrap();
+        }
+        let big_work = big_scheduler.dispatch_with_host_limit(effective_host_limit);
+        assert_eq!(big_work.len(), 2, "download.big.ac.cn must also cap at 2 concurrent files");
     }
 }

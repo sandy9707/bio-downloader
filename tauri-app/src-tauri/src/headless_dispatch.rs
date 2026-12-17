@@ -1015,7 +1015,11 @@ pub async fn dispatch_command(
                 url: String,
             }
             let a: Args = decode(args)?;
-            let safe = crate::cloud_download::validate_cloud_external_url(&a.url)?;
+            let live_token = {
+                let guard = ctx.account.lock().await;
+                guard.session_token().map(str::to_owned)
+            };
+            let safe = crate::cloud_download::validate_cloud_external_url(&a.url, live_token.as_deref())?;
             DispatchOutcome::open_url(safe, Value::Null).map_err(Into::into)
         }
         "external_open_download" => {

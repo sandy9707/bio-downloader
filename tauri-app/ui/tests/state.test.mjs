@@ -104,7 +104,12 @@ test('product source does not persist credentials or contain mock switch / remot
  const app = await readFile(new URL('../app.js', import.meta.url), 'utf8');
  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
  assert.doesNotMatch(app, /localStorage|sessionStorage|window\.api|mock|consume_transfer/);
- assert.doesNotMatch(html, /<iframe|<webview/i);
+ assert.doesNotMatch(html, /<webview/i);
+ const iframes = html.match(/<iframe\b[^>]*>/gi) || [];
+ assert.equal(iframes.length, 1, 'only the single sandboxed cloudEmbedFrame iframe is allowed');
+ assert.match(iframes[0], /id="cloudEmbedFrame"/);
+ assert.match(iframes[0], /sandbox="[^"]*allow-scripts[^"]*"/);
+ assert.doesNotMatch(iframes[0], /\bsrc=/i);
 });
 test('destinationKey and findActiveDestinationConflict block active/paused duplicates across Windows separators and casing', () => {
  assert.equal(

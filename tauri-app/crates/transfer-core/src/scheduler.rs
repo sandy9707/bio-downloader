@@ -481,6 +481,14 @@ impl Scheduler {
     /// host does not block other hosts. One WorkItem means one counted worker,
     /// not permission for unbounded parallel connections inside that worker.
     pub fn dispatch(&mut self) -> Vec<WorkItem> {
+        self.dispatch_with_host_limit(|_, limit| limit)
+    }
+    /// Same FIFO dispatch as [`Self::dispatch`], allowing the application layer
+    /// to tighten per-host caps for rate-limited hosts without widening `limits.per_host`.
+    pub fn dispatch_with_host_limit(
+        &mut self,
+        mut host_limit: impl FnMut(&str, usize) -> usize,
+    ) -> Vec<WorkItem> {
         let mut work = Vec::new();
         let candidates = self.queue.len();
         for _ in 0..candidates {
@@ -494,7 +502,9 @@ impl Scheduler {
             if entry.snapshot.state != TaskState::Queued || entry.active.is_some() {
                 continue;
             }
-            if self.running_for_host(&entry.snapshot.file.host) >= self.limits.per_host {
+            let host_cap = host_limit(&entry.snapshot.file.host, self.limits.per_host)
+                .clamp(1, self.limits.per_host);
+            if self.running_for_host(&entry.snapshot.file.host) >= host_cap {
                 self.queue.push_back(key);
                 continue;
             }

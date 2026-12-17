@@ -194,6 +194,7 @@ pub async fn reset_local_settings(
     prefs: &Arc<crate::preferences::PreferencesService>,
 ) -> Result<crate::preferences::Snapshot, String> {
     account.lock().await.logout();
+    crate::cloud_download::invalidate_checkout_urls();
     session.clear_token();
     HAS_ACCOUNT_SESSION.store(false, std::sync::atomic::Ordering::SeqCst);
     transfers.route_owner().revoke();
@@ -226,6 +227,7 @@ pub async fn account_action(
             | account_client::ApiAction::ResetToken {}
     );
     if rotates {
+        crate::cloud_download::invalidate_checkout_urls();
         service.route_owner().revoke();
         service.cancel_accelerated();
         service.route_owner().shutdown();
@@ -240,6 +242,7 @@ pub async fn account_action(
         }
     } else if result.status() == 401 {
         guard.logout();
+        crate::cloud_download::invalidate_checkout_urls();
         session.clear_token();
         service.route_owner().revoke();
         service.cancel_accelerated();
@@ -254,6 +257,7 @@ pub async fn account_logout(
     service: &Arc<TransferService>,
 ) -> Result<(), String> {
     account.lock().await.logout();
+    crate::cloud_download::invalidate_checkout_urls();
     session.clear_token();
     service.route_owner().revoke();
     service.cancel_accelerated();

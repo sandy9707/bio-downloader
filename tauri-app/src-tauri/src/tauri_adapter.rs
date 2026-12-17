@@ -461,8 +461,11 @@ pub async fn cloud_download_action(
 }
 
 #[tauri::command]
-pub async fn open_cloud_external_url(url: String) -> Result<(), String> {
-    crate::cloud_download::open_cloud_external_url_desktop(url).await
+pub async fn open_cloud_external_url(
+    account: State<'_, AccountState>,
+    url: String,
+) -> Result<(), String> {
+    crate::cloud_download::open_cloud_external_url_desktop(account.inner(), url).await
 }
 
 // --- Source Resolution & Transfers & Repair ---

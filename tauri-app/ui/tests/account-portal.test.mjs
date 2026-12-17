@@ -53,7 +53,12 @@ test('UI wiring has one explicit button, no credential reads or remote embed; no
   assert.match(html, /需单独网页登录原账号/);
   assert.match(html, /id="store-open"[^>]*>前往官网购买/);
   assert.match(app, /\$\('store-open'\)\.addEventListener\('click', \(\) => void accountPortal\.open\(\)\)/);
-  assert.doesNotMatch(html, /<iframe|href="https:\/\/biodown/);
+  assert.doesNotMatch(html, /href="https:\/\/biodown/);
+  const iframes = html.match(/<iframe\b[^>]*>/gi) || [];
+  assert.equal(iframes.length, 1, 'only the single sandboxed cloudEmbedFrame iframe is allowed');
+  assert.match(iframes[0], /id="cloudEmbedFrame"/);
+  assert.match(iframes[0], /sandbox="[^"]*allow-scripts[^"]*"/);
+  assert.doesNotMatch(iframes[0], /\bsrc=/i);
   const host = read('../../src-tauri/src/lib.rs');
   assert.match(host, /tauri_adapter::open_account_portal,/);
   const validation = read('../../src-tauri/src/native_ui_validation.rs');

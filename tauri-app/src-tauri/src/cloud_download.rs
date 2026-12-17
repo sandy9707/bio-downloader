@@ -4,7 +4,9 @@
 //! keeping the user's authentication token strictly inside Rust (never exposed to JS).
 
 use serde_json::{json, Value};
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -26,20 +28,75 @@ const PAY_TYPES: &[&str] = &["balance", "alipay", "wxpay"];
 const CONVERT_FASTQ_MODES: &[&str] = &["none", "split3", "include_technical"];
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 
-static ALLOWED_CHECKOUT_URLS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-
-fn allowed_checkout_urls() -> &'static Mutex<HashSet<String>> {
-    ALLOWED_CHECKOUT_URLS.get_or_init(|| Mutex::new(HashSet::new()))
+struct CheckoutUrlCache {
+    epoch: u64,
+    owner_hash: Option<u64>,
+    urls: HashSet<String>,
 }
 
-fn remember_checkout_url(url: &str) {
-    let mut set = allowed_checkout_urls()
+static ALLOWED_CHECKOUT_URLS: OnceLock<Mutex<CheckoutUrlCache>> = OnceLock::new();
+
+fn allowed_checkout_urls() -> &'static Mutex<CheckoutUrlCache> {
+    ALLOWED_CHECKOUT_URLS.get_or_init(|| {
+        Mutex::new(CheckoutUrlCache {
+            epoch: 1,
+            owner_hash: None,
+            urls: HashSet::new(),
+        })
+    })
+}
+
+fn token_digest(token: Option<&str>) -> Option<u64> {
+    let tok = token.filter(|t| !t.is_empty())?;
+    let mut hasher = DefaultHasher::new();
+    tok.hash(&mut hasher);
+    Some(hasher.finish())
+}
+
+pub(crate) fn invalidate_checkout_urls() {
+    let mut cache = allowed_checkout_urls()
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    if set.len() > 64 {
-        set.clear();
+    cache.epoch = cache.epoch.wrapping_add(1).max(1);
+    cache.owner_hash = None;
+    cache.urls.clear();
+}
+
+fn sync_checkout_url_owner(token: Option<&str>) -> u64 {
+    let next_owner = token_digest(token);
+    let mut cache = allowed_checkout_urls()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if cache.owner_hash != next_owner {
+        cache.epoch = cache.epoch.wrapping_add(1).max(1);
+        cache.urls.clear();
+        cache.owner_hash = next_owner;
     }
-    set.insert(url.to_owned());
+    cache.epoch
+}
+
+fn remember_checkout_url_if_current(
+    url: &str,
+    expected_token: Option<&str>,
+    live_token: Option<&str>,
+    expected_epoch: u64,
+) -> Result<(), String> {
+    let expected_owner = token_digest(expected_token);
+    let live_owner = token_digest(live_token);
+    if expected_owner.is_none() || expected_owner != live_owner {
+        return Err("账号状态已变更，请重试".into());
+    }
+    let mut cache = allowed_checkout_urls()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if cache.epoch != expected_epoch || cache.owner_hash != expected_owner {
+        return Err("账号状态已变更，请重试".into());
+    }
+    if cache.urls.len() > 64 {
+        cache.urls.clear();
+    }
+    cache.urls.insert(url.to_owned());
+    Ok(())
 }
 
 fn is_safe_id(s: &str, max_len: usize) -> bool {
@@ -187,6 +244,12 @@ fn is_valid_signature(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+fn is_valid_sso_ticket(s: &str) -> bool {
+    s.strip_prefix("csso_").is_some_and(|hex| {
+        hex.len() == 48 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
 fn normalize_convert_fastq_mode(val: Option<&Value>) -> Result<&'static str, String> {
     match val {
         None | Some(Value::Null) => Ok("none"),
@@ -244,6 +307,7 @@ pub(crate) async fn cloud_download_action_core(
         let guard = account.lock().await;
         guard.session_token().map(str::to_owned)
     };
+    let start_checkout_epoch = sync_checkout_url_owner(token_opt.as_deref());
     let require_token = || -> Result<String, String> {
         token_opt
             .clone()
@@ -264,6 +328,12 @@ pub(crate) async fn cloud_download_action_core(
             method = reqwest::Method::GET;
             path = "/api/user/info".into();
             query_pairs.push(("token", tok));
+        }
+        "ssoTicket" => {
+            let tok = require_token()?;
+            path = "/api/user/cloud-sso-ticket".into();
+            payload = Some(json!({ "token": tok }));
+            timeout_secs = 20;
         }
         "projectRuns" => {
             let project: String = input
@@ -500,6 +570,26 @@ pub(crate) async fn cloud_download_action_core(
                 "isActive": result.get("isActive").and_then(Value::as_bool).unwrap_or(false),
             }))
         }
+        "ssoTicket" => {
+            let ticket = result
+                .get("ticket")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            if !is_valid_sso_ticket(ticket) {
+                return Err("云下载一次性票据格式无效".into());
+            }
+            let expires_in = result
+                .get("expiresIn")
+                .and_then(Value::as_u64)
+                .unwrap_or(30)
+                .clamp(5, 120);
+            Ok(json!({
+                "ok": true,
+                "ticket": ticket,
+                "expiresIn": expires_in,
+            }))
+        }
         "projectRuns" => {
             let runs: Vec<String> = result
                 .get("runs")
@@ -575,6 +665,13 @@ pub(crate) async fn cloud_download_action_core(
             Ok(json!({ "packages": packages }))
         }
         "buyPackage" => {
+            let live_token: Option<String> = {
+                let guard = account.lock().await;
+                guard.session_token().map(str::to_owned)
+            };
+            if token_digest(live_token.as_deref()) != token_digest(token_opt.as_deref()) {
+                return Err("账号状态已变更，请重试".into());
+            }
             let checkout = result
                 .get("checkoutUrl")
                 .and_then(Value::as_str)
@@ -582,7 +679,12 @@ pub(crate) async fn cloud_download_action_core(
                 .map(|u| u.to_string())
                 .unwrap_or_default();
             if !checkout.is_empty() {
-                remember_checkout_url(&checkout);
+                remember_checkout_url_if_current(
+                    &checkout,
+                    token_opt.as_deref(),
+                    live_token.as_deref(),
+                    start_checkout_epoch,
+                )?;
             }
             Ok(json!({
                 "isBalancePay": result.get("isBalancePay").and_then(Value::as_bool).unwrap_or(false),
@@ -598,17 +700,24 @@ pub(crate) async fn cloud_download_action_core(
     }
 }
 
-pub(crate) fn validate_cloud_external_url(url: &str) -> Result<String, String> {
+pub(crate) fn validate_cloud_external_url(
+    url: &str,
+    current_token: Option<&str>,
+) -> Result<String, String> {
     let trimmed = url.trim();
     let parsed = validate_https_no_creds(trimmed).ok_or_else(|| "仅支持安全 HTTPS 链接".to_string())?;
     let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
     let allowed_host = host == "biodown.ye.aimeals.cn"
+        || host == "biodown-pro.ye.aimeals.cn"
         || host == "pan.baidu.com"
         || host == "yun.baidu.com";
-    let is_known_checkout = allowed_checkout_urls()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .contains(parsed.as_str());
+    let is_known_checkout = {
+        let cur_owner = token_digest(current_token);
+        let cache = allowed_checkout_urls()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        cur_owner.is_some() && cache.owner_hash == cur_owner && cache.urls.contains(parsed.as_str())
+    };
     if !allowed_host && !is_known_checkout {
         return Err("不支持打开此外部域名".into());
     }
@@ -616,8 +725,15 @@ pub(crate) fn validate_cloud_external_url(url: &str) -> Result<String, String> {
 }
 
 #[cfg(feature = "desktop")]
-pub(crate) async fn open_cloud_external_url_desktop(url: String) -> Result<(), String> {
-    let href = validate_cloud_external_url(&url)?;
+pub(crate) async fn open_cloud_external_url_desktop(
+    account: &super::commands::AccountState,
+    url: String,
+) -> Result<(), String> {
+    let live_token = {
+        let guard = account.lock().await;
+        guard.session_token().map(str::to_owned)
+    };
+    let href = validate_cloud_external_url(&url, live_token.as_deref())?;
     tokio::task::spawn_blocking(move || super::account_portal::open_validated_url(&href))
         .await
         .map_err(|_| "打开浏览器失败".to_string())?
@@ -727,5 +843,40 @@ mod tests {
         assert_eq!(sanitized["files"][0]["outputTotalBytes"], 2048);
         assert_eq!(sanitized["files"][0]["convertedOutputs"].as_array().unwrap().len(), 2);
         assert_eq!(sanitized["files"][0]["convertedOutputs"][0]["name"], "SRR390728_1.fastq.gz");
+    }
+
+    #[test]
+    fn sso_ticket_format_and_external_url_allowlist_enforce_strict_bounds() {
+        let valid_ticket = format!("csso_{}", "a1b2c3d4".repeat(6));
+        assert!(is_valid_sso_ticket(&valid_ticket));
+        assert!(!is_valid_sso_ticket("csso_short"));
+        assert!(!is_valid_sso_ticket("other_0123456789abcdef0123456789abcdef0123456789abcdef"));
+        assert!(!is_valid_sso_ticket(&format!("csso_{}", "G".repeat(48))));
+
+        assert!(validate_cloud_external_url("https://biodown-pro.ye.aimeals.cn/user", None).is_ok());
+        assert!(validate_cloud_external_url("https://biodown.ye.aimeals.cn/downloads/lite/user.html", None).is_ok());
+        assert!(validate_cloud_external_url("https://pan.baidu.com/s/1test", None).is_ok());
+        assert!(validate_cloud_external_url("http://biodown-pro.ye.aimeals.cn/user", None).is_err());
+        assert!(validate_cloud_external_url("https://evil.example/phish", None).is_err());
+        assert!(validate_cloud_external_url("https://zpayz.cn/unregistered", Some("tok_user_a")).is_err());
+
+        // Account A purchases -> remembered under epoch_a and valid ONLY for Account A
+        let exact_checkout = "https://zpayz.cn/submit.php?out_trade_no=ORD_TEST_1";
+        let epoch_a = sync_checkout_url_owner(Some("tok_user_a"));
+        assert!(remember_checkout_url_if_current(exact_checkout, Some("tok_user_a"), Some("tok_user_a"), epoch_a).is_ok());
+        assert!(validate_cloud_external_url(exact_checkout, Some("tok_user_a")).is_ok());
+        assert!(validate_cloud_external_url("https://zpayz.cn/submit.php?out_trade_no=ORD_OTHER", Some("tok_user_a")).is_err());
+        // Logged-out or different user MUST be rejected even before cache clear
+        assert!(validate_cloud_external_url(exact_checkout, None).is_err());
+        assert!(validate_cloud_external_url(exact_checkout, Some("tok_user_b")).is_err());
+
+        // Native logout invalidates cache and bumps epoch, blocking any late Account A purchase completion
+        invalidate_checkout_urls();
+        assert!(validate_cloud_external_url(exact_checkout, Some("tok_user_a")).is_err());
+        let epoch_b = sync_checkout_url_owner(Some("tok_user_b"));
+        assert_ne!(epoch_a, epoch_b);
+        assert!(remember_checkout_url_if_current(exact_checkout, Some("tok_user_a"), Some("tok_user_b"), epoch_a).is_err());
+        assert!(remember_checkout_url_if_current(exact_checkout, Some("tok_user_a"), Some("tok_user_a"), epoch_a).is_err());
+        assert!(validate_cloud_external_url(exact_checkout, Some("tok_user_b")).is_err());
     }
 }
