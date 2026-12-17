@@ -67,7 +67,7 @@ const { BiodlServer } = require('../packages/cli/server');
     const home = await (await fetch(base)).text();
     assert(home.includes('btnVerifyCompleted') && home.includes('settingsDeepIntegrityToggle') && home.includes('transferBatchError'));
     assert(home.includes('id="cloud-tab"') && home.includes('id="profile-tab"') && home.includes('id="store-tab"'));
-    assert(home.includes('id="liteAccountForm"') && home.includes('id="liteAccountLogin"') && home.includes('id="storeCheckout"') && home.includes('id="cdCenterPanel"'));
+    assert(home.includes('id="liteAccountForm"') && home.includes('id="liteAccountLogin"') && home.includes('id="storeCheckout"') && home.includes('id="cloudEmbedFrame"'));
     assert(home.includes('shared/payment-qrcode.js') && home.includes('shared/desktop-store.js') && home.includes('shared/desktop-cloud.js'));
     const page = await (await fetch(base + '/speedtest.html')).text();
     assert(page.includes('web-bridge.js') && page.includes('shared/speedtest-window.js') && page.includes('btnDownloaderTest'));

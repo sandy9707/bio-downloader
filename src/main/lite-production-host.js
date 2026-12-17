@@ -35,10 +35,11 @@ function createProductionRequest(transport) {
       const cloudRetry = input?.cloud === true && input.method === 'POST' && /^\/api\/cloud\/task\/[A-Za-z0-9_-]{1,96}\/file\/\d{1,4}\/retry$/.test(orderPath);
       const cloudCancel = input?.cloud === true && input.method === 'POST' && /^\/api\/cloud\/task\/[A-Za-z0-9_-]{1,96}\/cancel$/.test(orderPath);
       const cloudRefreshShare = input?.cloud === true && input.method === 'POST' && /^\/api\/cloud\/task\/[A-Za-z0-9_-]{1,96}\/share\/refresh$/.test(orderPath);
+      const cloudSsoTicket = input?.cloud === true && input.method === 'POST' && orderPath === '/api/user/cloud-sso-ticket';
       const payPackages = input?.cloud === true && input.method === 'GET' && orderPath === '/api/pay/packages';
       const payCreate = input?.cloud === true && input.method === 'POST' && orderPath === '/api/pay/create';
       const uploadLog = input?.logUpload === true && input.method === 'POST' && orderPath === '/api/user/upload-log';
-      const cloudRoute = userInfo || cloudProjectRuns || cloudResolve || cloudStart || cloudTasks || cloudTaskAccess || cloudRetry || cloudCancel || cloudRefreshShare || payPackages || payCreate || uploadLog;
+      const cloudRoute = userInfo || cloudProjectRuns || cloudResolve || cloudStart || cloudTasks || cloudTaskAccess || cloudRetry || cloudCancel || cloudRefreshShare || cloudSsoTicket || payPackages || payCreate || uploadLog;
       if (!(login || entitlement || pioneer || redeem || plans || create || order || close || cloudRoute)) throw failure();
       if (cloudRoute) {
         const config = {

@@ -7,7 +7,7 @@ function harness(startDownload) {
   let id = 10000;
   const context = vm.createContext({ console, Set, Date,
     defaultDir: 'G:\\batch03-https', currentQueue: [{name:'a',url:'https://example.invalid/a',size:100}], activeDownloads: [], completedDownloads: [], failedDownloads: [],
-    maxConcurrentDownloadsSetting: 3, isDownloading: false, window: { api: {startDownload} }, document: {getElementById:el},
+    maxConcurrentDownloadsSetting: 3, isDownloading: false, activeDownloadBatches: 0, isSubmittingDownload: false, window: { api: {startDownload} }, document: {getElementById:el},
     allocateTransferId:()=>++id, formatBytes:String,
     switchTab:tab=>calls.push(tab), switchTransferSubTab(){}, renderDownloadingList(){}, updateTransferCounts(){}, handleDownloadStatus(){},
     showToast:(...m)=>messages.push(m) });
@@ -24,14 +24,20 @@ function harness(startDownload) {
   assert.equal(failure.elements.get('transferBatchError').hidden,false);
   assert.equal(failure.context.isDownloading,false);
   assert.equal(failure.elements.get('downloadBtn').disabled,false);
-  let starts=0, release;
-  const ok=harness(async (files,dir,token)=>{starts++; assert.equal(files[0].name,'a'); assert.equal(files[0].networkMode,'direct'); assert.equal(token,'','Lite batch must not require an account token'); await new Promise(r=>release=r);});
-  const pending=ok.context.startDownload();
-  ok.context.currentQueue=[{name:'wrong',url:'https://example.invalid/wrong'}];
-  await ok.context.startDownload(); // double click must not dispatch twice
+  let starts=0, releases=[];
+  const ok=harness(async (files,dir,token,conc)=>{starts++; assert.equal(files[0].networkMode,'direct'); assert.equal(token,'','Lite batch must not require an account token'); assert.equal(conc,undefined,'GUI batch must follow live global settings'); await new Promise(r=>releases.push(r));});
+  const pending1=ok.context.startDownload();
+  await ok.context.startDownload(); // double click on same queue must not dispatch twice
+  assert.equal(starts,1,'same-queue double click must be deduplicated');
+  ok.context.currentQueue=[{name:'b',url:'https://example.invalid/b',size:200}];
+  const pending2=ok.context.startDownload(); // distinct batch 2 MUST enqueue while batch 1 is running
+  assert.equal(starts,2,'distinct second batch must submit while first batch runs');
+  assert.equal(ok.context.isDownloading,true);
   await new Promise(r=>setImmediate(r));
-  release();await pending;
-  assert.equal(starts,1);
+  releases[0](); await pending1;
+  assert.equal(ok.context.isDownloading,true,'finishing batch 1 must keep isDownloading true while batch 2 runs');
+  releases[1](); await pending2;
+  assert.equal(ok.context.isDownloading,false,'isDownloading clears once all batches settle');
   assert.ok(ok.context.activeDownloads[0].originalIndex>9999);
   const empty=harness(async()=>{throw Error('must not start');});empty.context.currentQueue=[];await empty.context.startDownload();assert.equal(empty.calls.length,0);
 

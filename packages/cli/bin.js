@@ -95,6 +95,9 @@ program
         if (data.status === 'failed') { console.log(`\n❌ [失败] ${data.fileName}: ${data.speed}`); process.exitCode = 1; }
       });
 
+      if (options.concurrent !== undefined && typeof main.setStandaloneCliConcurrency === 'function') {
+        main.setStandaloneCliConcurrency(Number(options.concurrent));
+      }
       await main.callIpcHandler('start-download', {
         files: files.map(file => ({ ...file, networkMode: 'direct', ...(options.engine && /^https?:/i.test(file.url) ? { engine: options.engine } : {}) })),
         targetDir: path.resolve(options.output),

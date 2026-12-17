@@ -7,12 +7,19 @@ function fileLimit(value, fallback = DEFAULT_FILES) {
 function createFileSlots() {
   let active = 0, limit = DEFAULT_FILES, timer;
   const waiting = new Set();
+  const capacityListeners = new Set();
   function drain() {
     for (const entry of waiting) {
       if (entry.stopped()) { waiting.delete(entry); entry.resolve(null); }
       else if (active < limit) {
         waiting.delete(entry); active++;
-        entry.resolve(() => { active--; drain(); });
+        let released = false;
+        entry.resolve(() => {
+          if (released) return;
+          released = true;
+          active = Math.max(0, active - 1);
+          drain();
+        });
       }
     }
     // Paused/cancelled queued tasks must settle even if every active file stalls.
@@ -20,7 +27,30 @@ function createFileSlots() {
     if (!waiting.size && timer) { clearInterval(timer); timer = undefined; }
   }
   return {
-    setLimit(value) { limit = fileLimit(value); drain(); },
+    getLimit() { return limit; },
+    setLimit(value) {
+      const prev = limit;
+      limit = fileLimit(value, limit);
+      drain();
+      if (limit > prev) {
+        for (const listener of [...capacityListeners]) {
+          try { listener(limit); } catch (_) {}
+        }
+      }
+    },
+    onCapacity(listener) {
+      if (typeof listener !== 'function') return () => {};
+      capacityListeners.add(listener);
+      let removed = false;
+      return () => {
+        if (removed) return;
+        removed = true;
+        capacityListeners.delete(listener);
+      };
+    },
+    status() {
+      return { active, limit, waiting: waiting.size, listeners: capacityListeners.size };
+    },
     acquire(stopped) { return new Promise(resolve => { waiting.add({ stopped, resolve }); drain(); }); }
   };
 }

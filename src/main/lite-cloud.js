@@ -11,6 +11,7 @@ const SAFE_ID = /^[A-Za-z0-9_-]{1,96}$/;
 const SAFE_KEY = /^[A-Za-z0-9_-]{1,128}$/;
 const PROJECT_ID = /^(?:PRJNA|PRJEB|PRJDB)\d+$/i;
 const FILE_SIGNATURE_RE = /^[a-f0-9]{64}$/;
+const SSO_TICKET_RE = /^csso_[a-f0-9]{48}$/;
 const FILE_STRING_FIELDS = new Set([
   'name', 'url', 'folder', 'md5', 'checksum', 'accession', 'source', 'contentType', 'signature'
 ]);
@@ -121,6 +122,10 @@ function createLiteCloud(base, request) {
       method = 'GET';
       urlPath = '/api/user/info';
       query = '?token=' + encodeURIComponent(auth.token);
+    } else if (action === 'ssoTicket') {
+      const auth = requireAuth();
+      urlPath = '/api/user/cloud-sso-ticket';
+      data = { token: auth.token };
     } else if (action === 'projectRuns') {
       const project = String(input.project || '').trim().toUpperCase().replace(/\s+/g, '');
       if (!PROJECT_ID.test(project)) throw makeError('CLOUD_INVALID', '请输入正确的 BioProject 编号（PRJNA / PRJEB / PRJDB）');
@@ -259,6 +264,19 @@ function createLiteCloud(base, request) {
         permanentRemaining: Math.max(0, permLimit - permConsumed),
         expireAt: result.expireAt || null,
         isActive: Boolean(result.isActive)
+      };
+    }
+
+    if (action === 'ssoTicket') {
+      const ticket = typeof result.ticket === 'string' ? result.ticket.trim() : '';
+      if (!SSO_TICKET_RE.test(ticket)) {
+        throw makeError('CLOUD_SERVER_ERROR', '云下载一次性票据格式无效');
+      }
+      return {
+        ok: true,
+        accountId: owner.accountId,
+        ticket,
+        expiresIn: Math.max(5, Math.min(120, Number(result.expiresIn) || 30))
       };
     }
 

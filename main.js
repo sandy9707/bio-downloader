@@ -224,6 +224,22 @@ const activeIntegrityChecks = new Map();
 const pausedAxelFiles = new Set(); // 用户手动暂停的 fileIndex:kill 进程但保留 axel 断点(.st),进程退出不自动重试,状态回传 paused
 const { fileLimit, createFileSlots } = require('./src/main/file-slots');
 const downloadSlots = createFileSlots();
+let activeStagingBatches = 0;
+let downloadSlotsInitialized = false;
+let standaloneCliConcurrencyOverride = null;
+function syncDownloadSlotLimit(settingsObj) {
+  const s = settingsObj || getSettings();
+  const baseLimit = standaloneCliConcurrencyOverride || fileLimit(s.maxConcurrent);
+  const effective = (activeStagingBatches > 0 || s.stagingEnabled) ? 1 : baseLimit;
+  downloadSlots.setLimit(effective);
+  downloadSlotsInitialized = true;
+  return effective;
+}
+function setStandaloneCliConcurrency(value) {
+  const n = Number(value);
+  standaloneCliConcurrencyOverride = Number.isSafeInteger(n) && n > 0 ? n : null;
+  syncDownloadSlotLimit();
+}
 const activeBatchCancels = new Set();
 const ownedTransferIds = new Set();
 const transferStatusSenders = new Map();
@@ -569,7 +585,7 @@ function saveSettings(settings) {
   delete updated.stableMode;
   delete updated.suggestedDefaultDir;
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(storeEngineSettings(updated), null, 2), 'utf8');
-  if (settings.maxConcurrent !== undefined || settings.stagingEnabled !== undefined) downloadSlots.setLimit(updated.stagingEnabled ? 1 : updated.maxConcurrent);
+  if (settings.maxConcurrent !== undefined || settings.stagingEnabled !== undefined) syncDownloadSlotLimit(updated);
   return updated;
 }
 
@@ -1813,8 +1829,10 @@ ipcMain.handle('start-download', async (event, { files, targetDir, maxConcurrent
     event.sender.send('download-status', data);
   }
   const MAX_RETRIES = 4; // initial attempt plus at most three network retries
-  const maxConcurrentCount = staging ? 1 : fileLimit(maxConcurrent, getSettings().maxConcurrent);
-  const actualConcurrentCount = Math.max(1, Math.min(maxConcurrentCount, files.length));
+  if (!downloadSlotsInitialized) syncDownloadSlotLimit();
+  const explicitConcurrent = Number(maxConcurrent);
+  const batchCap = Number.isSafeInteger(explicitConcurrent) && explicitConcurrent > 0 ? explicitConcurrent : Infinity;
+  const currentEffectiveConcurrency = () => Math.max(1, Math.min(staging ? 1 : downloadSlots.getLimit(), batchCap, files.length));
   const lowPowerMode = Boolean(getSettings().lowPowerMode);
   const deepIntegrityCheck = Boolean(getSettings().deepIntegrityCheck);
 
@@ -2393,8 +2411,9 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       // 低功耗模式优先温度与响应：单文件最多16线程、全任务合计32连接。
       const perFileLimit = lowPowerMode ? 16 : 32;
       const totalConnectionLimit = lowPowerMode ? 32 : 64;
-      threads = Math.max(1, Math.min(threads, perFileLimit, Math.floor(totalConnectionLimit / actualConcurrentCount)));
-      if (downloadPlan.connections) threads = Math.max(1, Math.min(downloadPlan.connections, perFileLimit, Math.floor(totalConnectionLimit / actualConcurrentCount)));
+      const effectiveConcurrency = currentEffectiveConcurrency();
+      threads = Math.max(1, Math.min(threads, perFileLimit, Math.floor(totalConnectionLimit / effectiveConcurrency)));
+      if (downloadPlan.connections) threads = Math.max(1, Math.min(downloadPlan.connections, perFileLimit, Math.floor(totalConnectionLimit / effectiveConcurrency)));
       if (cncbRecoveryOptions) threads = cncbRecoveryOptions.connections;
       threads = require('./src/main/direct-source-policy').connectionLimit(file.url, threads, { ...(cncbRecoveryOptions || {}), downloadPlan });
 
@@ -2898,28 +2917,47 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
   for (const id of batchIds) { if (transferLiveView) acceptedGenerations.set(id, transferLiveView.get(id).liveToken); ownedTransferIds.add(id); transferStatusSenders.set(id, sendStatus); }
   // 开始并行执行队列池
   return new Promise((resolve) => {
-    let settled = false, resolveCancellation;
+    let settled = false, resolveCancellation, stagingHeld = false;
+    let unsubscribeSlots = () => {};
     const cancellationDone = new Promise(done => { resolveCancellation = done; });
+    if (staging) {
+      activeStagingBatches++;
+      stagingHeld = true;
+      syncDownloadSlotLimit();
+    }
     function finish(result) {
       if (settled) return;
       settled = true;
+      unsubscribeSlots();
       activeBatchCancels.delete(cancelAll);
+      if (stagingHeld) {
+        stagingHeld = false;
+        activeStagingBatches = Math.max(0, activeStagingBatches - 1);
+        syncDownloadSlotLimit();
+      }
       for (const id of batchIds) releaseTransfer(id);
       const completed = [...outcomes.values()].filter(item => item.status === 'completed').length;
       resolve({ ...result, completed, outcomes: [...outcomes.values()] });
       resolveCancellation();
     }
 
-    async function startNext() {
-      if (cancelled) {
-        if (activeCount === 0) finish({ success: true, cancelled: true });
+    function pumpBatch() {
+      if (settled) return;
+      if (cancelled || fileIndexInQueue >= files.length) {
+        if (activeCount === 0) {
+          finish({ success: true, ...(cancelled ? { cancelled: true } : {}) });
+        }
         return;
       }
-      
-      if (fileIndexInQueue >= files.length) {
-        if (activeCount === 0) {
-          finish({ success: true });
-        }
+      const cap = Math.min(staging ? 1 : downloadSlots.getLimit(), batchCap);
+      while (!cancelled && activeCount < cap && fileIndexInQueue < files.length) {
+        startNext();
+      }
+    }
+
+    async function startNext() {
+      if (cancelled || fileIndexInQueue >= files.length) {
+        pumpBatch();
         return;
       }
 
@@ -2955,7 +2993,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
         // paused/cancelled task be resubmitted while its siblings keep running.
         releaseTransfer(fileIndex);
         activeCount--;
-        startNext();
+        pumpBatch();
       }
     }
 
@@ -2988,11 +3026,8 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       return cancelPromise;
     }
     activeBatchCancels.add(cancelAll);
-    downloadSlots.setLimit(maxConcurrentCount);
-
-    for (let w = 0; w < Math.min(maxConcurrentCount, files.length); w++) {
-      startNext();
-    }
+    unsubscribeSlots = downloadSlots.onCapacity(pumpBatch);
+    pumpBatch();
   });
 });
 
@@ -3623,6 +3658,8 @@ module.exports = {
   createTailInspectionResolver,
   inspectTailTransactions,
   installLiteIdentityRuntime,
+  setStandaloneCliConcurrency,
+  getDownloadSlotsStatus: () => downloadSlots.status(),
   isElectron,
   eventBus,
   headlessHandlers,

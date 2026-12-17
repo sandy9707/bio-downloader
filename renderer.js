@@ -6,6 +6,8 @@ let currentDownloadType = 'bioproject';
 let currentQueue = [];
 let defaultDir = '';
 let isDownloading = false;
+let activeDownloadBatches = 0;
+let isSubmittingDownload = false;
 let editingIndex = -1; // 当前正在行内改名的队列下标(-1 表示无)
 
 // HTML 转义:防止文件名中的特殊字符(如 <img onerror>、引号)破坏队列 DOM 或造成注入
@@ -83,7 +85,7 @@ function restoreTabState(type) {
   document.getElementById('checkSizeBtn').disabled = !!state.checkSizeBtnDisabled;
   document.getElementById('checkSizeBtn').innerText = state.checkSizeBtnDisabled && state.queryGeneration ? '正在检查来源和大小...' : '检验下载大小';
   document.getElementById('downloadBtn').disabled = state.downloadBtnDisabled;
-  document.getElementById('downloadBtn').style.display = isDownloading ? 'none' : 'block';
+  document.getElementById('downloadBtn').style.display = 'block';
   document.getElementById('cancelBtn').style.display = isDownloading ? 'block' : 'none';
   document.getElementById('totalQueueSize').innerText = state.totalQueueSize || '共 0 字节';
   renderQueue();
@@ -1661,7 +1663,7 @@ function updateQueueSummary() {
   const selected = currentQueue.filter(file => isQueuePending(file) && !queueExcluded.has(file));
   const button = document.getElementById('downloadBtn');
   if (button) {
-    button.disabled = isDownloading || !selected.length;
+    button.disabled = Boolean(typeof isSubmittingDownload !== 'undefined' && isSubmittingDownload) || !selected.length;
     button.innerText = `开始下载所选 ${selected.length} 个文件 · ${queueSizeText(selected)}`;
   }
   const total = document.getElementById('totalQueueSize');
@@ -1792,7 +1794,7 @@ function renderQueue() {
 // 【直连下载调度逻辑】
 // ==========================================
 async function startDownload(snapshot) {
-  if (isDownloading) return;
+  if (typeof isSubmittingDownload !== 'undefined' && isSubmittingDownload) return;
   if (!(snapshot?.dir || defaultDir)) return showToast('请先选择下载的保存目标路径', 'error');
   if (!(snapshot?.files || currentQueue).length) return showToast('请先检验链接，生成下载队列', 'warning');
 
@@ -1812,14 +1814,15 @@ async function startDownload(snapshot) {
     const pending = queue.map(file => [file, { ...file }]);
     return window.liteTransferIntent.request(() => startDownload({ dir, files:pending.filter(([origin]) => !queueExcluded.has(origin) && (typeof isQueuePending !== 'function' || isQueuePending(origin))).map(([,f]) => f) }));
   }
-  isDownloading = true;
+  if (typeof isSubmittingDownload !== 'undefined') isSubmittingDownload = true;
+  if (typeof activeDownloadBatches === 'number') activeDownloadBatches++;
+  isDownloading = typeof activeDownloadBatches === 'number' ? activeDownloadBatches > 0 : true;
+  let batchSubmitted = false;
   const batch = [];
   let startupError = null, batchCancelled = false;
   const errorBox = document.getElementById('transferBatchError');
   if (errorBox) { errorBox.hidden = true; errorBox.textContent = ''; }
   try {
-    document.getElementById('checkSizeBtn').disabled = true;
-    document.getElementById('downloadBtn').disabled = true;
     for (const file of queue) {
       file.networkMode = 'direct';
       const transferId = allocateTransferId();
@@ -1830,11 +1833,14 @@ async function startDownload(snapshot) {
     }
     activeDownloads.push(...batch);
     renderDownloadingList(); updateTransferCounts();
-    document.getElementById('downloadBtn').style.display = 'none';
-    document.getElementById('cancelBtn').style.display = 'block';
+    if (typeof updateQueueSummary === 'function') updateQueueSummary();
+    const cancelBtnEl = document.getElementById('cancelBtn');
+    if (cancelBtnEl) cancelBtnEl.style.display = 'block';
+    if (typeof isSubmittingDownload !== 'undefined') isSubmittingDownload = false;
+    batchSubmitted = true;
     switchTab('transfers-tab'); switchTransferSubTab('downloading');
     showToast(`已加入 ${batch.length} 个任务，正在启动下载...`, 'info');
-    const result = await window.api.startDownload(batch, dir, '', maxConcurrentDownloadsSetting);
+    const result = await window.api.startDownload(batch, dir, '');
     batchCancelled = Boolean(result?.cancelled);
     // Electron's invoke reply can arrive before queued status notifications.
     // Reconcile authoritative outcomes first; the handler is idempotent.
@@ -1851,6 +1857,7 @@ async function startDownload(snapshot) {
     if (errorBox) { errorBox.textContent = message; errorBox.hidden = false; }
     showToast(message, 'error');
   } finally {
+    if (!batchSubmitted && typeof isSubmittingDownload !== 'undefined') isSubmittingDownload = false;
     // Do not discard waiting tasks or overwrite a startup error with success.
     for (const task of batch) {
       if (activeDownloads.includes(task) && task.status === 'waiting') {
@@ -1859,13 +1866,20 @@ async function startDownload(snapshot) {
         if (startupError) task.startupError = startupError.message;
       }
     }
-    isDownloading = false;
+    if (typeof activeDownloadBatches === 'number') {
+      activeDownloadBatches = Math.max(0, activeDownloadBatches - 1);
+      isDownloading = activeDownloadBatches > 0;
+    } else {
+      isDownloading = false;
+    }
     renderDownloadingList(); updateTransferCounts();
-    document.getElementById('checkSizeBtn').disabled = false;
-    document.getElementById('downloadBtn').style.display = 'block';
-    document.getElementById('cancelBtn').style.display = 'none';
+    const cancelBtnEl = document.getElementById('cancelBtn');
+    if (cancelBtnEl) cancelBtnEl.style.display = isDownloading ? 'block' : 'none';
     if (typeof updateQueueSummary === 'function') updateQueueSummary();
-    else document.getElementById('downloadBtn').disabled = !currentQueue.length;
+    else {
+      const dlBtnEl = document.getElementById('downloadBtn');
+      if (dlBtnEl) dlBtnEl.disabled = !currentQueue.length;
+    }
   }
 }
 
@@ -1879,7 +1893,8 @@ function acceptDesktopCommand(request) {
   if (isDownloading || desktopSubmission?.state === 'preparing') throw new Error('GUI正在处理一批任务，请等待或先暂停');
   const id = 'cli-' + Date.now();
   desktopSubmission = { id, state: 'preparing', type: request.type, accession: request.accession, output: request.output };
-  isDownloading = true;
+  activeDownloadBatches++;
+  isDownloading = activeDownloadBatches > 0;
   const batch = [];
   (async () => {
     try {
@@ -1891,7 +1906,7 @@ function acceptDesktopCommand(request) {
       syncTransfersToStorage();
       renderDownloadingList();updateTransferCounts();switchTab('transfers-tab');switchTransferSubTab('downloading');
       desktopSubmission.state = 'downloading';
-      const result = await window.api.startDownload(batch, request.output, '', maxConcurrentDownloadsSetting);
+      const result = await window.api.startDownload(batch, request.output, '');
       for (const outcome of result?.outcomes || []) handleDownloadStatus(outcome);
       desktopSubmission.state = result?.cancelled ? 'cancelled' : 'finished';
     } catch (error) {
@@ -1899,7 +1914,9 @@ function acceptDesktopCommand(request) {
       for (const task of batch) if (activeDownloads.includes(task) && task.status === 'waiting') { task.status = 'paused';task.startupError = error.message; }
       showToast('CLI提交失败：' + error.message, 'error');
     } finally {
-      isDownloading = false;syncTransfersToStorage();renderDownloadingList();updateTransferCounts();
+      activeDownloadBatches = Math.max(0, activeDownloadBatches - 1);
+      isDownloading = activeDownloadBatches > 0;
+      syncTransfersToStorage();renderDownloadingList();updateTransferCounts();
     }
   })();
   return { accepted: true, id, message: '已交给GUI处理；用gui-status查询解析或下载结果' };
@@ -2153,7 +2170,7 @@ async function downloadSingle(index) {
 
   try {
     showToast(`文件 ${file.name} 独立多线程加速下载已启动，请在「传输列表」查看进度...`);
-    const result = await window.api.startDownload([file], defaultDir, '', maxConcurrentDownloadsSetting);
+    const result = await window.api.startDownload([file], defaultDir, '');
     for (const outcome of result?.outcomes || []) handleDownloadStatus(outcome);
     showToast(`文件 ${file.name} 下载任务运行完毕！`, 'info');
   } catch (e) {
@@ -2630,7 +2647,7 @@ async function queueMismatches(items) {
     renderDownloadingList(); updateTransferCounts(); syncTransfersToStorage(); switchTransferSubTab('downloading');
     showToast(`已加入 ${count} 个重下任务；原文件保留在下载目录的 .biodl-replaced 文件夹`, 'info');
     for (const [dir, files] of groups) {
-      try { await window.api.startDownload(files, dir, '', maxConcurrentDownloadsSetting); }
+      try { await window.api.startDownload(files, dir, ''); }
       catch (error) {
         files.forEach(file => { if (activeDownloads.includes(file)) { file.status = 'paused'; file.speed = ''; } });
         renderDownloadingList(); updateTransferCounts(); syncTransfersToStorage();
@@ -2679,7 +2696,7 @@ async function startInPlaceNativeRedownload(item) {
   switchTransferSubTab('downloading');
   showToast(`已启动自研下载器原地覆盖重下：${item.name}`, 'info');
   try {
-    await window.api.startDownload([file], dir, '', maxConcurrentDownloadsSetting);
+    await window.api.startDownload([file], dir, '');
     return true;
   } catch (error) {
     if (activeDownloads.includes(file)) { file.status = 'paused'; file.speed = ''; }
@@ -3399,7 +3416,7 @@ async function retryFailedDownload(index, admitted = false) {
       queuedFiles = files;
       activeDownloads.push(...files);
       renderFailedList();renderDownloadingList();updateTransferCounts();switchTransferSubTab('downloading');
-      await window.api.startDownload(files, dir, '', maxConcurrentDownloadsSetting);
+      await window.api.startDownload(files, dir, '');
     } catch (error) {
       const unknownAcceptance = window.api.isElectron === false && queuedFiles.length > 0;
       if (unknownAcceptance) transferHistoryConflict = true;
@@ -3430,7 +3447,7 @@ async function retryFailedDownload(index, admitted = false) {
   delete file.predecessorTokens;
   activeDownloads.push(file);
   renderDownloadingList(); updateTransferCounts();
-  try { await window.api.startDownload([file], dir, '', maxConcurrentDownloadsSetting); }
+  try { await window.api.startDownload([file], dir, ''); }
   catch (error) {
     if (window.api.isElectron === false) {
       transferHistoryConflict = true;
@@ -3533,7 +3550,7 @@ async function resumeTransferFile(fileId) {
   showToast(`正在恢复 ${file.name},从断点继续下载...`, 'info');
   try {
     const { replacesTerminal, predecessorTokens, ...resumableFile } = file;
-    await window.api.startDownload([{ ...resumableFile, networkMode: 'direct' }], dir, '', maxConcurrentDownloadsSetting);
+    await window.api.startDownload([{ ...resumableFile, networkMode: 'direct' }], dir, '');
   } catch (e) {
     file.status = 'paused'; file.speed = '';
     renderDownloadingList(); updateTransferCounts();
@@ -4702,7 +4719,7 @@ async function enqueueDirectDownloadInLite({ name, url, pluginId = null, autoIns
     switchTransferSubTab('downloading');
     showToast(`已将 ${fileObj.name} 加入下载中心并启动下载`, 'info');
     try {
-      const result = await window.api.startDownload([fileObj], dir, '', maxConcurrentDownloadsSetting);
+      const result = await window.api.startDownload([fileObj], dir, '');
       for (const outcome of result?.outcomes || []) handleDownloadStatus(outcome);
     } catch (err) {
       fileObj.status = 'paused';
@@ -4949,21 +4966,24 @@ async function startSshTunnel() {
     window.addEventListener('lite-download-login-required', () => {
       ++generation; accountId = ''; busy = false; loggingOut = false; available = hasApis();
       render(); status('请先登录，验证会员后会继续刚才的下载操作。'); el('Username').focus();
+      window.dispatchEvent(new CustomEvent('biodl-lite-identity-changed'));
     });
     function applyIdentity(value) {
       const next = value?.authenticated === true && typeof value.accountId === 'string' && value.accountId.length > 0 && value.accountId.length <= 256 ? value.accountId : '';
-      if (next !== accountId) { displayName = ''; el('Voucher').value = ''; el('VoucherNotice').textContent = ''; membership('loading'); }
+      const changed = next !== accountId;
+      if (changed) { displayName = ''; el('Voucher').value = ''; el('VoucherNotice').textContent = ''; membership('loading'); }
       accountId = next;
       const owner=accountId,epoch=generation;
       if(owner && window.api?.liteAccountProfile)window.api.liteAccountProfile().then(v=>{if(owner===accountId&&epoch===generation&&v?.accountId===owner){displayName=v.username;const ct=document.getElementById('liteCloudTrafficSummary');if(ct)ct.textContent=`已登录 (${v.username}) · 点击右侧「查看/充值流量」查看实时剩余流量`;render();}}).catch(()=>{});
       refreshPioneer();
+      if (changed) window.dispatchEvent(new CustomEvent('biodl-lite-identity-changed'));
     }
     async function queryStatus(expected) {
       membership('loading');
       const value = await window.api.liteMembershipStatus(true);
       if (expected !== generation) return;
       status('');
-      if (value?.code === 'LOGIN_REQUIRED') { accountId = ''; status('登录已失效，请重新登录。'); return; }
+      if (value?.code === 'LOGIN_REQUIRED') { accountId = ''; status('登录已失效，请重新登录。'); window.dispatchEvent(new CustomEvent('biodl-lite-identity-changed')); return; }
       const state = value?.status;
       const date = typeof value?.expiresAt === 'string' && Number.isFinite(Date.parse(value.expiresAt))
         ? new Date(value.expiresAt).toLocaleString('zh-CN', {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
@@ -5046,7 +5066,10 @@ async function startSshTunnel() {
       status('正在退出…'); render();
       try { await window.api.liteIdentityLogout(); if (expected === generation) status('已退出账号。'); }
       catch (error) { if (expected === generation) fail(error, '退出（本地已清除显示，请刷新核对会话）'); }
-      finally { if (expected === generation) { busy = false; loggingOut = false; render(); } }
+      finally {
+        window.dispatchEvent(new CustomEvent('biodl-lite-identity-changed'));
+        if (expected === generation) { busy = false; loggingOut = false; render(); }
+      }
     });
     available = hasApis();
     if (!available) { status('当前环境的账号服务暂不可用。'); render(); return; }

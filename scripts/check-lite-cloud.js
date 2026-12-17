@@ -22,14 +22,14 @@ const uid = '100042';
   assert(!html.includes('biodown-pro.ye.aimeals.cn'), 'index.html must stay decoupled from biodown-pro');
   assert(!cloudJs.includes('biodown-pro.ye.aimeals.cn'), 'desktop-cloud.js must stay decoupled from biodown-pro');
   for (const id of [
-    'cloud-tab', 'cdAccountLabel', 'cdQuotaValue', 'cdBalanceValue', 'cdGoLoginBtn',
-    'cdRefreshQuotaBtn', 'cdCenterPanel', 'cdTransfersPanel', 'cdTutorialPanel', 'cdStorePanel',
-    'cdType', 'cdSourceGrid', 'cdProjectBox', 'cdProjectId', 'cdProjectQueryBtn', 'cdIds',
-    'cdResolveBtn', 'cdStartBtn', 'cdResolveCard', 'cdResolveList', 'cdHistoryList',
-    'cdLimitedPlans', 'cdPermPlans', 'cdShareDialog', 'cdPayDialog'
+    'cloud-tab', 'cloudEmbedShell', 'cloudEmbedLoading', 'cloudEmbedFallback',
+    'cloudEmbedFallbackMsg', 'cloudEmbedRetryBtn', 'cloudEmbedOpenBrowserBtn', 'cloudEmbedFrame'
   ]) {
     assert(html.includes(`id="${id}"`), `Missing cloud DOM id: ${id}`);
   }
+  assert(cloudJs.includes('https://biodown.ye.aimeals.cn'), 'desktop-cloud.js must target biodown.ye.aimeals.cn');
+  assert(cloudJs.includes("action: 'ssoTicket'"), 'desktop-cloud.js must use short-lived ssoTicket handshake');
+  assert(cloudJs.includes('event.source !== frame.contentWindow || event.origin !== EMBED_ORIGIN'), 'desktop-cloud.js must validate message source and origin');
 
   // 2. Test production request allowlist + cloud handler + IPC projection
   const calls = [];
@@ -52,6 +52,18 @@ const uid = '100042';
           permanentTrafficLimit: 0,
           permanentTrafficConsumed: 0,
           isActive: true
+        })
+      };
+    }
+    if (config.url === base + '/api/user/cloud-sso-ticket') {
+      assert.equal(config.data.token, secret);
+      return {
+        status: 200,
+        data: JSON.stringify({
+          ok: true,
+          ticket: 'csso_' + 'a'.repeat(48),
+          expiresIn: 30,
+          token: secret
         })
       };
     }
@@ -104,10 +116,18 @@ const uid = '100042';
   const pkgs = await call('lite-cloud', { action: 'packages' });
   assert.equal(pkgs.packages.length, 1);
   await assert.rejects(call('lite-cloud', { action: 'quota' }), /请先在「我的」中登录账号/);
+  await assert.rejects(call('lite-cloud', { action: 'ssoTicket' }), /请先在「我的」中登录账号/);
   await assert.rejects(call('lite-cloud', { action: 'tasks' }), /请先在「我的」中登录账号/);
 
   // Login and test full authenticated flow + zero secret leakage
   await call('lite-identity-login', { username: 'tester', password: 'pw' });
+  const ticketRes = await call('lite-cloud', { action: 'ssoTicket', expectedAccountId: uid });
+  assert.equal(ticketRes.ok, true);
+  assert.equal(ticketRes.accountId, uid);
+  assert.match(ticketRes.ticket, /^csso_[a-f0-9]{48}$/);
+  assert.equal(ticketRes.expiresIn, 30);
+  assert(!JSON.stringify(ticketRes).includes(secret), 'ssoTicket must never leak permanent token');
+  await assert.rejects(call('lite-cloud', { action: 'ssoTicket', expectedAccountId: 'other-uid' }), /账号已切换/);
   const quota = await call('lite-cloud', { action: 'quota', expectedAccountId: uid });
   assert.equal(quota.actualCloudBytes, Math.floor((100 * 1024 ** 3) / 2));
   assert.equal(quota.balance, 25.5);
@@ -138,7 +158,163 @@ const uid = '100042';
   await assert.rejects(call('lite-cloud', { action: 'projectRuns', project: 'INVALID' }), /BioProject/);
   await assert.rejects(call('lite-cloud', { action: 'tasks', expectedAccountId: 'other-uid' }), /账号已切换/);
 
-  console.log('LITE_CLOUD_CONTRACT_OK: DOM/syntax, allowlist, auth gate, 2x quota, resolve/start/tasks/buy, zero secret leak, error sanitization');
+  // 3. Runtime handshake test for shared/desktop-cloud.js (reads authenticated:true, generation fencing, buy, logout revoke)
+  const makeEl = (id, active = false) => {
+    const handlers = new Map();
+    const classes = new Set(active ? ['active'] : []);
+    return {
+      id,
+      hidden: false,
+      src: '',
+      textContent: '',
+      contentWindow: null,
+      classList: { contains: c => classes.has(c), add: c => classes.add(c), remove: c => classes.delete(c) },
+      addEventListener(type, fn) { if (!handlers.has(type)) handlers.set(type, []); handlers.get(type).push(fn); },
+      click() { for (const fn of handlers.get('click') || []) fn(); }
+    };
+  };
+  const dom = new Map([
+    ['cloud-tab', makeEl('cloud-tab', true)],
+    ['cloudEmbedLoading', makeEl('cloudEmbedLoading')],
+    ['cloudEmbedFallback', makeEl('cloudEmbedFallback')],
+    ['cloudEmbedFallbackMsg', makeEl('cloudEmbedFallbackMsg')],
+    ['cloudEmbedRetryBtn', makeEl('cloudEmbedRetryBtn')],
+    ['cloudEmbedOpenBrowserBtn', makeEl('cloudEmbedOpenBrowserBtn')],
+    ['cloudEmbedFrame', makeEl('cloudEmbedFrame')]
+  ]);
+  const posted = [];
+  const openedUrls = [];
+  let switchedTab = '';
+  const frameWin = { postMessage: (payload, targetOrigin) => posted.push({ payload: JSON.parse(JSON.stringify(payload)), targetOrigin }) };
+  dom.get('cloudEmbedFrame').contentWindow = frameWin;
+  const winListeners = new Map();
+  const docListeners = new Map();
+  let signedInState = { authenticated: true, accountId: uid };
+  let slowIdentityDeferred = null;
+  let slowTicketDeferred = null;
+  const fakeWindow = {
+    addEventListener(type, fn) { if (!winListeners.has(type)) winListeners.set(type, []); winListeners.get(type).push(fn); },
+    matchMedia: () => ({ matches: false }),
+    switchTab: tabId => { switchedTab = tabId; },
+    api: {
+      liteIdentityState: async () => {
+        if (slowIdentityDeferred) {
+          const d = slowIdentityDeferred;
+          slowIdentityDeferred = null;
+          return d.promise;
+        }
+        return signedInState;
+      },
+      liteCloud: async req => {
+        if (req.action === 'ssoTicket' && slowTicketDeferred) {
+          const d = slowTicketDeferred;
+          slowTicketDeferred = null;
+          await d.promise;
+        }
+        return call('lite-cloud', req);
+      },
+      openExternalUrl: async url => { openedUrls.push(url); return { success: true }; }
+    }
+  };
+  const fakeDocument = {
+    hidden: false,
+    documentElement: { getAttribute: () => 'light' },
+    getElementById: id => dom.get(id) || null,
+    addEventListener(type, fn) { if (!docListeners.has(type)) docListeners.set(type, []); docListeners.get(type).push(fn); }
+  };
+  vm.runInNewContext(cloudJs, {
+    window: fakeWindow,
+    document: fakeDocument,
+    URL,
+    Set,
+    MutationObserver: class { observe() {} },
+    setTimeout,
+    clearTimeout
+  });
+  for (const fn of winListeners.get('DOMContentLoaded') || []) fn();
+  assert.equal(dom.get('cloudEmbedFrame').src, `${base}/cloud-embed?theme=lite&dark=0`);
+  const emitMsg = ev => { for (const fn of winListeners.get('message') || []) fn(ev); };
+  // Foreign origin & wrong source rejected
+  emitMsg({ source: frameWin, origin: 'https://evil.example', data: { type: 'biodl-cloud-ready' } });
+  emitMsg({ source: {}, origin: base, data: { type: 'biodl-cloud-ready' } });
+  assert.equal(posted.length, 0);
+  // Valid ready -> theme + auth ticket gen 1
+  emitMsg({ source: frameWin, origin: base, data: { type: 'biodl-cloud-ready' } });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(dom.get('cloudEmbedFrame').hidden, false);
+  assert.deepEqual(posted[0], { payload: { type: 'biodl-cloud-theme', dark: false }, targetOrigin: base });
+  assert.deepEqual(posted[1], {
+    payload: { type: 'biodl-cloud-auth', generation: 1, ticket: 'csso_' + 'a'.repeat(48) },
+    targetOrigin: base
+  });
+  // Stale generation go-login ignored; matching generation opens profile-tab
+  emitMsg({ source: frameWin, origin: base, data: { type: 'biodl-cloud-go-login', generation: 99 } });
+  assert.equal(switchedTab, '');
+  emitMsg({ source: frameWin, origin: base, data: { type: 'biodl-cloud-go-login', generation: 1 } });
+  assert.equal(switchedTab, 'profile-tab');
+  // Buy package registers checkoutUrl without forcibly stealing window focus; explicit open-external opens it
+  emitMsg({
+    source: frameWin,
+    origin: base,
+    data: { type: 'biodl-cloud-buy', requestId: 'b1', generation: 1, packageId: 'p100', payType: 'alipay', quantity: 1 }
+  });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(openedUrls.length, 0, 'buyPackage should register checkoutUrl for QR modal without auto-stealing focus');
+  const buyReply = posted.find(p => p.payload.type === 'biodl-cloud-buy-result');
+  assert.equal(buyReply.payload.ok, true);
+  assert.equal(buyReply.payload.generation, 1);
+  emitMsg({
+    source: frameWin,
+    origin: base,
+    data: { type: 'biodl-cloud-open-external', generation: 1, url: 'https://zpayz.cn/submit.php?out_trade_no=ORD_1' }
+  });
+  assert.ok(openedUrls.includes('https://zpayz.cn/submit.php?out_trade_no=ORD_1'));
+
+  // P2-02 regression: a slow older identity lookup must NOT overwrite a newer logout!
+  let resolveSlow;
+  slowIdentityDeferred = { promise: new Promise(r => { resolveSlow = r; }) };
+  // Start slow refresh for account A
+  emitMsg({ source: frameWin, origin: base, data: { type: 'biodl-cloud-need-ticket', generation: 1 } });
+  // Immediately log out before slow lookup finishes
+  signedInState = { authenticated: false };
+  for (const fn of winListeners.get('biodl-lite-identity-changed') || []) fn();
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(posted.at(-1), {
+    payload: { type: 'biodl-cloud-auth', generation: 2, ticket: null },
+    targetOrigin: base
+  });
+  const countAfterLogout = posted.length;
+  // Now late slow lookup returns old Account A -> MUST be discarded!
+  resolveSlow({ authenticated: true, accountId: uid });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(posted.length, countAfterLogout, 'late slow liteIdentityState must not supersede newer logout');
+  openedUrls.length = 0;
+  emitMsg({
+    source: frameWin,
+    origin: base,
+    data: { type: 'biodl-cloud-open-external', generation: 2, url: 'https://zpayz.cn/submit.php?out_trade_no=ORD_1' }
+  });
+  assert.equal(openedUrls.length, 0, 'checkoutUrl from previous account must be cleared after logout');
+
+  // R2 P2-01 regression: same-account non-forced refresh during in-flight ssoTicket MUST NOT drop the ticket!
+  let resolveSlowTicket;
+  slowTicketDeferred = { promise: new Promise(r => { resolveSlowTicket = r; }) };
+  signedInState = { authenticated: true, accountId: uid };
+  const beforeSlowCount = posted.length;
+  emitMsg({ source: frameWin, origin: base, data: { type: 'biodl-cloud-need-ticket', generation: 2 } });
+  await new Promise(r => setTimeout(r, 10));
+  // Concurrent visibility/identity event for the SAME account while ssoTicket is still pending
+  for (const fn of winListeners.get('biodl-lite-identity-changed') || []) fn();
+  await new Promise(r => setTimeout(r, 10));
+  resolveSlowTicket();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(posted.length, beforeSlowCount + 1, 'in-flight same-account ssoTicket must still be delivered');
+  assert.deepEqual(posted.at(-1), {
+    payload: { type: 'biodl-cloud-auth', generation: 3, ticket: 'csso_' + 'a'.repeat(48) },
+    targetOrigin: base
+  });
+
+  console.log('LITE_CLOUD_CONTRACT_OK: DOM/syntax, allowlist, auth gate, ssoTicket handshake, 2x quota, resolve/start/tasks/buy, zero secret leak, error sanitization');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
