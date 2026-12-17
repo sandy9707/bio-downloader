@@ -19,6 +19,7 @@ fn retire_speedtest(app: &AppHandle) {
  });
 }
 fn local(url:&tauri::Url)->bool { matches!((url.scheme(),url.host_str()),("tauri",Some("localhost"))|("http"|"https",Some("tauri.localhost"))) && url.port().is_none() }
+fn cloud_embed_subframe(url:&tauri::Url)->bool { url.scheme()=="https" && url.host_str()==Some("biodown.ye.aimeals.cn") && url.port().is_none() && matches!(url.path(),"/cloud-embed"|"/shared/cloud-guide.html") }
 #[tauri::command]
 async fn core_call(app:AppHandle,window:WebviewWindow,bridge:State<'_,Bridge>,channel:String,payload:Option<Value>)->Result<Value,String>{
  let mut payload=payload.unwrap_or(Value::Null);
@@ -48,9 +49,10 @@ async fn core_call(app:AppHandle,window:WebviewWindow,bridge:State<'_,Bridge>,ch
 }
 fn make_window(app:&AppHandle,label:&str,page:&str,title:&str,width:f64,height:f64)->tauri::Result<WebviewWindow>{
  let speedtest = label == "speedtest";
+ let main_win = label == "main";
  let host = app.clone();
  WebviewWindowBuilder::new(app,label,WebviewUrl::App(page.into())).title(title).inner_size(width,height).on_navigation(move |url| {
-  if !local(url) { return false; }
+  if !local(url) && !(main_win && cloud_embed_subframe(url)) { return false; }
   if speedtest { retire_speedtest(&host); }
   true
  }).build()
