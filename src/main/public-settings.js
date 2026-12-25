@@ -18,6 +18,12 @@ function validatePublicSettings(value){
   const fields=Object.fromEntries(policyKeys.filter(key=>Object.prototype.hasOwnProperty.call(value,key)).map(key=>[key,value[key]]));
   require('../../shared/download-engine-policy').normalizeEngineSettings(fields);
  }
+ if(Object.prototype.hasOwnProperty.call(value,'dismissedStagingVolumes')) {
+  const list=value.dismissedStagingVolumes;
+  if(!Array.isArray(list)||list.length>64||list.some(v=>typeof v!=='string'||!v.trim()||v.length>512||v.includes('\0'))) {
+   throw Object.assign(Error('忽略提醒磁盘列表格式无效'),{code:'INVALID_SETTINGS'});
+  }
+ }
  return value;
 }
 module.exports={publicSettings,validatePublicSettings};

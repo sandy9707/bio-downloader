@@ -1918,8 +1918,8 @@
         <div class="form-group" style="margin-top:1.5rem;">
           <div class="settings-row">
             <div>
-              <strong id="stagingToggleLabel">使用中转目录下载</strong>
-              <p>先写入稳定磁盘，逐文件检查完成后复制到最终目录，校验一致再删除中转文件。两处均检查空间；保留原有最终目录断点的任务仍在原位置续传。</p>
+              <strong id="stagingToggleLabel">使用本机中转站下载（适合外置硬盘）</strong>
+              <p>默认关闭。开启后，多文件并发高速下载到本机内置硬盘，完成后由单线程顺序搬运队列逐个复制到外置盘，校验一致后再清理中转副本，避免 USB/SMR 移动硬盘并发写触发降速悬崖。</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="settingsStagingToggle" aria-labelledby="stagingToggleLabel" onchange="saveStagingSettings()">
@@ -1927,8 +1927,13 @@
             </label>
           </div>
           <div id="stagingOptions" hidden style="margin-top:0.55rem; display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-            <input id="settingsStagingDir" aria-label="中转目录" placeholder="指定稳定磁盘上的中转目录" onchange="saveStagingSettings()" style="flex:1; min-width:220px;">
+            <input id="settingsStagingDir" aria-label="中转目录" placeholder="指定本机内置硬盘 / SSD 上的中转目录" onchange="saveStagingSettings()" style="flex:1; min-width:220px;">
             <button class="btn btn-secondary" onclick="chooseStagingDir()">选择中转目录</button>
+          </div>
+          <div id="settingsStagingHint" hidden style="font-size:0.8rem; color:var(--status-warning, #d97706); margin-top:0.35rem; line-height:1.5;"></div>
+          <div id="settingsStagingResetWrap" hidden style="margin-top:0.45rem; display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
+            <span id="settingsStagingDismissedInfo" style="font-size:0.8rem; color:var(--text-muted);"></span>
+            <button class="btn btn-secondary btn-sm" type="button" onclick="resetDismissedStagingVolumes()">恢复外置盘自动提醒</button>
           </div>
         </div>
         <!-- 下载诊断日志 -->
@@ -2018,6 +2023,40 @@
       <div id="infoModalBody" style="font-size: 0.88rem; line-height: 1.65; color: var(--text-main);"></div>
       <div style="display:flex; justify-content:center; margin-top:1.25rem;">
         <button class="btn btn-primary" onclick="closeInfoModal()">我知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 外置硬盘中转站引导弹窗 -->
+  <div class="modal-overlay" id="externalStagingModal">
+    <div class="modal" style="max-width: 560px; width: 92%; text-align: left;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; margin-bottom:0.65rem;">
+        <h3 style="margin:0;">检测到下载目录位于外置硬盘</h3>
+        <button class="btn btn-secondary btn-sm" type="button" id="externalStagingCloseBtn">关闭</button>
+      </div>
+      <div id="externalStagingDeviceBox" style="background:var(--bg-input); border:1px solid var(--border-color); border-radius:8px; padding:0.65rem 0.85rem; margin-bottom:0.75rem; font-size:0.84rem; line-height:1.6;"></div>
+      <div style="font-size:0.85rem; line-height:1.65; color:var(--text-main); margin-bottom:0.85rem;">
+        <div style="font-weight:600; margin-bottom:0.35rem;">为什么建议开启本机中转站？</div>
+        <ul style="margin:0; padding-left:1.2rem; line-height:1.7;">
+          <li>多线程/多文件同时写入外置 USB 移动硬盘（尤其是 2.5 寸叠瓦式 SMR 机械硬盘）时，缓存写满后极易触发磁头争抢与写入悬崖，下载速度可能暴跌至 ~10 MB/s 甚至卡顿。</li>
+          <li>开启中转站后，软件会先将多个文件并发高速下载到<b>本机内置硬盘 / SSD</b>，完成后由<b>单线程顺序搬运队列</b>逐个写入外置盘并核验字节一致后自动清理中转副本——更稳更快也更护盘。</li>
+        </ul>
+      </div>
+      <div style="margin-bottom:0.75rem;">
+        <label for="externalStagingDirInput" style="display:block; font-size:0.82rem; font-weight:600; margin-bottom:0.35rem;">本机中转目录（请选择本机内置硬盘 / SSD 上的空余目录）</label>
+        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+          <input id="externalStagingDirInput" type="text" readonly placeholder="点击右侧按钮选择本机内置盘目录" style="flex:1; min-width:210px; background:var(--bg-input); color:var(--text-main); border:1px solid var(--border-color); border-radius:6px; padding:0.42rem 0.6rem; font-size:0.82rem;">
+          <button class="btn btn-secondary" type="button" id="externalStagingPickBtn">选择本机目录</button>
+        </div>
+        <div id="externalStagingWarn" hidden style="font-size:0.8rem; color:var(--status-warning, #d97706); margin-top:0.35rem; line-height:1.5;"></div>
+      </div>
+      <label style="display:flex; align-items:center; gap:0.45rem; font-size:0.82rem; color:var(--text-muted); margin-bottom:0.95rem; cursor:pointer;">
+        <input id="externalStagingDontAsk" type="checkbox">
+        <span id="externalStagingDontAskLabel">以后对此磁盘不再提醒</span>
+      </label>
+      <div style="display:flex; justify-content:flex-end; gap:0.55rem; flex-wrap:wrap;">
+        <button class="btn btn-secondary" type="button" id="externalStagingDirectBtn">继续直接写入外置盘</button>
+        <button class="btn btn-primary" type="button" id="externalStagingEnableBtn">选择本机目录并开启中转</button>
       </div>
     </div>
   </div>

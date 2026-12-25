@@ -180,7 +180,8 @@ const { createFileSlots } = require('../src/main/file-slots');
     assert.equal(engine.getDownloadSlotsStatus().active, 0, 'zero active slots after completion');
     assert.equal(engine.getDownloadSlotsStatus().listeners, 0, 'zero leaked capacity listeners after completion');
 
-    // Case D: Staging batch keeps global cap=1 even if stagingEnabled is toggled off mid-run, then restores
+    // Case D: Staging batch downloads concurrently up to maxConcurrent into stagingDir while
+    // serializing per-volume deliveries (never capped at global limit=1), with zero leaks on exit
     releasedKeys.clear();
     const stagingDir = path.join(temp, 'staging');
     const stagedDest = path.join(temp, 'staged-out');
@@ -188,17 +189,21 @@ const { createFileSlots } = require('../src/main/file-slots');
     holdRequests = true;
     peakFiles = 0;
     const pStage = engine.callIpcHandler('start-download', { files: makeBatch('st', 3, 22000), targetDir: stagedDest });
-    await waitUntil(() => activeFiles.size === 1, 'staging batch runs 1 file');
-    // Toggle stagingEnabled OFF mid-run: must remain 1 until staging batch completes!
+    await waitUntil(() => activeFiles.size === 3, 'staging batch runs 3 concurrent downloads under maxConcurrent=4');
+    assert.equal(engine.getDownloadSlotsStatus().limit, 4, 'staging batch must honor maxConcurrent=4 for staging downloads');
+    assert.equal(peakFiles, 3);
+    // Toggle stagingEnabled OFF mid-run: in-flight staging batch still finishes cleanly and delivers all files
     await engine.callIpcHandler('save-settings', { stagingEnabled: false });
-    await new Promise((r) => setTimeout(r, 150));
-    assert.equal(engine.getDownloadSlotsStatus().limit, 1, 'active staging batch keeps effective limit=1 until exit');
-    assert.equal(peakFiles, 1);
     holdRequests = false;
     while (gates.length) gates.shift().release();
     const rStage = await pStage;
     assert.equal(rStage.completed, 3);
-    assert.equal(engine.getDownloadSlotsStatus().limit, 4, 'effective limit restores to 4 once staging batch exits');
+    for (let i = 0; i < 3; i++) {
+      assert.equal(fs.existsSync(path.join(stagedDest, `st_${i}.bin`)), true, `staged file st_${i}.bin must be delivered`);
+    }
+    assert.equal(engine.getStagingDeliveryStatus().active, 0, 'zero active staging deliveries after completion');
+    assert.equal(engine.getStagingDeliveryStatus().waiting, 0, 'zero waiting staging deliveries after completion');
+    assert.equal(engine.getDownloadSlotsStatus().limit, 4, 'effective limit stays 4 once staging batch exits');
     assert.equal(engine.getDownloadSlotsStatus().listeners, 0);
 
     // Case E: Cancel all across two active batches settles both Promises with zero leaked listeners/slots

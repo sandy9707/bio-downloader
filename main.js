@@ -223,17 +223,18 @@ const { startNativeDownload } = require('./src/main/native-download');
 const activeIntegrityChecks = new Map();
 const pausedAxelFiles = new Set(); // 用户手动暂停的 fileIndex:kill 进程但保留 axel 断点(.st),进程退出不自动重试,状态回传 paused
 const { fileLimit, createFileSlots } = require('./src/main/file-slots');
+const { createVolumeDeliveryQueue, createStagingSpaceLedger } = require('./src/main/staging-queue');
 const downloadSlots = createFileSlots();
-let activeStagingBatches = 0;
+const stagingDeliveryQueue = createVolumeDeliveryQueue();
+const stagingSpaceLedger = createStagingSpaceLedger();
 let downloadSlotsInitialized = false;
 let standaloneCliConcurrencyOverride = null;
 function syncDownloadSlotLimit(settingsObj) {
   const s = settingsObj || getSettings();
   const baseLimit = standaloneCliConcurrencyOverride || fileLimit(s.maxConcurrent);
-  const effective = (activeStagingBatches > 0 || s.stagingEnabled) ? 1 : baseLimit;
-  downloadSlots.setLimit(effective);
+  downloadSlots.setLimit(baseLimit);
   downloadSlotsInitialized = true;
-  return effective;
+  return baseLimit;
 }
 function setStandaloneCliConcurrency(value) {
   const n = Number(value);
@@ -877,6 +878,14 @@ ipcMain.handle('select-directory', async () => {
   });
   if (result.canceled) return null;
   return result.filePaths[0];
+});
+
+ipcMain.handle('inspect-storage-location', async (event, payload) => {
+  const req = (payload && typeof payload === 'object') ? payload : { path: payload };
+  const targetPath = typeof req.path === 'string' ? req.path.trim() : '';
+  const compareTo = typeof req.compareTo === 'string' ? req.compareTo.trim() : null;
+  if (!targetPath) return { path: '', isExternal: false, kind: 'unknown', volumeKey: '', volumeLabel: '', filesystem: '', busType: '', freeBytes: null, sameVolumeAs: null, reason: '' };
+  return require('./src/main/storage-inspector').inspectStorageLocation(targetPath, compareTo);
 });
 
 function inspectTool(toolId) {
@@ -1832,7 +1841,7 @@ ipcMain.handle('start-download', async (event, { files, targetDir, maxConcurrent
   if (!downloadSlotsInitialized) syncDownloadSlotLimit();
   const explicitConcurrent = Number(maxConcurrent);
   const batchCap = Number.isSafeInteger(explicitConcurrent) && explicitConcurrent > 0 ? explicitConcurrent : Infinity;
-  const currentEffectiveConcurrency = () => Math.max(1, Math.min(staging ? 1 : downloadSlots.getLimit(), batchCap, files.length));
+  const currentEffectiveConcurrency = () => Math.max(1, Math.min(downloadSlots.getLimit(), batchCap, files.length));
   const lowPowerMode = Boolean(getSettings().lowPowerMode);
   const deepIntegrityCheck = Boolean(getSettings().deepIntegrityCheck);
 
@@ -1918,7 +1927,7 @@ ipcMain.handle('start-download', async (event, { files, targetDir, maxConcurrent
         else { pendingDiagnostics.push(line); if (pendingDiagnostics.length > 128) pendingDiagnostics.shift(); }
       } catch (_) { /* Diagnostics must not change the download result. */ }
     };
-    let verification = null, releaseFile = null, backupPath = file.backupPath || null;
+    let verification = null, releaseFile = null, releaseStagingReservation = null, backupPath = file.backupPath || null;
     let cncbRecoveryOptions = null;
     let engineForFile, axelBin, deepForFile = deepIntegrityCheck || Boolean(file.redownloadMismatch || file.backupPath);
     try {
@@ -1932,7 +1941,17 @@ ipcMain.handle('start-download', async (event, { files, targetDir, maxConcurrent
         if (!tailCurrent()) throw new Error('Desktop host generation no longer current');
       });
     }
-    if (usingStaging && await require('./src/main/staging-delivery').available(staging) < Number(file.size) + 64*1048576) throw new Error('中转剩余空间不足，已保留断点');
+    if (usingStaging) {
+      const reserveRes = await stagingSpaceLedger.tryReserve(
+        fileIndex,
+        staging,
+        savePath,
+        Number(file.size || 0),
+        require('./src/main/staging-delivery').available
+      );
+      if (!reserveRes.ok) throw new Error('中转剩余空间不足，已保留断点');
+      releaseStagingReservation = reserveRes.release;
+    }
     releaseFile = downloadFiles.claimFile(savePath);
     const journalPath = recovery.recoveryJournalPath(savePath, journalDirectory);
     const hasRecoveryJournal = recovery.hasEntry(journalPath);
@@ -1987,6 +2006,39 @@ ipcMain.handle('start-download', async (event, { files, targetDir, maxConcurrent
         await require('./src/main/integrity-pause').waitIntegrityResume(activeIntegrityChecks.get(fileIndex), context.signal);
         if (cancelled || cancelledFiles.has(fileIndex)) throw new Error('Cancelled');
       }
+    };
+    const deliverStagedSequentially = async () => {
+      const { deliveryLockKeySync } = require('./src/main/storage-inspector');
+      const { deliver } = require('./src/main/staging-delivery');
+      const volKey = deliveryLockKeySync(path.dirname(finalSavePath));
+      const isCancelledNow = () => cancelled || cancelledFiles.has(fileIndex);
+      const releaseDelivery = await stagingDeliveryQueue.acquire(
+        volKey,
+        isCancelledNow,
+        () => sendStatus({ index: fileIndex, status: 'downloading', phase: 'delivering', savePath, speed: '等待外置盘顺序搬运队列…' })
+      );
+      activeIntegrityChecks.set(fileIndex, { wake: () => {} });
+      try {
+        await deliver(savePath, finalSavePath, checkControl, {
+          allowNoHardlinkFallback: true,
+          onProgress: ({ phase, copiedBytes, totalBytes }) => {
+            const pct = totalBytes > 0 ? Math.min(100, Math.floor((copiedBytes * 100) / totalBytes)) : 100;
+            const msg = phase === 'verifying'
+              ? `正在核验搬运文件：${pct}%`
+              : `正在顺序搬运至目标盘：${pct}%`;
+            sendStatus({ index: fileIndex, status: 'downloading', phase: 'delivering', savePath, speed: msg });
+          }
+        });
+      } catch (error) {
+        if (error.publishedPath === finalSavePath) savePath = finalSavePath;
+        throw require('./src/main/staging-outcome').annotateDeliveryFailure(error, finalSavePath);
+      } finally {
+        activeIntegrityChecks.delete(fileIndex);
+        releaseDelivery();
+      }
+      if (releaseStagingReservation) { releaseStagingReservation(); releaseStagingReservation = null; }
+      savePath = finalSavePath;
+      await downloadFiles.persistVerification(savePath, file.url, verification);
     };
     const integrityFields = () => ({ verification, md5: file.md5 || null, size: file.size, engine: engineForFile, rangeTransport: engineForFile === 'native' ? downloadPlan.rangeTransport || 'axios' : null, backupPath, ...(tailOriginalFailure ? { originalFailure: tailOriginalFailure } : {}) });
     async function checkIntegrity(existing = false) {
@@ -2161,12 +2213,7 @@ ipcMain.handle('start-download', async (event, { files, targetDir, maxConcurrent
         try {
           await checkIntegrity(true);
           if (usingStaging && !tailAdopted) {
-            activeIntegrityChecks.set(fileIndex, { wake: () => {} });
-            try { await require('./src/main/staging-delivery').deliver(savePath, finalSavePath, checkControl); }
-            catch (error) { if (error.publishedPath === finalSavePath) savePath = finalSavePath; throw require('./src/main/staging-outcome').annotateDeliveryFailure(error, finalSavePath); }
-            finally { activeIntegrityChecks.delete(fileIndex); }
-            savePath = finalSavePath;
-            await downloadFiles.persistVerification(savePath, file.url, verification);
+            await deliverStagedSequentially();
           }
           sendStatus({
             index: fileIndex, fileName: file.name, status: 'completed', percentage: 100, savePath,
@@ -2764,12 +2811,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
     if (downloadSuccess) {
       if (usingStaging && !tailAdopted) {
         sendStatus({ index: fileIndex, status: 'downloading', phase: 'delivering', savePath, speed: '正在交付到最终目录…' });
-        activeIntegrityChecks.set(fileIndex, { wake: () => {} });
-        try { await require('./src/main/staging-delivery').deliver(savePath, finalSavePath, checkControl); }
-        catch (error) { if (error.publishedPath === finalSavePath) savePath = finalSavePath; throw require('./src/main/staging-outcome').annotateDeliveryFailure(error, finalSavePath); }
-        finally { activeIntegrityChecks.delete(fileIndex); }
-        savePath = finalSavePath;
-        await downloadFiles.persistVerification(savePath, file.url, verification);
+        await deliverStagedSequentially();
         nativeResult = null;
       }
       pausedAxelFiles.delete(fileIndex); // 任务成功后清理暂停/取消标记,防止残留影响后续同下标任务
@@ -2857,6 +2899,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
       cancelTokens.delete(fileIndex);
       pausedAxelFiles.delete(fileIndex);
       cancelledFiles.delete(fileIndex);
+      if (releaseStagingReservation) { releaseStagingReservation(); releaseStagingReservation = null; }
       if (releaseFile) releaseFile();
     }
   }
@@ -2917,24 +2960,14 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
   for (const id of batchIds) { if (transferLiveView) acceptedGenerations.set(id, transferLiveView.get(id).liveToken); ownedTransferIds.add(id); transferStatusSenders.set(id, sendStatus); }
   // 开始并行执行队列池
   return new Promise((resolve) => {
-    let settled = false, resolveCancellation, stagingHeld = false;
+    let settled = false, resolveCancellation;
     let unsubscribeSlots = () => {};
     const cancellationDone = new Promise(done => { resolveCancellation = done; });
-    if (staging) {
-      activeStagingBatches++;
-      stagingHeld = true;
-      syncDownloadSlotLimit();
-    }
     function finish(result) {
       if (settled) return;
       settled = true;
       unsubscribeSlots();
       activeBatchCancels.delete(cancelAll);
-      if (stagingHeld) {
-        stagingHeld = false;
-        activeStagingBatches = Math.max(0, activeStagingBatches - 1);
-        syncDownloadSlotLimit();
-      }
       for (const id of batchIds) releaseTransfer(id);
       const completed = [...outcomes.values()].filter(item => item.status === 'completed').length;
       resolve({ ...result, completed, outcomes: [...outcomes.values()] });
@@ -2949,7 +2982,7 @@ async function downloadFileWithPlugin({ file, fileIndex, savePath, env, logStrea
         }
         return;
       }
-      const cap = Math.min(staging ? 1 : downloadSlots.getLimit(), batchCap);
+      const cap = Math.min(downloadSlots.getLimit(), batchCap);
       while (!cancelled && activeCount < cap && fileIndexInQueue < files.length) {
         startNext();
       }
@@ -3660,6 +3693,7 @@ module.exports = {
   installLiteIdentityRuntime,
   setStandaloneCliConcurrency,
   getDownloadSlotsStatus: () => downloadSlots.status(),
+  getStagingDeliveryStatus: () => stagingDeliveryQueue.status(),
   isElectron,
   eventBus,
   headlessHandlers,

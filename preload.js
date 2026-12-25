@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('api', {
   getSettings: () => ipcRenderer.invoke('get-settings'),
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
   selectDirectory: () => ipcRenderer.invoke('select-directory'),
+  inspectStorageLocation: (targetPath, compareTo) => ipcRenderer.invoke('inspect-storage-location', { path: targetPath, compareTo: compareTo || null }),
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
 
 

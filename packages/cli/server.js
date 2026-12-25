@@ -8,7 +8,7 @@ const main = require('../../main');
 const WEB_CHANNELS = new Set([
   'lite-identity-login', 'lite-identity-logout', 'lite-identity-state', 'lite-membership-status',
   'lite-pioneer-status', 'lite-store', 'lite-cloud', 'lite-voucher-redeem', 'lite-upload-log', 'lite-account-profile',
-  'get-app-version', 'get-settings', 'save-settings',
+  'get-app-version', 'get-settings', 'save-settings', 'inspect-storage-location',
   'get-transfers-history', 'save-transfers-history', 'check-download-size',
   'query-bioproject', 'check-hra-source', 'check-project-source', 'cancel-project-check', 'query-biosample', 'start-download', 'pause-download',
   'resume-download', 'cancel-download', 'cancel-all-downloads-signal',

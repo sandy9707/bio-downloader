@@ -414,6 +414,7 @@ async function chooseDir() {
     if (settingsInput) settingsInput.value = dir;
     await window.api.saveSettings({ defaultDir: dir });
     showToast('下载路径已保存为默认', 'success');
+    void maybePromptExternalStaging(dir, { beforeDownload: false });
   }
 }
 
@@ -428,6 +429,7 @@ async function chooseDefaultDir() {
     if (mainInput) mainInput.value = dir;
     await window.api.saveSettings({ defaultDir: dir });
     showToast('默认下载文件夹已更新并保存', 'success');
+    void maybePromptExternalStaging(dir, { beforeDownload: false });
   }
 }
 
@@ -1621,17 +1623,218 @@ async function checkSizes() {
 }
 
 let queuePage = 1;
+const externalStagingPromptByVol = new Map();
+let externalStagingModalChain = Promise.resolve();
+const sessionDirectExternalVolumes = new Set();
+
+function stagingCandidateWarnText(info) {
+  if (!info) return '';
+  if (info.sameVolumeAs === true) return '提醒：所选中转目录与目标下载目录位于同一磁盘，无法起到跨盘缓冲提速作用，建议改选本机内置 SSD/硬盘目录。';
+  if (info.isExternal === true) return '提醒：所选中转目录本身也位于外置/移动磁盘，建议改选本机内置硬盘或 SSD 目录。';
+  const free = Number(info.freeBytes);
+  if (Number.isFinite(free) && free > 0 && free < 10 * 1024 ** 3) {
+    return `提醒：所选中转目录剩余空间仅约 ${formatBytes(free)}，下载大体积测序数据时可能空间不足。`;
+  }
+  return '';
+}
+
+function renderDismissedStagingSummary(dismissedList) {
+  const list = Array.isArray(dismissedList) ? dismissedList : [];
+  const wrap = document.getElementById('settingsStagingResetWrap');
+  const info = document.getElementById('settingsStagingDismissedInfo');
+  if (wrap) wrap.hidden = list.length === 0;
+  if (info) info.textContent = list.length ? `已忽略 ${list.length} 个外置磁盘的中转站提醒` : '';
+}
+
+async function refreshLiteStagingHint(stagingDir) {
+  const hint = document.getElementById('settingsStagingHint');
+  if (!hint) return;
+  const clean = String(stagingDir || '').trim();
+  if (!clean || !window.api?.inspectStorageLocation) {
+    hint.hidden = true;
+    hint.textContent = '';
+    return;
+  }
+  try {
+    const info = await window.api.inspectStorageLocation(clean, defaultDir || null);
+    const msg = stagingCandidateWarnText(info);
+    hint.hidden = !msg;
+    hint.textContent = msg;
+  } catch (_) {
+    hint.hidden = true;
+    hint.textContent = '';
+  }
+}
+
+async function resetDismissedStagingVolumes() {
+  try {
+    sessionDirectExternalVolumes.clear();
+    await window.api.saveSettings({ dismissedStagingVolumes: [] });
+    renderDismissedStagingSummary([]);
+    showToast('已恢复所有外置硬盘的中转站自动提醒', 'success');
+  } catch (err) {
+    showToast('恢复提醒失败: ' + (err?.message || err), 'error');
+  }
+}
+
+async function maybePromptExternalStaging(targetDir, { beforeDownload = false } = {}) {
+  const cleanDir = String(targetDir || '').trim();
+  if (!cleanDir || !window.api?.inspectStorageLocation || !window.api?.getSettings) return { action: 'direct' };
+  const modal = document.getElementById('externalStagingModal');
+  if (!modal) return { action: 'direct' };
+  let settings = {};
+  try { settings = await window.api.getSettings() || {}; } catch (_) {}
+  if (settings.stagingEnabled) return { action: 'already-enabled' };
+  let inspection = null;
+  try { inspection = await window.api.inspectStorageLocation(cleanDir, null); } catch (_) {}
+  if (!inspection || inspection.isExternal !== true) return { action: 'direct' };
+  const volKey = String(inspection.volumeKey || cleanDir).trim();
+  const volNorm = volKey.toLowerCase();
+  const dismissed = Array.isArray(settings.dismissedStagingVolumes) ? settings.dismissedStagingVolumes : [];
+  if (dismissed.some(v => String(v || '').trim().toLowerCase() === volNorm)) return { action: 'direct' };
+  if (beforeDownload && sessionDirectExternalVolumes.has(volNorm)) return { action: 'direct' };
+  if (externalStagingPromptByVol.has(volNorm)) return externalStagingPromptByVol.get(volNorm);
+
+  const runPrompt = externalStagingModalChain.catch(() => {}).then(async () => {
+    let latestSettings = settings;
+    try { latestSettings = await window.api.getSettings() || settings; } catch (_) {}
+    if (latestSettings.stagingEnabled) return { action: 'already-enabled' };
+    const latestDismissed = Array.isArray(latestSettings.dismissedStagingVolumes) ? latestSettings.dismissedStagingVolumes : [];
+    if (latestDismissed.some(v => String(v || '').trim().toLowerCase() === volNorm)) return { action: 'direct' };
+    settings = latestSettings;
+    const devBox = document.getElementById('externalStagingDeviceBox');
+    const dirInput = document.getElementById('externalStagingDirInput');
+    const warnEl = document.getElementById('externalStagingWarn');
+    const dontAsk = document.getElementById('externalStagingDontAsk');
+    const dontAskLabel = document.getElementById('externalStagingDontAskLabel');
+    const pickBtn = document.getElementById('externalStagingPickBtn');
+    const enableBtn = document.getElementById('externalStagingEnableBtn');
+    const directBtn = document.getElementById('externalStagingDirectBtn');
+    const closeBtn = document.getElementById('externalStagingCloseBtn');
+
+    const title = inspection.volumeLabel || inspection.volumeKey || cleanDir;
+    const tags = [];
+    if (inspection.reason) tags.push(inspection.reason);
+    else if (inspection.busType) tags.push(`${inspection.busType} 外置存储`);
+    if (Number.isFinite(Number(inspection.freeBytes)) && Number(inspection.freeBytes) >= 0) {
+      tags.push(`剩余空间约 ${formatBytes(Number(inspection.freeBytes))}`);
+    }
+    if (devBox) {
+      devBox.innerHTML = `<b>${escapeHtml(title)}</b><br><span style="color:var(--text-muted);">${escapeHtml(tags.join(' · ') || '已检测到外置/可移动存储设备')}</span><br><span style="font-size:0.76rem;color:var(--text-muted);word-break:break-all;">目标目录：${escapeHtml(cleanDir)}</span>`;
+    }
+    let pickedDir = String(settings.stagingDir || '').trim();
+    if (dirInput) dirInput.value = pickedDir;
+    if (dontAsk) dontAsk.checked = false;
+    if (dontAskLabel) dontAskLabel.textContent = `以后对此磁盘（${title}）不再提醒`;
+
+    const refreshModalUi = async () => {
+      if (enableBtn) {
+        enableBtn.textContent = pickedDir
+          ? (beforeDownload ? '开启中转并开始下载' : '开启中转站')
+          : '选择本机目录并开启中转';
+      }
+      if (!pickedDir) {
+        if (warnEl) { warnEl.hidden = true; warnEl.textContent = ''; }
+        return;
+      }
+      try {
+        const cand = await window.api.inspectStorageLocation(pickedDir, cleanDir);
+        const msg = stagingCandidateWarnText(cand);
+        if (warnEl) { warnEl.hidden = !msg; warnEl.textContent = msg; }
+      } catch (_) {
+        if (warnEl) { warnEl.hidden = true; warnEl.textContent = ''; }
+      }
+    };
+    await refreshModalUi();
+
+    const pickStaging = async () => {
+      try {
+        const chosen = await window.api.selectDirectory();
+        if (chosen && String(chosen).trim()) {
+          pickedDir = String(chosen).trim();
+          if (dirInput) dirInput.value = pickedDir;
+          await refreshModalUi();
+          return pickedDir;
+        }
+      } catch (err) {
+        showToast('选择中转目录失败: ' + (err?.message || err), 'error');
+      }
+      return '';
+    };
+
+    return await new Promise(resolve => {
+      let settled = false;
+      const done = result => {
+        if (settled) return;
+        settled = true;
+        pickBtn?.removeEventListener('click', onPick);
+        enableBtn?.removeEventListener('click', onEnable);
+        directBtn?.removeEventListener('click', onDirect);
+        closeBtn?.removeEventListener('click', onDirect);
+        modal.style.display = 'none';
+        resolve(result);
+      };
+      const onPick = () => { void pickStaging(); };
+      const onEnable = async () => {
+        if (!pickedDir) {
+          const chosen = await pickStaging();
+          if (!chosen) return;
+        }
+        try {
+          await window.api.saveSettings({ stagingEnabled: true, stagingDir: pickedDir });
+          const stToggle = document.getElementById('settingsStagingToggle');
+          const stOpts = document.getElementById('stagingOptions');
+          const stPath = document.getElementById('settingsStagingDir');
+          if (stToggle) stToggle.checked = true;
+          if (stOpts) stOpts.hidden = false;
+          if (stPath) stPath.value = pickedDir;
+          void refreshLiteStagingHint(pickedDir);
+          showToast('已开启本机中转站，下载将并发暂存本机并单流顺序搬运至外置硬盘', 'success');
+          done({ action: 'enabled', stagingDir: pickedDir });
+        } catch (err) {
+          showToast('保存中转目录失败: ' + (err?.message || err), 'error');
+        }
+      };
+      const onDirect = async () => {
+        sessionDirectExternalVolumes.add(volNorm);
+        if (dontAsk?.checked && volKey) {
+          const nextDismissed = dismissed.some(v => String(v || '').trim().toLowerCase() === volNorm)
+            ? dismissed
+            : [...dismissed, volKey].slice(-64);
+          try {
+            await window.api.saveSettings({ dismissedStagingVolumes: nextDismissed });
+            renderDismissedStagingSummary(nextDismissed);
+          } catch (_) {}
+        }
+        done({ action: 'direct' });
+      };
+      pickBtn?.addEventListener('click', onPick);
+      enableBtn?.addEventListener('click', onEnable);
+      directBtn?.addEventListener('click', onDirect);
+      closeBtn?.addEventListener('click', onDirect);
+      modal.style.display = 'flex';
+    });
+  }).finally(() => {
+    externalStagingPromptByVol.delete(volNorm);
+  });
+
+  externalStagingPromptByVol.set(volNorm, runPrompt);
+  externalStagingModalChain = runPrompt.catch(() => {});
+  return runPrompt;
+}
+
 async function saveStagingSettings() {
   const enabled=document.getElementById('settingsStagingToggle').checked;
   const dir=document.getElementById('settingsStagingDir').value.trim();
   document.getElementById('stagingOptions').hidden=!enabled;
   await window.api.saveSettings({stagingEnabled:enabled,stagingDir:dir});
+  void refreshLiteStagingHint(enabled ? dir : '');
 }
 async function chooseStagingDir() {
   const dir=await window.api.selectDirectory();if(!dir)return;
   document.getElementById('settingsStagingDir').value=dir;await saveStagingSettings();
 }
-window.saveStagingSettings=saveStagingSettings;window.chooseStagingDir=chooseStagingDir;
+window.saveStagingSettings=saveStagingSettings;window.chooseStagingDir=chooseStagingDir;window.resetDismissedStagingVolumes=resetDismissedStagingVolumes;window.maybePromptExternalStaging=maybePromptExternalStaging;
 const queuePageSize = 8;
 const queueExcluded = new WeakSet();
 const queueStarted = new WeakSet();
@@ -1813,6 +2016,9 @@ async function startDownload(snapshot) {
   if (!snapshot && window.liteTransferIntent) {
     const pending = queue.map(file => [file, { ...file }]);
     return window.liteTransferIntent.request(() => startDownload({ dir, files:pending.filter(([origin]) => !queueExcluded.has(origin) && (typeof isQueuePending !== 'function' || isQueuePending(origin))).map(([,f]) => f) }));
+  }
+  if (typeof maybePromptExternalStaging === 'function' && window.api?.inspectStorageLocation) {
+    await maybePromptExternalStaging(dir, { beforeDownload: true });
   }
   if (typeof isSubmittingDownload !== 'undefined') isSubmittingDownload = true;
   if (typeof activeDownloadBatches === 'number') activeDownloadBatches++;
@@ -2071,6 +2277,7 @@ async function clearSettings() {
       deepIntegrityCheck: false,
       stagingEnabled: false,
       stagingDir: '',
+      dismissedStagingVolumes: [],
       loggingEnabled: false,
       curlRangeSegments: 'auto',
       axelPath: '',
@@ -3889,6 +4096,8 @@ async function initTransfersAndSettings(settings) {
   if(stagingToggle) stagingToggle.checked=Boolean(settings.stagingEnabled);
   const stagingOptions=document.getElementById('stagingOptions');if(stagingOptions)stagingOptions.hidden=!settings.stagingEnabled;
   const stagingPath=document.getElementById('settingsStagingDir');if(stagingPath)stagingPath.value=settings.stagingDir||'';
+  if (typeof renderDismissedStagingSummary === 'function') renderDismissedStagingSummary(settings.dismissedStagingVolumes || []);
+  if (settings.stagingEnabled && settings.stagingDir && typeof refreshLiteStagingHint === 'function') void refreshLiteStagingHint(settings.stagingDir);
   loadDownloadEngineSettings(settings || {});
 
   // 3. 载入诊断日志开关设置

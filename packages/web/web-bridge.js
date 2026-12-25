@@ -173,6 +173,7 @@
     getSettings: 'get-settings',
     saveSettings: (settings) => ({ channel: 'save-settings', payload: settings }),
     selectDirectory: 'select-directory',
+    inspectStorageLocation: (targetPath, compareTo) => ({ channel: 'inspect-storage-location', payload: { path: targetPath, compareTo: compareTo || null } }),
     getAppVersion: 'get-app-version',
 
     checkSize: (type, inputVal, source) => ({ channel: 'check-download-size', payload: { type, inputVal, source } }),

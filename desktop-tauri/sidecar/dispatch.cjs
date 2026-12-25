@@ -4,7 +4,7 @@ const { createRequire } = require('node:module');
 
 const allowed = new Set([
   'lite-identity-login', 'lite-identity-logout', 'lite-identity-state', 'lite-membership-status', 'lite-pioneer-status', 'lite-store', 'lite-cloud', 'lite-voucher-redeem', 'lite-upload-log', 'lite-account-profile',
-  'get-settings', 'save-settings', 'get-app-version', 'check-download-size', 'query-bioproject',
+  'get-settings', 'save-settings', 'inspect-storage-location', 'get-app-version', 'check-download-size', 'query-bioproject',
   'check-hra-source', 'check-project-source', 'cancel-project-check', 'query-biosample', 'start-download',
   'repair-transfer-gzip', 'repair-transfer-file', 'verify-transfer-md5', 'cancel-transfer-md5', 'cancel-download', 'pause-download', 'resume-download',
   'delete-transfer-file', 'parse-curl', 'download-curl', 'speedtest-network', 'speedtest-downloader', 'speedtest-stop', 'speedtest-dispose',
