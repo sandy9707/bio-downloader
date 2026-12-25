@@ -99,6 +99,9 @@ pub fn effective_browse_roots(ctx: &HostContext) -> Vec<PathBuf> {
         if let Some(dir) = snap.preferences.default_download_directory {
             candidates.push(PathBuf::from(dir));
         }
+        if let Some(dir) = snap.preferences.staging_dir {
+            candidates.push(PathBuf::from(dir));
+        }
     }
     if let Some(dl) = crate::host::os_default_download_directory() {
         candidates.push(PathBuf::from(dl));
@@ -458,6 +461,28 @@ pub async fn dispatch_command(
         "transfer_summary" => DispatchOutcome::ok(ctx.transfers.summary()).map_err(Into::into),
 
         // --- Preferences & Reset ---
+        "inspect_storage_location" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Args {
+                path: String,
+                #[serde(default)]
+                compare_to: Option<String>,
+            }
+            let a: Args = decode(args)?;
+            let roots = effective_browse_roots(ctx);
+            validate_creatable_dir_within_roots(&roots, Path::new(a.path.trim()))?;
+            if let Some(cmp) = a
+                .compare_to
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                validate_creatable_dir_within_roots(&roots, Path::new(cmp))?;
+            }
+            let info = crate::commands::inspect_storage_location(a.path, a.compare_to).await?;
+            DispatchOutcome::ok_ser(info).map_err(Into::into)
+        }
         "get_preferences" => {
             let snap = crate::commands::get_preferences(&ctx.preferences).await?;
             DispatchOutcome::ok_ser(snap).map_err(Into::into)

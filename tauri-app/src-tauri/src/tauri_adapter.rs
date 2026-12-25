@@ -270,6 +270,14 @@ pub fn start_legacy_aria2(
 
 // --- Preferences & Logs ---
 #[tauri::command]
+pub async fn inspect_storage_location(
+    path: String,
+    compare_to: Option<String>,
+) -> Result<crate::storage::StorageInspection, String> {
+    crate::commands::inspect_storage_location(path, compare_to).await
+}
+
+#[tauri::command]
 pub async fn get_preferences(
     service: State<'_, Arc<crate::preferences::PreferencesService>>,
 ) -> Result<crate::preferences::Snapshot, String> {

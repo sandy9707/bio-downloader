@@ -198,6 +198,7 @@ struct Record {
     error_detail: Option<ErrorDetailDto>,
     token: Option<CancellationToken>,
     last_emit: Option<Instant>,
+    staging_phase: Option<&'static str>,
     source: task_store::StoredSource,
     authorized: bool,
     retry: Option<task_store::StoredRetry>,
@@ -292,6 +293,8 @@ pub enum StartupMode {
 pub struct TransferService {
     repair_profile: Option<PathBuf>,
     staging_dir: Mutex<Option<PathBuf>>,
+    staging_delivery_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    staging_reserved: Mutex<HashMap<String, u64>>,
     #[cfg(all(unix, feature = "experimental-segmented-publication-host"))]
     segmented_owner: Option<publication_host::SegmentedOwner>,
     // Same owner retained until actual exit. Product scheduler admission remains
@@ -546,6 +549,7 @@ impl TransferService {
                     error_detail: None,
                     token: None,
                     last_emit: None,
+                    staging_phase: None,
                     source: task.source,
                     authorized,
                     retry: task.retry,
@@ -585,6 +589,8 @@ impl TransferService {
         Ok(Arc::new(Self {
             repair_profile: Some(directory.to_owned()),
             staging_dir: Mutex::new(None),
+            staging_delivery_locks: Mutex::new(HashMap::new()),
+            staging_reserved: Mutex::new(HashMap::new()),
             #[cfg(all(unix, feature = "experimental-segmented-publication-host"))]
             segmented_owner,
             route_owner: crate::managed_mihomo::RouteOwner::unavailable(),
@@ -627,6 +633,108 @@ impl TransferService {
         lock(&self.staging_dir)
             .clone()
             .filter(|p| p.is_absolute() && p.is_dir())
+    }
+    fn volume_delivery_lock(&self, final_dest: &std::path::Path) -> Arc<tokio::sync::Mutex<()>> {
+        let key = crate::storage::delivery_lock_key_for_path(final_dest);
+        let mut map = lock(&self.staging_delivery_locks);
+        map.entry(key)
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+            .clone()
+    }
+    fn reserve_staging_space(
+        self: &Arc<Self>,
+        task_id: &str,
+        stage_root: &std::path::Path,
+        work_dest: &std::path::Path,
+        expected_size: Option<u64>,
+    ) -> Result<StagingReservationGuard, String> {
+        const SAFETY_MARGIN_BYTES: u64 = 64 * 1024 * 1024;
+        let existing_bytes = std::fs::metadata(work_dest).map(|m| m.len()).unwrap_or(0);
+        let needed = expected_size
+            .unwrap_or(0)
+            .saturating_sub(existing_bytes);
+        if needed > 0 {
+            let mut map = lock(&self.staging_reserved);
+            let already_reserved: u64 = map
+                .iter()
+                .filter(|(k, _)| k.as_str() != task_id)
+                .map(|(_, &v)| v)
+                .sum();
+            if let Ok(avail) = fs2::available_space(stage_root) {
+                let effective_avail = avail.saturating_sub(already_reserved);
+                if effective_avail < needed.saturating_add(SAFETY_MARGIN_BYTES) {
+                    return Err(format!(
+                        "中转目录剩余空间不足（本文件仍需 {:.2} GB，扣除其他进行中任务预留后可用 {:.2} GB），请释放中转盘空间或更换中转目录后重试",
+                        (needed as f64) / 1_073_741_824.0,
+                        (effective_avail as f64) / 1_073_741_824.0
+                    ));
+                }
+            }
+            map.insert(task_id.to_string(), needed);
+        }
+        Ok(StagingReservationGuard {
+            service: Arc::clone(self),
+            task_id: task_id.to_string(),
+        })
+    }
+    fn set_staging_phase(&self, lease: &WorkerLease, phase: Option<&'static str>) {
+        let snapshot = {
+            let mut state = lock(&self.state);
+            let mut scheduler = lock(self.registry.get());
+            let fault = state.fault;
+            let Some(record) = state.records.get_mut(&lease.key) else {
+                return;
+            };
+            if record.attempt != lease.attempt {
+                return;
+            }
+            if record.staging_phase == phase {
+                return;
+            }
+            record.staging_phase = phase;
+            let now = rate_now();
+            let Ok(task) = scheduler.task(&lease.key) else {
+                return;
+            };
+            let s = dto(&task, record, fault, now);
+            scheduler.drain_events();
+            s
+        };
+        self.emit(snapshot);
+    }
+    async fn publish_staged_file_serialized(
+        self: &Arc<Self>,
+        lease: &WorkerLease,
+        staged_file: PathBuf,
+        final_dest: PathBuf,
+        stage_dir: PathBuf,
+        token: CancellationToken,
+    ) -> Result<(), String> {
+        if token.is_cancelled() {
+            return Err("transfer cancelled".into());
+        }
+        self.set_staging_phase(lease, Some("staging_waiting"));
+        let vol_lock = self.volume_delivery_lock(&final_dest);
+        let _guard = loop {
+            if token.is_cancelled() {
+                self.set_staging_phase(lease, None);
+                return Err("transfer cancelled".into());
+            }
+            match tokio::time::timeout(std::time::Duration::from_millis(150), vol_lock.lock()).await
+            {
+                Ok(guard) => break guard,
+                Err(_) => continue,
+            }
+        };
+        self.set_staging_phase(lease, Some("staging_copying"));
+        let token_for_copy = token.clone();
+        let copy_res = tokio::task::spawn_blocking(move || {
+            publish_staged_file(&staged_file, &final_dest, &stage_dir, Some(&token_for_copy))
+        })
+        .await
+        .map_err(|_| "中转顺序搬运线程异常终止，原中转文件已保留".to_string())?;
+        self.set_staging_phase(lease, None);
+        copy_res
     }
     pub fn set_max_running(self: &Arc<Self>, maximum: usize) -> Result<(), String> {
         {
@@ -743,6 +851,7 @@ impl TransferService {
                         error_detail: None,
                         token: None,
                         last_emit: None,
+                        staging_phase: None,
                     },
                 );
                 candidate.queue(&key).map_err(|e| e.to_string())?;
@@ -1374,6 +1483,7 @@ impl TransferService {
                     error_detail: None,
                     token: None,
                     last_emit: None,
+                    staging_phase: None,
                 },
             );
             candidate.queue(&new).map_err(|e| e.to_string())?;
@@ -1544,6 +1654,17 @@ impl TransferService {
                             if stage_dir.is_some() && final_dest.exists() {
                                 return Err("目标文件已存在（大小或校验值与本次不同），已停止中转下载以防误覆盖".into());
                             }
+                            let _stage_guard = if let Some(ref sdir) = stage_dir {
+                                let stage_root = sdir.parent().unwrap_or(sdir.as_path());
+                                Some(service.reserve_staging_space(
+                                    &lease.key.id,
+                                    stage_root,
+                                    &work_dest,
+                                    request.size,
+                                )?)
+                            } else {
+                                None
+                            };
                             crate::diagnostics_log::record_task_event(
                                 &lease.key.id,
                                 &request.name,
@@ -1573,9 +1694,25 @@ impl TransferService {
                             let res = downloader
                                 .download(&download, &token, |p| service.progress(&lease, p))
                                 .await;
-                            if res.is_ok() {
+                            if let Ok(ref done) = res {
                                 if let Some(sdir) = stage_dir {
-                                    publish_staged_file(&work_dest, &final_dest, &sdir)?;
+                                    if let Err(err) = service
+                                        .publish_staged_file_serialized(
+                                            &lease,
+                                            work_dest,
+                                            final_dest,
+                                            sdir,
+                                            token.clone(),
+                                        )
+                                        .await
+                                    {
+                                        if token.is_cancelled() {
+                                            return Ok(Err(http_transfer::Error::Cancelled {
+                                                bytes: done.bytes,
+                                            }));
+                                        }
+                                        return Err(err);
+                                    }
                                 }
                             }
                             Ok::<_, String>(res)
@@ -1811,6 +1948,17 @@ impl TransferService {
             if stage_dir.is_some() && final_dest.exists() {
                 return Err("目标文件已存在（大小或校验值与本次不同），已停止中转下载以防误覆盖".into());
             }
+            let _stage_guard = if let Some(ref sdir) = stage_dir {
+                let stage_root = sdir.parent().unwrap_or(sdir.as_path());
+                Some(self.reserve_staging_space(
+                    &lease.key.id,
+                    stage_root,
+                    &work_dest,
+                    request.size,
+                )?)
+            } else {
+                None
+            };
             crate::diagnostics_log::record_task_event(
                 &lease.key.id,
                 &request.name,
@@ -1837,7 +1985,14 @@ impl TransferService {
             .await
             .map_err(str::to_owned)?;
             if let Some(sdir) = stage_dir {
-                publish_staged_file(&work_dest, &final_dest, &sdir)?;
+                self.publish_staged_file_serialized(
+                    lease,
+                    work_dest,
+                    final_dest,
+                    sdir,
+                    token.clone(),
+                )
+                .await?;
             }
             Ok::<_, String>((done, false))
         });
@@ -2480,7 +2635,9 @@ fn dto(s: &TaskSnapshot, r: &mut Record, fault: bool, now: std::time::Duration) 
         transfer_phase: if s.control != ControlRequest::Continue {
             None
         } else if s.state == TaskState::Running {
-            Some(if r.attempt_received == 0 {
+            Some(if let Some(sp) = r.staging_phase {
+                sp
+            } else if r.attempt_received == 0 {
                 "waiting_data"
             } else {
                 "receiving"
@@ -2656,33 +2813,167 @@ fn active_destination_conflict<'a>(
             && destination_conflict_key(&t.file.destination) == target
     })
 }
+struct StagingReservationGuard {
+    service: Arc<TransferService>,
+    task_id: String,
+}
+impl Drop for StagingReservationGuard {
+    fn drop(&mut self) {
+        lock(&self.service.staging_reserved).remove(&self.task_id);
+    }
+}
+
+fn is_cross_device_error(err: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    if err.raw_os_error() == Some(libc::EXDEV) {
+        return true;
+    }
+    #[cfg(windows)]
+    if err.raw_os_error() == Some(17) {
+        // ERROR_NOT_SAME_DEVICE
+        return true;
+    }
+    false
+}
+
+/// Kernel-atomic no-overwrite rename on the same filesystem.
+/// Never replaces an existing destination (returns `ErrorKind::AlreadyExists` if `dst` exists).
+fn rename_noreplace(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let c_src = CString::new(src.as_os_str().as_bytes())
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "nul in src"))?;
+        let c_dst = CString::new(dst.as_os_str().as_bytes())
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "nul in dst"))?;
+        let rc = unsafe { libc::renamex_np(c_src.as_ptr(), c_dst.as_ptr(), libc::RENAME_EXCL) };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let c_src = CString::new(src.as_os_str().as_bytes())
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "nul in src"))?;
+        let c_dst = CString::new(dst.as_os_str().as_bytes())
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "nul in dst"))?;
+        let rc = unsafe {
+            libc::syscall(
+                libc::SYS_renameat2,
+                libc::AT_FDCWD,
+                c_src.as_ptr(),
+                libc::AT_FDCWD,
+                c_dst.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn MoveFileExW(lp_existing: *const u16, lp_new: *const u16, dw_flags: u32) -> i32;
+        }
+        let mut w_src: Vec<u16> = src.as_os_str().encode_wide().collect();
+        w_src.push(0);
+        let mut w_dst: Vec<u16> = dst.as_os_str().encode_wide().collect();
+        w_dst.push(0);
+        // dwFlags = 0 (no MOVEFILE_REPLACE_EXISTING): kernel-atomic same-volume no-overwrite move.
+        let ok = unsafe { MoveFileExW(w_src.as_ptr(), w_dst.as_ptr(), 0) };
+        if ok != 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+    {
+        let _ = (src, dst);
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "atomic no-replace rename unsupported on this platform",
+        ))
+    }
+}
+
+/// Publish `src` to `dst` on the same filesystem with strict kernel-atomic no-overwrite semantics.
+/// Tries `hard_link` + unlink first, then kernel-atomic `rename_noreplace` for exFAT/FAT32.
+/// Never falls back to overwriting `std::fs::rename`.
+fn publish_file_no_overwrite(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    match std::fs::hard_link(src, dst) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(src);
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists || is_cross_device_error(&e) => {
+            Err(e)
+        }
+        Err(_) => rename_noreplace(src, dst),
+    }
+}
+
 fn publish_staged_file(
     staged_file: &std::path::Path,
     final_dest: &std::path::Path,
     stage_dir: &std::path::Path,
+    cancel: Option<&CancellationToken>,
 ) -> Result<(), String> {
+    if cancel.is_some_and(|t| t.is_cancelled()) {
+        return Err("transfer cancelled".into());
+    }
     if let Some(parent) = final_dest.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("无法创建目标目录：{e}"))?;
     }
-    if final_dest.exists() {
+    if std::fs::symlink_metadata(final_dest).is_ok() {
         return Err("目标文件已存在，中转文件已保留".into());
     }
     let expected_len = std::fs::metadata(staged_file)
         .map_err(|e| format!("无法读取中转文件：{e}"))?
         .len();
-    match std::fs::rename(staged_file, final_dest) {
+    match publish_file_no_overwrite(staged_file, final_dest) {
         Ok(()) => {
             let _ = std::fs::remove_dir_all(stage_dir);
-            return Ok(());
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err("目标文件已存在，中转文件已保留".into())
+        }
+        Err(e) if !is_cross_device_error(&e) => {
+            Err(format!("安全发布中转文件失败（已保留原中转文件）：{e}"))
         }
         Err(_) => {
-            // Cross-device copy with 4 MiB buffer + size verification + fsync before deleting staged copy.
+            if let Some(parent) = final_dest.parent() {
+                if let Ok(avail) = fs2::available_space(parent) {
+                    if avail < expected_len {
+                        return Err(format!(
+                            "目标目录可用空间不足（需要 {:.2} GB，可用 {:.2} GB），原中转文件已保留",
+                            (expected_len as f64) / 1_073_741_824.0,
+                            (avail as f64) / 1_073_741_824.0
+                        ));
+                    }
+                }
+            }
+            // Cross-device single-stream sequential copy with 4 MiB buffer + cancellation check +
+            // size verification + fsync + kernel-atomic no-overwrite publication before removing staged copy.
+            let unique = uuid::Uuid::new_v4().simple().to_string();
             let tmp_dest = final_dest.with_file_name(format!(
-                ".{}.biodl-stage-copy",
+                ".{}.biodl-stage-copy-{}",
                 final_dest
                     .file_name()
                     .and_then(|s| s.to_str())
-                    .unwrap_or("file")
+                    .unwrap_or("file"),
+                &unique[..12]
             ));
             let copy_res = (|| -> Result<(), String> {
                 use std::io::{Read, Write};
@@ -2696,6 +2987,9 @@ fn publish_staged_file(
                 let mut buf = vec![0u8; 4 * 1024 * 1024];
                 let mut copied = 0u64;
                 loop {
+                    if cancel.is_some_and(|t| t.is_cancelled()) {
+                        return Err("transfer cancelled".into());
+                    }
                     let n = reader
                         .read(&mut buf)
                         .map_err(|e| format!("读取中转文件失败：{e}"))?;
@@ -2716,9 +3010,14 @@ fn publish_staged_file(
                     .sync_all()
                     .map_err(|e| format!("目标文件落盘校验失败：{e}"))?;
                 drop(writer);
-                std::fs::rename(&tmp_dest, final_dest)
-                    .map_err(|e| format!("移动中转文件至最终目录失败：{e}"))?;
-                Ok(())
+                // Kernel-atomic no-overwrite publish (hard_link or OS rename_noreplace); fail closed if unsupported.
+                match publish_file_no_overwrite(&tmp_dest, final_dest) {
+                    Ok(()) => Ok(()),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                        Err("目标文件已存在，中转文件已保留".into())
+                    }
+                    Err(e) => Err(format!("安全发布目标文件失败（原中转文件已保留）：{e}")),
+                }
             })();
             if let Err(err) = copy_res {
                 let _ = std::fs::remove_file(&tmp_dest);
@@ -3104,6 +3403,8 @@ mod tests {
         Arc::new(TransferService {
             repair_profile: None,
             staging_dir: Mutex::new(None),
+            staging_delivery_locks: Mutex::new(HashMap::new()),
+            staging_reserved: Mutex::new(HashMap::new()),
             #[cfg(all(unix, feature = "experimental-segmented-publication-host"))]
             segmented_owner: None,
             route_owner: crate::managed_mihomo::RouteOwner::unavailable(),
@@ -4221,6 +4522,7 @@ mod tests {
                     error_detail: None,
                     token: None,
                     last_emit: None,
+                    staging_phase: None,
                 },
             );
             lease
@@ -4438,5 +4740,67 @@ mod tests {
         }
         let big_work = big_scheduler.dispatch_with_host_limit(effective_host_limit);
         assert_eq!(big_work.len(), 2, "download.big.ac.cn must also cap at 2 concurrent files");
+    }
+
+    #[test]
+    fn publish_staged_file_respects_cancel_and_no_overwrite() {
+        let dir = Directory::new();
+        let stage_dir = dir.0.join(".biodl-stage-test1");
+        std::fs::create_dir_all(&stage_dir).unwrap();
+        let staged = stage_dir.join("sample.fastq.gz");
+        let payload = vec![0x5au8; 64 * 1024];
+        std::fs::write(&staged, &payload).unwrap();
+        let final_dest = dir.0.join("out").join("sample.fastq.gz");
+
+        let tok = CancellationToken::new();
+        tok.cancel();
+        let err = publish_staged_file(&staged, &final_dest, &stage_dir, Some(&tok)).unwrap_err();
+        assert!(err.contains("cancelled"));
+        assert!(staged.exists());
+        assert!(!final_dest.exists());
+
+        std::fs::create_dir_all(final_dest.parent().unwrap()).unwrap();
+        std::fs::write(&final_dest, b"existing-user-data").unwrap();
+        let err2 = publish_staged_file(&staged, &final_dest, &stage_dir, None).unwrap_err();
+        assert!(err2.contains("已存在"));
+        assert_eq!(std::fs::read(&final_dest).unwrap(), b"existing-user-data");
+        assert!(staged.exists());
+
+        std::fs::remove_file(&final_dest).unwrap();
+        publish_staged_file(&staged, &final_dest, &stage_dir, None).unwrap();
+        assert_eq!(std::fs::read(&final_dest).unwrap(), payload);
+        assert!(!staged.exists());
+        assert!(!stage_dir.exists());
+
+        let svc = service(4);
+        let l1 = svc.volume_delivery_lock(&dir.0.join("a.bin"));
+        let l2 = svc.volume_delivery_lock(&dir.0.join("b.bin"));
+        assert!(Arc::ptr_eq(&l1, &l2));
+
+        // Verify kernel-atomic rename_noreplace refuses to overwrite existing files
+        let nr_src = dir.0.join("nr-src.bin");
+        let nr_dst = dir.0.join("nr-dst.bin");
+        std::fs::write(&nr_src, b"new-content").unwrap();
+        std::fs::write(&nr_dst, b"keep-existing").unwrap();
+        let nr_err = rename_noreplace(&nr_src, &nr_dst).unwrap_err();
+        assert_eq!(nr_err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&nr_dst).unwrap(), b"keep-existing");
+        assert!(nr_src.exists());
+        std::fs::remove_file(&nr_dst).unwrap();
+        rename_noreplace(&nr_src, &nr_dst).unwrap();
+        assert_eq!(std::fs::read(&nr_dst).unwrap(), b"new-content");
+        assert!(!nr_src.exists());
+
+        // Verify staging space reservation accounting & RAII drop cleanup
+        let g1 = svc
+            .reserve_staging_space("t1", &dir.0, &dir.0.join("t1.part"), Some(1024))
+            .unwrap();
+        assert_eq!(lock(&svc.staging_reserved).get("t1").copied(), Some(1024));
+        // Over-allocating impossible size (u64::MAX / 2) must fail cleanly without leaking
+        let err_big = svc.reserve_staging_space("t2", &dir.0, &dir.0.join("t2.part"), Some(u64::MAX / 2));
+        assert!(err_big.is_err());
+        assert!(!lock(&svc.staging_reserved).contains_key("t2"));
+        drop(g1);
+        assert!(!lock(&svc.staging_reserved).contains_key("t1"));
     }
 }

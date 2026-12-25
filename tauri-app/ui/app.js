@@ -14,6 +14,12 @@ import { acceptRates, projectRate, aggregateRates, rateText } from './rate.mjs';
 import { taskErrorText, taskRetryText, taskPhaseText } from './error-detail.mjs';
 import { newProbe, probeReason, beginProbe, finishProbe } from './probe.mjs';
 import { createDirectoryPicker } from './directory.mjs';
+import {
+  shouldSuggestStaging,
+  buildExternalDeviceSummary,
+  stagingCandidateWarning,
+  addDismissedVolume,
+} from './external-staging.mjs';
 import { createPreferences, createDownloadDefaults } from './preferences.mjs';
 import { mountMigration } from './migration.mjs';
 import { createAccountPortal } from './account-portal.mjs';
@@ -308,7 +314,10 @@ const preferences = createPreferences({
 const settingsPicker = createDirectoryPicker({
   available: () => connected && !disposed && !preferences.state.busy,
   read: () => preferences.state.draft.defaultDownloadDirectory || '',
-  write: value => preferences.edit({ defaultDownloadDirectory: value }),
+  write: value => {
+    preferences.edit({ defaultDownloadDirectory: value });
+    void checkExternalStagingPrompt(value);
+  },
   invoke: command => native.core.invoke(command),
   render: () => renderPreferences(),
   report: (text, error) => {
@@ -347,11 +356,22 @@ function renderPreferences() {
   if ($('settings-staging-enabled')) $('settings-staging-enabled').checked = Boolean(s.draft.stagingEnabled);
   if ($('settings-staging-wrap')) $('settings-staging-wrap').hidden = !s.draft.stagingEnabled;
   if ($('settings-staging-dir')) $('settings-staging-dir').value = s.draft.stagingDir || '';
+  const dismissedList = Array.isArray(s.baseline?.preferences?.dismissedStagingVolumes)
+    ? s.baseline.preferences.dismissedStagingVolumes
+    : [];
+  if ($('settings-staging-reset-wrap')) {
+    $('settings-staging-reset-wrap').hidden = dismissedList.length === 0;
+    if ($('settings-staging-dismissed-info')) {
+      $('settings-staging-dismissed-info').textContent = dismissedList.length
+        ? `已忽略 ${dismissedList.length} 个外置磁盘的中转站提醒`
+        : '';
+    }
+  }
   if ($('settings-logging')) $('settings-logging').checked = Boolean(s.draft.loggingEnabled);
   if ($('settings-preview-channel')) $('settings-preview-channel').checked = Boolean(s.draft.previewChannelEnabled);
   if ($('settings-advanced-options')) $('settings-advanced-options').checked = Boolean(s.draft.showAdvancedDownloadOptions);
   if ($('hub-advanced-options')) $('hub-advanced-options').hidden = !s.draft.showAdvancedDownloadOptions;
-  for (const id of ['settings-theme', 'settings-concurrency', 'settings-concurrency-custom', 'settings-md5', 'settings-staging-enabled', 'settings-choose-staging', 'settings-clear-staging', 'settings-logging', 'settings-preview-channel', 'settings-advanced-options', 'settings-clear-directory', 'preferences-reload']) {
+  for (const id of ['settings-theme', 'settings-concurrency', 'settings-concurrency-custom', 'settings-md5', 'settings-staging-enabled', 'settings-choose-staging', 'settings-clear-staging', 'settings-staging-reset-dismissed', 'settings-logging', 'settings-preview-channel', 'settings-advanced-options', 'settings-clear-directory', 'preferences-reload']) {
     if ($(id)) $(id).disabled = !connected || s.busy;
   }
   if ($('settings-choose-directory')) $('settings-choose-directory').disabled = !connected || s.busy || settingsPicker.busy;
@@ -386,11 +406,183 @@ const accountPortal = createAccountPortal({
 const directoryPicker = createDirectoryPicker({
   available: () => connected && !disposed,
   read: () => $('directory').value,
-  write: value => { $('directory').value = value; renderGates(); },
+  write: value => {
+    $('directory').value = value;
+    renderGates();
+    void checkExternalStagingPrompt(value);
+  },
   invoke: command => native.core.invoke(command),
   render: () => renderGates(),
   report: (text, error = false) => message('directory-status', text, error)
 });
+
+const externalStagingPromptByVol = new Map();
+let externalStagingModalChain = Promise.resolve();
+const sessionDirectVolumes = new Set();
+
+async function inspectStorageSafe(targetPath, compareTo = null) {
+  const clean = String(targetPath || '').trim();
+  if (!clean || !connected || disposed) return null;
+  try {
+    return await invoke('inspect_storage_location', {
+      path: clean,
+      compareTo: compareTo ? String(compareTo).trim() : null,
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function refreshSettingsStagingHint(stagingDir) {
+  const hintEl = $('settings-staging-hint');
+  if (!hintEl) return;
+  const clean = String(stagingDir || '').trim();
+  if (!clean) {
+    hintEl.hidden = true;
+    hintEl.textContent = '';
+    return;
+  }
+  const targetDir = $('directory')?.value?.trim() || preferences.state.draft.defaultDownloadDirectory || '';
+  const info = await inspectStorageSafe(clean, targetDir || null);
+  const warn = stagingCandidateWarning(info);
+  hintEl.hidden = !warn;
+  hintEl.textContent = warn;
+}
+
+async function checkExternalStagingPrompt(targetDir, { beforeDownload = false } = {}) {
+  const cleanDir = String(targetDir || '').trim();
+  if (!cleanDir || !connected || disposed) return { action: 'direct' };
+  const dialog = $('external-staging-dialog');
+  if (!dialog) return { action: 'direct' };
+  const currentPrefs = preferences.state.baseline?.preferences || preferences.state.draft;
+  if (currentPrefs?.stagingEnabled) return { action: 'already-enabled' };
+
+  const inspection = await inspectStorageSafe(cleanDir);
+  if (!shouldSuggestStaging(inspection, currentPrefs)) return { action: 'direct' };
+  const volKey = String(inspection.volumeKey || cleanDir).trim();
+  const volKeyNorm = volKey.toLowerCase();
+  if (beforeDownload && sessionDirectVolumes.has(volKeyNorm)) {
+    return { action: 'direct' };
+  }
+  if (externalStagingPromptByVol.has(volKeyNorm)) {
+    return externalStagingPromptByVol.get(volKeyNorm);
+  }
+
+  const runPrompt = externalStagingModalChain.catch(() => {}).then(async () => {
+    const latestPrefs = preferences.state.baseline?.preferences || preferences.state.draft;
+    if (latestPrefs?.stagingEnabled) return { action: 'already-enabled' };
+    if (!shouldSuggestStaging(inspection, latestPrefs)) return { action: 'direct' };
+    const summary = buildExternalDeviceSummary(inspection, cleanDir);
+    const devBox = $('external-staging-device');
+    if (devBox) {
+      devBox.innerHTML = `<strong>${escape(summary.title)}</strong><br><span>${escape(summary.detail)}</span><br><span style="font-size:0.78rem;opacity:0.85;word-break:break-all;">目标目录：${escape(summary.path)}</span>`;
+    }
+    const dirInput = $('external-staging-dir-input');
+    const warnEl = $('external-staging-warn');
+    const dontAsk = $('external-staging-dont-ask');
+    const dontAskLabel = $('external-staging-dont-ask-label');
+    const enableBtn = $('external-staging-enable');
+    const directBtn = $('external-staging-direct');
+    const closeBtn = $('external-staging-close');
+    const pickBtn = $('external-staging-pick');
+
+    let pickedDir = String(currentPrefs?.stagingDir || preferences.state.draft.stagingDir || '').trim();
+    if (dirInput) dirInput.value = pickedDir;
+    if (dontAsk) dontAsk.checked = false;
+    if (dontAskLabel) dontAskLabel.textContent = `以后对此磁盘（${summary.title}）不再提醒`;
+
+    const updateModalControls = async () => {
+      if (enableBtn) {
+        enableBtn.textContent = pickedDir
+          ? (beforeDownload ? '开启中转并开始下载' : '开启中转站')
+          : '选择本机目录并开启中转';
+      }
+      if (!pickedDir) {
+        if (warnEl) { warnEl.hidden = true; warnEl.textContent = ''; }
+        return;
+      }
+      const candInfo = await inspectStorageSafe(pickedDir, cleanDir);
+      const warn = stagingCandidateWarning(candInfo);
+      if (warnEl) {
+        warnEl.hidden = !warn;
+        warnEl.textContent = warn;
+      }
+    };
+    await updateModalControls();
+
+    const pickLocalDir = async () => {
+      try {
+        const chosen = await invoke('choose_download_directory');
+        if (chosen && typeof chosen === 'string' && chosen.trim()) {
+          pickedDir = chosen.trim();
+          if (dirInput) dirInput.value = pickedDir;
+          await updateModalControls();
+          return pickedDir;
+        }
+      } catch (err) {
+        showToast(`选择中转目录失败：${String(err)}`, true);
+      }
+      return '';
+    };
+
+    return await new Promise(resolve => {
+      let settled = false;
+      const done = result => {
+        if (settled) return;
+        settled = true;
+        pickBtn?.removeEventListener('click', onPick);
+        enableBtn?.removeEventListener('click', onEnable);
+        directBtn?.removeEventListener('click', onDirect);
+        closeBtn?.removeEventListener('click', onDirect);
+        dialog.removeEventListener('cancel', onCancel);
+        if (dialog.open) dialog.close();
+        resolve(result);
+      };
+      const onPick = () => { void pickLocalDir(); };
+      const onEnable = async () => {
+        if (!pickedDir) {
+          const chosen = await pickLocalDir();
+          if (!chosen) return;
+        }
+        const saved = await preferences.savePatch({ stagingEnabled: true, stagingDir: pickedDir });
+        if (saved) {
+          showToast('已开启本机中转站，下载将并发暂存本机并单流顺序搬运至外置硬盘');
+          void refreshSettingsStagingHint(pickedDir);
+          done({ action: 'enabled', stagingDir: pickedDir });
+        } else {
+          showToast(preferences.state.error || '保存中转目录失败，请确认所选目录可访问', true);
+        }
+      };
+      const onDirect = async () => {
+        sessionDirectVolumes.add(volKeyNorm);
+        if (dontAsk?.checked && volKey) {
+          const nextDismissed = addDismissedVolume(
+            preferences.state.baseline?.preferences?.dismissedStagingVolumes,
+            volKey
+          );
+          await preferences.savePatch({ dismissedStagingVolumes: nextDismissed });
+        }
+        done({ action: 'direct' });
+      };
+      const onCancel = e => {
+        e.preventDefault();
+        void onDirect();
+      };
+      pickBtn?.addEventListener('click', onPick);
+      enableBtn?.addEventListener('click', onEnable);
+      directBtn?.addEventListener('click', onDirect);
+      closeBtn?.addEventListener('click', onDirect);
+      dialog.addEventListener('cancel', onCancel);
+      dialog.showModal();
+    });
+  }).finally(() => {
+    externalStagingPromptByVol.delete(volKeyNorm);
+  });
+
+  externalStagingPromptByVol.set(volKeyNorm, runPrompt);
+  externalStagingModalChain = runPrompt.catch(() => {});
+  return runPrompt;
+}
 
 function fault() {
   return summary?.persistenceFault || [...transfers.tasks.values()].find(t => t.persistence_fault)?.persistence_fault || null;
@@ -1696,6 +1888,7 @@ async function submit(mode = 'accelerated') {
     $('directory').focus();
     return;
   }
+  await checkExternalStagingPrompt($('directory').value.trim(), { beforeDownload: true });
   const chosenPreview = effectiveSelectedItems();
   const needsAccel = mode === 'accelerated' && chosenPreview.some(d => !d.sources[d.sourceIndex]?.systemProtocol);
   if (needsAccel && !account.user) {
@@ -4054,13 +4247,21 @@ $('settings-staging-enabled')?.addEventListener('change', () => {
 $('settings-choose-staging')?.addEventListener('click', async () => {
   try {
     const dir = await invoke('choose_download_directory');
-    if (dir) preferences.edit({ stagingDir: dir, stagingEnabled: true });
+    if (dir) {
+      preferences.edit({ stagingDir: dir, stagingEnabled: true });
+      void refreshSettingsStagingHint(dir);
+    }
   } catch (error) {
     showToast(String(error), true);
   }
 });
 $('settings-clear-staging')?.addEventListener('click', () => {
   preferences.edit({ stagingDir: null, stagingEnabled: false });
+  void refreshSettingsStagingHint('');
+});
+$('settings-staging-reset-dismissed')?.addEventListener('click', async () => {
+  const saved = await preferences.savePatch({ dismissedStagingVolumes: [] });
+  if (saved) showToast('已恢复所有外置硬盘的中转站自动提醒');
 });
 $('settings-logging')?.addEventListener('change', async () => {
   const checked = $('settings-logging').checked;

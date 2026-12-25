@@ -45,6 +45,8 @@ function knownReason(task) {
 }
 const phases = Object.freeze({
   waiting_data:'等待文件数据', receiving:'正在接收文件数据',
+  staging_waiting:'等待外置盘顺序搬运队列',
+  staging_copying:'正在顺序搬运至目标盘',
   connect_timeout:'连接阶段超时（可能包含握手）',
   request_timeout:'等待服务器响应或数据超时',
   interrupted:'下载中断，可查看任务后重试'
@@ -53,7 +55,7 @@ export function taskPhaseText(task) {
   if (!task || ('control' in task && task.control !== 'continue')) return '';
   const phase = task.transfer_phase;
   if (typeof phase !== 'string' || !Object.hasOwn(phases, phase)) return '';
-  const active = ['waiting_data','receiving'].includes(phase);
+  const active = ['waiting_data','receiving','staging_waiting','staging_copying'].includes(phase);
   return (active ? task.state === 'running' : ['failed','retrywaiting'].includes(task.state)) ? phases[phase] : '';
 }
 export function taskErrorText(task) {

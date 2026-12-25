@@ -33,9 +33,12 @@ pub struct Preferences {
     #[serde(default)]
     pub staging_dir: Option<String>,
     #[serde(default)]
+    pub dismissed_staging_volumes: Vec<String>,
+    #[serde(default)]
     pub preview_channel_enabled: bool,
 }
 const MAX_CONCURRENT_FILES: usize = 32;
+const MAX_DISMISSED_STAGING_VOLUMES: usize = 64;
 fn default_concurrency() -> usize { 5 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -48,6 +51,7 @@ impl Default for Preferences {
             logging_enabled: false,
             staging_enabled: false,
             staging_dir: None,
+            dismissed_staging_volumes: Vec::new(),
             preview_channel_enabled: false,
         }
     }
@@ -219,6 +223,14 @@ fn validate_directory(preferences: &Preferences) -> Result<(), String> {
         {
             return Err("请选择已存在、可访问的绝对路径中转目录，或清除中转目录".into());
         }
+    }
+    if preferences.dismissed_staging_volumes.len() > MAX_DISMISSED_STAGING_VOLUMES
+        || preferences
+            .dismissed_staging_volumes
+            .iter()
+            .any(|v| v.is_empty() || v.len() > 512 || v.contains('\0'))
+    {
+        return Err("忽略提醒磁盘列表格式无效".into());
     }
     Ok(())
 }

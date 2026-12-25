@@ -47,6 +47,7 @@ pub mod guided_page;
 #[cfg(all(feature = "desktop", target_os = "macos", not(feature = "native-ui-validation")))]
 mod macos_smoke;
 pub mod speedtest;
+pub mod storage;
 mod rate_sampler;
 mod retries;
 #[cfg(feature = "desktop")]
@@ -238,6 +239,7 @@ pub fn run() {
             tauri_adapter::external_direct,
             tauri_adapter::external_stop,
             tauri_adapter::choose_download_directory,
+            tauri_adapter::inspect_storage_location,
             tauri_adapter::get_preferences,
             legacy_settings::choose_legacy_settings,
             tauri_adapter::legacy_aria2_status,

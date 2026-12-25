@@ -41,6 +41,7 @@ fn host_rate_fixture(service: &TransferService, id: &str) -> WorkerLease {
             attempt_received: 0,
             rate: HostRate::default(),
             error_detail: None,
+            staging_phase: None,
             token: None,
             last_emit: None,
             authorized: true,

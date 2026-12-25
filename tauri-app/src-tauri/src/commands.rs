@@ -157,6 +157,23 @@ pub async fn get_preferences(
         .map_err(|_| "设置读取未完成".to_string())?
 }
 
+pub async fn inspect_storage_location(
+    path: String,
+    compare_to: Option<String>,
+) -> Result<crate::storage::StorageInspection, String> {
+    let target = PathBuf::from(path.trim());
+    let compare = compare_to
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    tokio::task::spawn_blocking(move || {
+        crate::storage::inspect_location(&target, compare.as_deref())
+    })
+    .await
+    .map_err(|_| "磁盘类型检测未完成".to_string())
+}
+
 pub async fn update_preferences(
     transfers: &Arc<TransferService>,
     service: &Arc<crate::preferences::PreferencesService>,

@@ -1,6 +1,6 @@
 [package]
 name = "biodownloader-pro"
-version = "3.0.23"
+version = "3.0.24-preview.1"
 edition = "2021"
 publish = false
 
@@ -40,7 +40,7 @@ yaml-rust2 = { version = "=0.10.4", default-features = false }
 rusqlite = { version = "0.32", features = ["bundled"] }
 transfer-core = { path = "../crates/transfer-core" }
 http-transfer = { path = "../crates/http-transfer" }
-tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "net", "fs", "io-util", "macros"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "net", "fs", "io-util", "macros", "sync"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }
 fs2 = "0.4"
